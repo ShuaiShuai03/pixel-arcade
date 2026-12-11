@@ -37,7 +37,7 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | blockfall        |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
 | gem-match        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
 | minefield        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
-| memory-grove     |             20 | `LEVELS`         |   M    | done (final review)          |
+| memory-grove     |             30 | `LEVELS`         |   M    | expanded (expansion batch 7) |
 | gravity-courier  |             20 | `COURIER_ROOMS`  |   M    | done (final review)          |
 | grapnel-gorge    |             20 | `LEVELS`         |   M    | done (final review)          |
 | dungeon-dash     |             30 | `LEVELS`         |   L    | expanded (expansion batch 3) |

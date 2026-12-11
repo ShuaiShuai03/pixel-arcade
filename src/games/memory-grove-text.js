@@ -37,6 +37,7 @@ const FEEDBACK = Object.freeze({
   relaxed: ['RELAXED: no clock, leaves still count', '休闲模式：不计时，叶子仍然有效'],
   timed: ['TIMED: the clock runs between turns', '计时模式：翻牌之间计时'],
   'no-clock': ['This clearing has no clock', '这片空地没有计时'],
+  gust: ['WIND! Two hidden cards trade places', '起风了！两张暗牌交换了位置'],
 });
 const HINT = Object.freeze({
   pairs: ['Turn two cards with the same symbol', '翻开两张相同图案的牌'],
