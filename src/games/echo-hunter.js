@@ -1,4 +1,5 @@
 import { clamp, background, drawPixelText as text } from '../shared/utils.js';
+import { CRYSTAL_CAVERNS } from './echo-hunter-caverns-b.js';
 
 export const meta = {
   id: 'echo-hunter',
@@ -7,8 +8,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Recover the glow beetles carrying the beacons through twenty dark caverns. You see only a small lamp circle, so press Space to ping: a sonar ring spreads out, and everything it reaches leaves a hollow outline that fades after 5 seconds. An outline shows where the thing WAS, not where it is, and its arrow shows which way it was walking. Walk to where it is heading and press X to swing the net. Pings are loud: gloom crawlers within walking distance (the dashed outer ring is the farthest reach) rush to the spot you pinged, and a touch costs 1 HP. A red dotted ring warns when a crawler is within 100 px, even in the dark. Each ping fills the Noise meter; when it reaches 3 the cave is roused and every crawler hears every ping and runs far faster. The net needs a located target: only a beetle whose outline is on screen can be netted, and the ring freezes what it reaches for 4 seconds. A missed net startles nearby beetles. Each cavern draws a different lane for every beetle. Sonar needs 2.5 seconds to recharge and each cavern gives a limited number of pings. The first caverns teach one idea at a time; your progress is saved, so you can continue or pick any cavern you have reached.',
-    zh: '在二十个黑暗洞穴中回收背着信标的萤甲虫。你只能看到身边一小圈灯光，所以按空格发射声呐：声呐环向外扩散，碰到的东西会留下空心轮廓，5秒后消失。轮廓表示它“曾经”所在的位置，而不是现在的位置，箭头表示它当时的行进方向。走到它前进的方向，按X挥网捕捉。声呐很响：步行距离内（虚线外环是最远范围）的暗影爬虫会冲向你发射声呐的地点，被碰到会失去1点生命。红色点状圆环会在爬虫进入100像素内时示警，即使在黑暗中。每次声呐都会填充噪音条，满3格时洞穴被惊动，所有爬虫都能听到每次声呐并且跑得快得多。网需要已定位的目标：只有轮廓还在屏幕上的萤甲虫才能被网住，声呐环扫到的目标会被冻住4秒。网扑空会惊吓附近的萤甲虫。每个洞穴里每只萤甲虫的路线都不同。声呐需要2.5秒冷却，每个洞穴的声呐次数有限。前几个洞穴一次只教一个要点；进度会自动保存，可以继续或选择已到达的洞穴。',
+    en: 'Recover the glow beetles carrying the beacons through thirty dark caverns. You see only a small lamp circle, so press Space to ping: a sonar ring spreads out, and everything it reaches leaves a hollow outline that fades after 5 seconds. An outline shows where the thing WAS, not where it is, and its arrow shows which way it was walking. Walk to where it is heading and press X to swing the net. Pings are loud: gloom crawlers within walking distance (the dashed outer ring is the farthest reach) rush to the spot you pinged, and a touch costs 1 HP. A red dotted ring warns when a crawler is within 100 px, even in the dark. Each ping fills the Noise meter; when it reaches 3 the cave is roused and every crawler hears every ping and runs far faster. The net needs a located target: only a beetle whose outline is on screen can be netted, and the ring freezes what it reaches for 4 seconds. A missed net startles nearby beetles. Each cavern draws a different lane for every beetle. Sonar needs 2.5 seconds to recharge and each cavern gives a limited number of pings. From cavern 21, violet echo crystals glimmer in the dark: when your ring reaches one it rings again from the crystal for free, outlining what is around it, and crawlers that hear the crystal walk to it instead. The first caverns teach one idea at a time; your progress is saved, so you can continue or pick any cavern you have reached.',
+    zh: '在三十个黑暗洞穴中回收背着信标的萤甲虫。你只能看到身边一小圈灯光，所以按空格发射声呐：声呐环向外扩散，碰到的东西会留下空心轮廓，5秒后消失。轮廓表示它“曾经”所在的位置，而不是现在的位置，箭头表示它当时的行进方向。走到它前进的方向，按X挥网捕捉。声呐很响：步行距离内（虚线外环是最远范围）的暗影爬虫会冲向你发射声呐的地点，被碰到会失去1点生命。红色点状圆环会在爬虫进入100像素内时示警，即使在黑暗中。每次声呐都会填充噪音条，满3格时洞穴被惊动，所有爬虫都能听到每次声呐并且跑得快得多。网需要已定位的目标：只有轮廓还在屏幕上的萤甲虫才能被网住，声呐环扫到的目标会被冻住4秒。网扑空会惊吓附近的萤甲虫。每个洞穴里每只萤甲虫的路线都不同。声呐需要2.5秒冷却，每个洞穴的声呐次数有限。从第21个洞穴起，黑暗中闪着紫光的回声水晶会在声呐环碰到时免费再响一次，照出它周围的东西，听到水晶的爬虫会走向水晶。前几个洞穴一次只教一个要点；进度会自动保存，可以继续或选择已到达的洞穴。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'WASD / Arrows' },
@@ -74,6 +75,7 @@ const DENIED_FLASH = 0.6; // the Sonar meter flashes red for this long after a r
 const CLEAR_TIME = 2;
 const CLEAR_HEAL = 2;
 const RAYS = 120;
+const ECHO_GLOW = 1; // seconds a crystal shines after it echoes
 const BEACON_SCORE = 100;
 const CAVERN_SCORE = 150;
 const HP_SCORE = 100;
@@ -1021,6 +1023,7 @@ export const CAVERNS = [
       route('pingpong', 22, 0, [11, 14], [14, 14]),
     ],
   },
+  ...CRYSTAL_CAVERNS,
 ];
 
 // Per cavern: charges at the start, and the seconds one free charge takes to return. The teaching
@@ -1200,6 +1203,11 @@ function loadCavern(w, index) {
   w.beacons = 0;
   w.marks = [];
   w.ring = null;
+  w.echoes = [];
+  w.crystals = (c.crystals ?? []).map(([cc, rr], n) => {
+    const [cx, cy] = centerOf(cc, rr);
+    return { id: `c${n}`, c: cc, r: rr, x: cx, y: cy, glow: 0 };
+  });
   w.lastPing = null;
   w.alarm = 0;
   w.msg = c.lesson ? { ...c.lesson } : null;
@@ -1366,7 +1374,18 @@ function doPing(w) {
   }
   w.p.charges -= 1;
   const { x, y } = w.p;
-  w.ring = {
+  w.ring = makeRing(w, x, y);
+  w.lastPing = { x, y, t: w.tick * STEP };
+  w.alarm = Math.min(ALARM_CAP, w.alarm + ALARM_PER_PING);
+  w.p.pingCdMax = isRoused(w) ? PING_CD_ROUSED : PING_CD;
+  w.p.pingCd = w.p.pingCdMax;
+  w.events.push('ping');
+  if (isRoused(w)) say(w, 'The cave is roused!', '洞穴被惊动了！');
+  hearPing(w, x, y);
+}
+
+function makeRing(w, x, y) {
+  return {
     x,
     y,
     r: 0,
@@ -1375,13 +1394,31 @@ function doPing(w) {
       castRay(w.map, x, y, (i / RAYS) * Math.PI * 2, NOISE_R),
     ),
   };
-  w.lastPing = { x, y, t: w.tick * STEP };
-  w.alarm = Math.min(ALARM_CAP, w.alarm + ALARM_PER_PING);
-  w.p.pingCdMax = isRoused(w) ? PING_CD_ROUSED : PING_CD;
-  w.p.pingCd = w.p.pingCdMax;
-  w.events.push('ping');
-  if (isRoused(w)) say(w, 'The cave is roused!', '洞穴被惊动了！');
-  hearPing(w, x, y);
+}
+
+// The drawn ring front is crossing (x, y) right now, in reach and in sight of the ring's centre.
+const frontCrosses = (w, ring, x, y) => {
+  const d = Math.hypot(x - ring.x, y - ring.y);
+  return (
+    d <= ring.r &&
+    d > ring.r - FRONT_WIDTH &&
+    d <= REVEAL_R &&
+    lineClear(w.map, ring.x, ring.y, x, y)
+  );
+};
+
+// A crystal your ring reaches rings again: a free echo from the crystal (no charge, no Noise),
+// and the crawlers that can hear the crystal walk to it, so it heard last and draws them off.
+// Only your own ring wakes a crystal, so echoes never chain.
+function ringCrystals(w, ring) {
+  for (const k of w.crystals) {
+    if (ring.seen.includes(k.id) || !frontCrosses(w, ring, k.x, k.y)) continue;
+    ring.seen.push(k.id);
+    k.glow = ECHO_GLOW;
+    w.echoes.push(makeRing(w, k.x, k.y));
+    w.events.push('echo');
+    hearPing(w, k.x, k.y);
+  }
 }
 
 function stampMark(w, e) {
@@ -1400,23 +1437,18 @@ function stampMark(w, e) {
   else w.marks.push(mark);
 }
 
-function growRing(w) {
-  const ring = w.ring;
+// Grows a ring (your ping or a crystal's echo); false once it has faded out.
+function growRing(w, ring) {
   ring.r += RING_SPEED * STEP;
-  if (ring.r >= NOISE_R) {
-    w.ring = null;
-    return;
-  }
+  if (ring.r >= NOISE_R) return false;
   for (const e of [...w.drifters, ...w.threats]) {
-    if (ring.seen.includes(e.id)) continue;
-    const d = Math.hypot(e.x - ring.x, e.y - ring.y);
     // Only an object the drawn ring front is crossing right now is revealed.
-    if (d > ring.r || d <= ring.r - FRONT_WIDTH || d > REVEAL_R) continue;
-    if (!lineClear(w.map, ring.x, ring.y, e.x, e.y)) continue;
+    if (ring.seen.includes(e.id) || !frontCrosses(w, ring, e.x, e.y)) continue;
     ring.seen.push(e.id);
     stampMark(w, e);
     if (e.kind === 'drifter') e.frozen = STUN_TIME;
   }
+  return true;
 }
 
 function swingNet(w) {
@@ -1485,7 +1517,7 @@ function threatContact(w) {
 
 function clearCavern(w) {
   w.score += CAVERN_SCORE;
-  w.unlock(Math.min(CAVERNS.length, w.cavern + 2)); // the next cavern is saved as reached
+  w.unlock(w.cavern + 2); // the next cavern is saved as reached (one past the last once all are done)
   if (w.cavern === CAVERNS.length - 1) {
     w.score += w.hp * HP_SCORE;
     w.phase = 'won';
@@ -1548,7 +1580,10 @@ function tick(w, held) {
   if (w.pend.net) swingNet(w);
   w.pend.ping = w.pend.net = false;
   movePlayer(w, held);
-  if (w.ring) growRing(w);
+  if (w.ring && !growRing(w, w.ring)) w.ring = null;
+  else if (w.ring) ringCrystals(w, w.ring);
+  w.echoes = w.echoes.filter((ring) => growRing(w, ring));
+  for (const k of w.crystals) k.glow = Math.max(0, k.glow - STEP);
   for (const d of w.drifters) patrol(d, STEP);
   for (const t of w.threats) moveThreat(w, t, STEP);
   if (w.p.netT > 0) netCatch(w);
@@ -1952,6 +1987,15 @@ export function snapshot(w) {
       noiseR: NOISE_R,
       rays: [...w.ring.rays],
     },
+    echoes: w.echoes.map((e) => ({
+      x: e.x,
+      y: e.y,
+      r: e.r,
+      revealR: REVEAL_R,
+      noiseR: NOISE_R,
+      rays: [...e.rays],
+    })),
+    crystals: w.crystals.map((k) => ({ ...k })),
     lastPing: w.lastPing && { ...w.lastPing },
     alarm: {
       value: Math.min(ALARM_CAP, w.alarm),
@@ -1972,7 +2016,7 @@ export function snapshot(w) {
 }
 
 const END_TEXT = {
-  won: ['All beacons recovered from all twenty caverns!', '二十个洞穴的信标全部回收！'],
+  won: ['All beacons recovered from all thirty caverns!', '三十个洞穴的信标全部回收！'],
   lost: [
     'The crawlers caught you. Ping less where they can hear, and step away from your ping spot.',
     '爬虫抓住了你。别在它们听得到的地方频繁发射声呐，并离开发射点。',
@@ -1980,6 +2024,7 @@ const END_TEXT = {
 };
 const SOUND_FOR = {
   ping: 'move',
+  echo: 'move',
   net: 'shoot',
   beacon: 'coin',
   hurt: 'hit',
@@ -1992,7 +2037,8 @@ const SOUND_FOR = {
 function reachedLevel(env) {
   try {
     const saved = Math.floor(Number(env.progress?.unlocked?.()));
-    return Number.isFinite(saved) ? clamp(saved, 1, CAVERNS.length) : 1;
+    // CAVERNS.length + 1 means the whole campaign is cleared; play resumes on the last cavern
+    return Number.isFinite(saved) ? clamp(saved, 1, CAVERNS.length + 1) : 1;
   } catch {
     return 1;
   }
@@ -2008,7 +2054,7 @@ function saveReached(env, level) {
 }
 
 export function createGame(env) {
-  const reached = reachedLevel(env),
+  const reached = Math.min(reachedLevel(env), CAVERNS.length),
     w = createWorld(env.random, {
       start: reached - 1,
       select: reached > 1,
@@ -2169,7 +2215,7 @@ function drawRumble(ctx, p, rumble, tick) {
   ctx.fillRect(Math.round(bx) - 4, Math.round(by) - 4, 8, 8);
 }
 
-function drawRing(ctx, ring) {
+function drawRing(ctx, ring, color = '#6df2ff') {
   const fade = 1 - ring.r / ring.noiseR;
   ring.rays.forEach((reach, i) => {
     if (ring.r > reach) return;
@@ -2177,7 +2223,7 @@ function drawRing(ctx, ring) {
       bright = ring.r <= ring.revealR;
     if (!bright && i % 2) return; // the outer, noise-only ring is dashed
     ctx.globalAlpha = bright ? 0.35 + 0.65 * fade : 0.45 * fade + 0.1;
-    ctx.fillStyle = bright ? '#6df2ff' : '#7a8fb0';
+    ctx.fillStyle = bright ? color : '#7a8fb0';
     ctx.fillRect(
       Math.round(ring.x + Math.cos(a) * ring.r) - 1,
       Math.round(ring.y + Math.sin(a) * ring.r) - 1,
@@ -2185,6 +2231,20 @@ function drawRing(ctx, ring) {
       3,
     );
   });
+  ctx.globalAlpha = 1;
+}
+
+// An echo crystal: a violet prism that always glimmers faintly in the dark (you can find it without
+// a ping) and blazes for a second after it echoes.
+function drawCrystal(ctx, k, tick) {
+  const shine = k.glow > 0 ? 1 : 0.55 + 0.15 * Math.sin(tick / 30 + k.c);
+  ctx.globalAlpha = shine;
+  ctx.fillStyle = k.glow > 0 ? '#f2e6ff' : '#9a6bff';
+  ctx.fillRect(k.x - 1, k.y - 7, 2, 14);
+  ctx.fillRect(k.x - 3, k.y - 4, 6, 8);
+  ctx.fillRect(k.x - 5, k.y - 1, 10, 3);
+  ctx.fillStyle = '#5a3aa8';
+  ctx.fillRect(k.x - 3, k.y + 4, 6, 2);
   ctx.globalAlpha = 1;
 }
 
@@ -2343,7 +2403,9 @@ export function drawWorld(ctx, w, env) {
   drawCave(ctx, w);
   drawLamp(ctx, w.p);
   if (s.rumble) drawRumble(ctx, s.player, s.rumble, w.tick);
+  for (const k of s.crystals) drawCrystal(ctx, k, w.tick);
   if (s.ring) drawRing(ctx, s.ring);
+  for (const e of s.echoes) drawRing(ctx, e, '#c9a2ff');
   for (const m of s.marks) drawMark(ctx, m);
   for (const e of s.lit) paintSprite(ctx, SPRITES[e.kind], e.x - 8, e.y - 8, PALETTE);
   drawPlayer(ctx, s.player, w.tick);

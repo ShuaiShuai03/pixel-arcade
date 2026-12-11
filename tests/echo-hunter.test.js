@@ -14,6 +14,7 @@ const beside = (w) => (E.solidAt(w.map, ...E.tileOf(w.p.x + 10, w.p.y)) ? w.p.x 
 // The three hand-authored caverns that the detailed rule tests were written against.
 const caveIndex = (id) => CAVERNS.findIndex((c) => c.id === id);
 const [F1, F2, F3] = ['first-echo', 'crossed-tunnels', 'deep-hollow'].map(caveIndex);
+const CRYSTAL_FROM = caveIndex('crystal-echo');
 function world() {
   return createWorld(seeded(1), { start: F1 });
 }
@@ -123,9 +124,9 @@ function bridgeEdges(map) {
   return { visit, found, count: () => disc.size };
 }
 
-test('echo hunter: twenty authored caverns are valid and escalate teach, combine, master', () => {
-  assert.equal(CAVERNS.length, 20);
-  assert.equal(new Set(CAVERNS.map((c) => c.id)).size, 20, 'unique ids');
+test('echo hunter: thirty authored caverns are valid and escalate teach, combine, master', () => {
+  assert.equal(CAVERNS.length, 30);
+  assert.equal(new Set(CAVERNS.map((c) => c.id)).size, 30, 'unique ids');
   assert.ok(CAVERNS.every((c) => c.name.en && c.name.zh));
   const counts = CAVERNS.map((c) => [c.drifters.length, c.threats.length]);
   // One idea at a time: ping, outline, net, then the first crawler.
@@ -140,8 +141,10 @@ test('echo hunter: twenty authored caverns are valid and escalate teach, combine
   assert.deepEqual(counts[F3], [4, 2]);
   assert.ok(counts.slice(0, 4).every((_, k) => CAVERNS[k].lesson.en && CAVERNS[k].lesson.zh));
   assert.ok(
-    CAVERNS.slice(4).every((c) => !c.lesson),
-    'only the first four caverns carry a lesson',
+    CAVERNS.slice(4).every(
+      (c, k) => !c.lesson === !(k + 4 === CRYSTAL_FROM || k + 4 === CRYSTAL_FROM + 1),
+    ),
+    'only the first four caverns and the two crystal teaching caverns carry a lesson',
   );
   // The curve never gets easier in crawlers by more than one, and ends with three of them.
   assert.equal(Math.max(...CAVERNS.slice(-3).map((c) => c.threats.length)), 3);
@@ -910,11 +913,11 @@ test('echo hunter: status is bilingual, names the cavern, HP, beacons and key pr
   const s = snapshot(world());
   assert.match(
     s.status.en,
-    new RegExp(`^Cavern ${F1 + 1}/20 · HP ${E.MAX_HP}/${E.MAX_HP} · Beacons 0/2 · .*Space`),
+    new RegExp(`^Cavern ${F1 + 1}/30 · HP ${E.MAX_HP}/${E.MAX_HP} · Beacons 0/2 · .*Space`),
   );
   assert.match(
     s.status.zh,
-    new RegExp(`^洞穴${F1 + 1}/20 · 生命 ${E.MAX_HP}/${E.MAX_HP} · 信标 0/2 · .*空格`),
+    new RegExp(`^洞穴${F1 + 1}/30 · 生命 ${E.MAX_HP}/${E.MAX_HP} · 信标 0/2 · .*空格`),
   );
   for (const [key, [en, zh]] of Object.entries(E.PROMPTS)) {
     assert.match(en, /Space|X|Arrows|Outline|Threat|cave|Sonar|ping|Tremor|Roused/i, key);
@@ -1879,7 +1882,7 @@ test('echo hunter: the cavern chooser appears only with saved progress and start
   h.env.progress = { unlocked: () => 7, unlock: (level) => saved.push(level) };
   const g = createGame(h.env);
   let s = g.getState();
-  assert.deepEqual(s.select, { index: 7, reached: 7, total: 20 }, 'continues at the saved cavern');
+  assert.deepEqual(s.select, { index: 7, reached: 7, total: 30 }, 'continues at the saved cavern');
   assert.equal(s.prompt.key, 'select');
   assert.equal(s.cavern, 7);
   const before = JSON.stringify(s.player);
@@ -1932,11 +1935,11 @@ test('echo hunter: without saved progress the game starts at once, and odd saved
   const h = harness();
   h.env.progress = { unlocked: () => 999 };
   const s = createGame(h.env).getState();
-  assert.equal(s.select.index, 20, 'a too-large value is clamped to the last cavern');
-  assert.equal(s.select.reached, 20);
+  assert.equal(s.select.index, 30, 'a too-large value is clamped to the last cavern');
+  assert.equal(s.select.reached, 30);
 });
 
-test('echo hunter: clearing a cavern saves the next one through the host, and the last one saves the final cavern', () => {
+test('echo hunter: clearing a cavern saves the next one through the host, and the last one saves one past it', () => {
   const saved = [];
   const unlock = (level) => saved.push(level);
   const w = createWorld(seeded(1), { unlock });
@@ -1944,12 +1947,12 @@ test('echo hunter: clearing a cavern saves the next one through the host, and th
   locate(w);
   stepWorld(w, 1 / 60, tap('KeyX'));
   assert.deepEqual(saved, [2]);
-  const last = createWorld(seeded(1), { start: 19, unlock });
+  const last = createWorld(seeded(1), { start: CAVERNS.length - 1, unlock });
   last.drifters = [mover('drifter', beside(last), last.p.y)];
   locate(last);
   stepWorld(last, 1 / 60, tap('KeyX'));
   assert.equal(last.phase, 'won');
-  assert.deepEqual(saved, [2, 20]);
+  assert.deepEqual(saved, [2, CAVERNS.length + 1], 'a later expansion opens on its first cavern');
   // A host without progress support is fine: clearing does not throw.
   const bare = createWorld(seeded(1));
   bare.drifters = [mover('drifter', beside(bare), bare.p.y)];
@@ -2027,7 +2030,7 @@ test('echo hunter: the first four caverns each state one lesson, bilingual, then
 test('echo hunter: the chooser draws inside the canvas in both languages with 14-16 px text', () => {
   for (const lang of ['en', 'zh']) {
     const h = harness({ lang });
-    h.env.progress = { unlocked: () => 20, unlock() {} };
+    h.env.progress = { unlocked: () => 30, unlock() {} };
     const g = createGame(h.env);
     const ctx = recorder();
     g.draw(ctx);
@@ -2043,7 +2046,7 @@ test('echo hunter: the chooser draws inside the canvas in both languages with 14
       const size = Number(/(\d+)px/.exec(c.font)[1]);
       assert.ok(size >= 14 && size <= 16, `${lang}: "${c.t}" is ${size} px`);
     }
-    assert.ok(panel.some((c) => c.t.includes('20/20')));
+    assert.ok(panel.some((c) => c.t.includes('30/30')));
   }
 });
 
@@ -2061,4 +2064,102 @@ test('echo hunter: a snapshot is a copy, so editing its walls never changes the 
     CAVERNS[0].map,
     'a new instance is unaffected',
   );
+});
+
+// ----------------------------------------------------------------- echo crystals (caverns 21-30)
+
+// An open test cave (border walls only): player, crystal and far beetle stand on row 7.
+const OPEN = Array.from({ length: E.ROWS }, (_, r) =>
+  r === 0 || r === E.ROWS - 1 ? '#'.repeat(E.COLS) : `#${'.'.repeat(E.COLS - 2)}#`,
+);
+function crystalRow(w) {
+  w.map = OPEN;
+  return [3, 7];
+}
+const crystal = (w, c, r, n = 0) => {
+  const [x, y] = at(c, r);
+  return { id: `c${n}`, c, r, x, y, glow: 0 };
+};
+
+test('echo crystals: a ring that reaches a crystal echoes for free and outlines what the crystal reaches', () => {
+  const w = quiet();
+  const [c, r] = crystalRow(w);
+  [w.p.x, w.p.y] = at(c, r);
+  w.crystals = [crystal(w, c + 5, r)];
+  const [bx, by] = at(c + 12, r);
+  w.drifters = [mover('drifter', bx, by)];
+  const charges = w.p.charges;
+  stepWorld(w, 1 / 60, tap('Space'));
+  const alarm = w.alarm;
+  for (let i = 0; i < 90; i++) stepWorld(w, 1 / 60, keys());
+  assert.equal(w.p.charges, charges - 1, 'the echo costs no charge');
+  assert.equal(w.alarm <= alarm, true, 'the echo adds no Noise');
+  assert.ok(Math.hypot(bx - w.p.x, by - w.p.y) > E.REVEAL_R, 'the beetle is beyond your own reach');
+  assert.ok(
+    w.marks.some((m) => m.id === w.drifters[0].id),
+    'the echo outlined it',
+  );
+  assert.ok(w.drifters[0].frozen > 0, 'and froze it like a ping');
+  const s = snapshot(w);
+  assert.equal(s.crystals.length, 1);
+  JSON.parse(JSON.stringify(s));
+  // without the crystal the same ping finds nothing
+  const bare = quiet();
+  [bare.p.x, bare.p.y] = at(c, r);
+  bare.drifters = [mover('drifter', bx, by)];
+  stepWorld(bare, 1 / 60, tap('Space'));
+  for (let i = 0; i < 90; i++) stepWorld(bare, 1 / 60, keys());
+  assert.equal(bare.marks.length, 0);
+});
+
+test('echo crystals: an echo is drawn as its own ring, the crystal blazes, and echoes never chain', () => {
+  const w = quiet();
+  const [c, r] = crystalRow(w);
+  [w.p.x, w.p.y] = at(c, r);
+  // the second crystal is out of your ring's reach but inside the first crystal's echo
+  w.crystals = [crystal(w, c + 5, r, 0), crystal(w, c + 12, r, 1)];
+  stepWorld(w, 1 / 60, tap('Space'));
+  let echoes = 0;
+  for (let i = 0; i < 90; i++) {
+    stepWorld(w, 1 / 60, keys());
+    if (w.events.includes('echo')) echoes++;
+    if (w.echoes.length) {
+      const s = snapshot(w);
+      assert.equal(s.echoes[0].revealR, E.REVEAL_R);
+      assert.ok(s.crystals[0].glow > 0, 'the crystal that echoed shines');
+      const ctx = recorder();
+      E.drawWorld(ctx, w, harness().env);
+    }
+  }
+  assert.equal(echoes, 1, 'only your own ring wakes a crystal');
+  assert.equal(w.crystals[1].glow, 0);
+});
+
+test('echo crystals: crawlers that hear the crystal walk to it, so a far crystal draws them off', () => {
+  const w = quiet();
+  const [c, r] = crystalRow(w);
+  [w.p.x, w.p.y] = at(c, r);
+  w.crystals = [crystal(w, c + 6, r)];
+  // a crawler 8 tiles past the crystal: within earshot of the crystal, out of earshot of you
+  const [tx, ty] = at(Math.min(E.COLS - 2, c + 14), r);
+  const t = mover('threat', tx, ty);
+  w.threats = [t];
+  stepWorld(w, 1 / 60, tap('Space'));
+  assert.equal(t.state, 'patrol', 'your ping alone is too far away');
+  for (let i = 0; i < 40 && t.state !== 'alert'; i++) stepWorld(w, 1 / 60, keys());
+  assert.equal(t.state, 'alert', 'the echo is heard');
+  const goal = t.path.at(-1);
+  assert.deepEqual(E.tileOf(...goal), [c + 6, r], 'it heads for the crystal, not for you');
+});
+
+test('echo crystals: only the crystal caverns have crystals, each on open floor', () => {
+  CAVERNS.forEach((cave, i) => {
+    const w = createWorld(seeded(1), { start: i });
+    if (i < CRYSTAL_FROM) assert.equal(w.crystals.length, 0, cave.id);
+    else assert.ok(w.crystals.length > 0, cave.id);
+    for (const k of w.crystals) assert.ok(!E.solidAt(cave.map, k.c, k.r), `${cave.id} crystal`);
+  });
+  assert.equal(CRYSTAL_FROM, 20);
+  assert.match(E.meta.description.en, /thirty dark caverns/);
+  assert.match(E.meta.description.en, /echo crystals/);
 });
