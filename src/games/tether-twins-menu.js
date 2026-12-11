@@ -2,8 +2,8 @@
 import { background, clamp, drawPixelText as text } from '../shared/utils.js';
 import { ROOMS, ROOM_COUNT } from './tether-twins-rooms.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = Object.freeze({ w: 86, h: 38, gap: 8, x: 11, y: 28 });
+export const MENU_COLUMNS = 6;
+const CELL = Object.freeze({ w: 72, h: 36, gap: 5, x: 9, y: 28 });
 
 export const menuCell = (n) => {
   const i = n - 1;
