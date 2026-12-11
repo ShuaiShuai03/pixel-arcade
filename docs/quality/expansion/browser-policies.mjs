@@ -8,9 +8,10 @@ let tick = 0;
 let seed = 7;
 const pick = (keys) => {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-  return keys[seed % keys.length];
+  return keys[(seed >>> 16) % keys.length];
 };
 const crateQueues = new Map();
+const gemStarted = new Set();
 export const POLICIES = {
   starbreaker: {
     seconds: 300,
@@ -195,13 +196,18 @@ export const POLICIES = {
     },
   },
   'gem-match': {
-    seconds: 400,
+    seconds: 900,
     progress: 21,
     lastLevel: 30,
     lastLevelPattern: /Seed Conservatory 30\/30/,
-    async step(io) {
-      // Blind swaps: move the cursor, select, then swap toward a random neighbour. Landed swaps
-      // spend moves until the garden runs out.
+    async step(io, session) {
+      // The saved progress opens the select on garden 21: the first step starts it. Then blind
+      // swaps: move the cursor, select, swap toward a random neighbour until the moves run out.
+      if (!gemStarted.has(session.name)) {
+        gemStarted.add(session.name);
+        await io.press('Space');
+        return io.wait(500);
+      }
       const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
       await io.press(pick(arrows));
       await io.press('Space');

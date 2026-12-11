@@ -33,12 +33,12 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 13  | River Hop         | levels    | 20 → 30               | Stepping stones that sink under a standing frog, then rise again            | done (batch 5) |
 | 14  | Bubble Pop        | levels    | 20 → 30               | Puffers that burst when a match touches them and pop the ring around them   | done (batch 5) |
 | 15  | Blockfall         | levels    | 20 → 30               | A rising floor that pushes up a gapped rubble row every few pieces          | done (batch 5) |
-| 16  | Gem Match         | levels    | 20                    |                                                                             | next (batch 6) |
-| 17  | Minefield         | levels    | 20                    |                                                                             | next (batch 6) |
-| 18  | Crate Keeper      | levels    | 20                    |                                                                             | next (batch 6) |
-| 19  | Memory Grove      | levels    | 20                    |                                                                             | remaining      |
-| 20  | Lantern Climber   | non-level | one tower             |                                                                             | remaining      |
-| 21  | Gravity Courier   | levels    | 20                    |                                                                             | remaining      |
+| 16  | Gem Match         | levels    | 20 → 30               | Seed pods: never match, swap with any gem, harvested on the bottom row      | done (batch 6) |
+| 17  | Minefield         | levels    | 20 → 30               | Cross sensors that count two tiles straight out in four directions          | done (batch 6) |
+| 18  | Crate Keeper      | levels    | 20 → 30               | Pits that stop the worker and swallow one crate to become floor             | done (batch 6) |
+| 19  | Memory Grove      | levels    | 20                    |                                                                             | next (batch 7) |
+| 20  | Lantern Climber   | non-level | one tower             |                                                                             | next (batch 7) |
+| 21  | Gravity Courier   | levels    | 20                    |                                                                             | next (batch 7) |
 | 22  | Grapnel Gorge     | levels    | 20                    |                                                                             | remaining      |
 | 23  | Wallrunner Relay  | levels    | 20                    |                                                                             | remaining      |
 | 24  | Clockwork Bridge  | levels    | 20                    |                                                                             | remaining      |
@@ -82,3 +82,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 3](batch-03/ACCEPTANCE.md): Dungeon Dash, Ember Knights, Bomb Garden.
 - [Batch 4](batch-04/ACCEPTANCE.md): Sky Raiders, Iron Bastion, Orbit Invaders.
 - [Batch 5](batch-05/ACCEPTANCE.md): River Hop, Bubble Pop, Blockfall.
+- [Batch 6](batch-06/ACCEPTANCE.md): Gem Match, Minefield, Crate Keeper.
