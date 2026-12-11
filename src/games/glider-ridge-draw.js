@@ -11,6 +11,9 @@ const label = (ctx, str, x, y, color = '#fff', size = 14, align = 'left') => {
   text(ctx, str, x + 1, y + 1, '#0b1020', size, align);
   text(ctx, str, x, y, color, size, align);
 };
+// Pixel-font width: Latin glyphs are about 0.62 em, CJK glyphs a full em.
+const textWidth = (str, size) =>
+  [...str].reduce((w, ch) => w + (/[^\x00-\x7f]/.test(ch) ? size : size * 0.62), 0);
 const hash = (n) => (Math.imul(n | 0, 2654435761) >>> 0) / 4294967296;
 const skyline = (x, seed, amp) =>
   amp *
@@ -460,19 +463,15 @@ function drawGuidance(ctx, s, c, env) {
     }
   }
   if (cues.avoid) {
-    const px = clamp(sx(cues.avoid.x), 40, 440),
+    const words =
+        cues.avoid.side > 0
+          ? t('< go round left', '< 从左侧绕')
+          : t('go round right >', '从右侧绕 >'),
+      // Keep the whole centred label on the canvas, even while the cell is still off-screen.
+      half = textWidth(words, 14) / 2 + 4,
+      px = clamp(sx(cues.avoid.x), half, 480 - half),
       y = clamp(sy(s.h) - 46, 104, 200);
-    label(
-      ctx,
-      cues.avoid.side > 0
-        ? t('< go round left', '< 从左侧绕')
-        : t('go round right >', '从右侧绕 >'),
-      px,
-      y,
-      '#d2c4ff',
-      14,
-      'center',
-    );
+    label(ctx, words, px, y, '#d2c4ff', 14, 'center');
   }
   if (cues.kind === 'gate' && cues.cue === 'low') {
     const y = clamp(sy(cues.need), 84, 292);

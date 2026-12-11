@@ -55,7 +55,7 @@ export const meta = {
 // Progress counts the next course to unlock; one past the last means every course is cleared.
 const ALL_CLEARED = LEVEL_COUNT + 1;
 const SOUND_FOR_EVENT = Object.freeze({
-  gate: 'gate',
+  gate: 'coin',
   coin: 'coin',
   win: 'win',
   lose: 'lose',

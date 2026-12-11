@@ -554,6 +554,12 @@ test('glider quality: winning the last course ends once in both languages and fr
     assert.equal(run.h.ends[0].won, true);
     assert.equal(run.h.ends[0].score, run.game.getState().score);
     assert.match(run.h.ends[0].message, lang === 'zh' ? /\p{Script=Han}/u : /thirty ridges/);
+    const allowed = ['coin', 'hit', 'shoot', 'win', 'lose', 'move'];
+    assert.ok(run.h.sounds.includes('coin'), 'gates chime');
+    assert.ok(
+      run.h.sounds.every((name) => allowed.includes(name)),
+      `${new Set(run.h.sounds)}`,
+    );
     const frozen = structuredClone(run.game.getState());
     for (let i = 0; i < 300; i++) run.game.update(1 / 60, input(['ArrowLeft'], ['Space']));
     assert.deepEqual(run.game.getState(), frozen);
@@ -583,7 +589,8 @@ function recorder() {
   Object.defineProperty(ctx, 'fillStyle', { get: () => fill, set: (v) => (fill = v) });
   ctx.fillRect = (x, y, w, h) => calls.rects.push({ x, y, w, h, fill, at: calls.order++ });
   ctx.fillText = (t, x, y) => {
-    calls.texts.push({ t: String(t), x, y, size: Number(/(\d+)px/.exec(ctx.font)[1]) });
+    const size = Number(/(\d+)px/.exec(ctx.font)[1]);
+    calls.texts.push({ t: String(t), x, y, size, align: ctx.textAlign });
     calls.order++;
   };
   ctx.translate = (x, y) => {
@@ -602,6 +609,15 @@ test('glider quality: text fits the canvas in both languages and no overlay hide
     base.camH = base.h;
     scenes.push(base);
     scenes.push({ ...base, stalled: true, alpha: 0.3 });
+    // A rain cell ahead and still off the right of the screen: the detour label must stay inside.
+    if (c.sinks.length) {
+      const k = c.sinks[0],
+        gate = c.gates.findIndex((g) => g.x > k.x),
+        ahead = { ...base, gate, x: k.x - 380, z: k.z, heading: 0 };
+      Object.assign(ahead, { h: c.gates[gate].h + 40, camX: ahead.x - 120, avoidScene: true });
+      ahead.camH = ahead.h;
+      scenes.push(ahead);
+    }
     scenes.push({
       ...base,
       phase: 'crashed',
@@ -628,11 +644,20 @@ test('glider quality: text fits the canvas in both languages and no overlay hide
       const { ctx, calls } = recorder();
       drawGlider(ctx, scene, { lang, t: (en, zh) => (lang === 'zh' ? zh : en) });
       assert.ok(calls.wing, 'glider is drawn');
-      for (const { t, x, size } of calls.texts) {
-        const wide = [...t].reduce((a, ch) => a + (/[⺀-鿿＀-￯]/u.test(ch) ? size : size * 0.62), 0);
+      for (const { t, x, size, align } of calls.texts) {
+        const wide = [...t].reduce((a, ch) => a + (/[⺀-鿿＀-￯]/u.test(ch) ? size : size * 0.62), 0),
+          left = align === 'center' ? x - wide / 2 : align === 'right' ? x - wide : x;
         assert.ok(size >= 14 && size <= 16, `size ${size}`);
-        assert.ok(x - 0 >= -1 && wide <= 470, `"${t}" is ${wide.toFixed(0)} px wide`);
+        assert.ok(
+          left >= -1 && left + wide <= 481,
+          `"${t}" spans ${left.toFixed(0)}..${(left + wide).toFixed(0)}`,
+        );
       }
+      if (scene.avoidScene)
+        assert.ok(
+          calls.texts.some((c) => /go round|绕/.test(c.t)),
+          'the detour label is drawn',
+        );
       const overlays = calls.rects.filter((r) => r.at > calls.wing.at && /(cc|dd)$/.test(r.fill));
       for (const r of overlays) {
         const hides =

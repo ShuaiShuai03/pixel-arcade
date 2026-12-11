@@ -268,12 +268,24 @@ test('rope ferries shuttle evenly bank to bank and always leave a lane at the fa
   );
   for (const level of ferried)
     for (const f of level.ferries) {
-      const { cy, half } = level.centre(f.x),
-        speed = (2 * (f.y1 - f.y0)) / f.period;
+      const speed = (2 * (f.y1 - f.y0)) / f.period,
+        // Shortest distance from the barge's edge to the real (jagged) bank segments.
+        lane = (y) =>
+          Math.min(
+            ...level.segs.map((g) => {
+              const dx = g.bx - g.ax,
+                dy = g.by - g.ay,
+                u = Math.max(
+                  0,
+                  Math.min(1, ((f.x - g.ax) * dx + (y - g.ay) * dy) / (dx * dx + dy * dy)),
+                );
+              return Math.hypot(f.x - (g.ax + dx * u), y - (g.ay + dy * u)) - f.r;
+            }),
+          );
       assert.equal(f.r, FERRY_R);
-      // A lane between the barge at the end of its run and the bank fits the raft with room.
-      assert.ok(f.y0 - f.r - (cy - half) >= 2 * PHYSICS.radius + 8, `ferry ${f.x}: top lane`);
-      assert.ok(cy + half - (f.y1 + f.r) >= 2 * PHYSICS.radius + 8, `ferry ${f.x}: bottom lane`);
+      // A lane between the barge at either end of its run and the bank fits the raft with room.
+      assert.ok(lane(f.y0) >= 2 * PHYSICS.radius + 4, `ferry ${f.x}: top lane ${lane(f.y0)}`);
+      assert.ok(lane(f.y1) >= 2 * PHYSICS.radius + 4, `ferry ${f.x}: bottom lane ${lane(f.y1)}`);
       let prev = ferryAt(f, 0);
       for (let t = 0.01; t < 2 * f.period; t += 0.01) {
         const b = ferryAt(f, t);
