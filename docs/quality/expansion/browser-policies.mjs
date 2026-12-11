@@ -444,4 +444,48 @@ export const POLICIES = {
       await io.hold(pick(['ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'KeyF', 'KeyG']), 500);
     },
   },
+  'vine-warden': {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Level 30\/30 · Seeds \d+ · Health/,
+    async step(io, session) {
+      // Level 21 (the first lane lever) opens from the saved progress. Blind planting and
+      // harvesting never shuts the bare lane, so the pests reach the bloom.
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['Space', 'KeyX', 'Space']));
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 300);
+    },
+  },
+  'magnet-marauder': {
+    seconds: 300,
+    progress: 26,
+    lastLevel: 35,
+    lastLevelPattern: /Chamber 35\/35 · Weakest machine/,
+    async step(io, session) {
+      // Chamber 26 (the first mag-rail) opens from the saved progress. Blind attracting and
+      // repelling lets the foes wear the marauder down.
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 3 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']), 400);
+    },
+  },
+  'echo-hunter': {
+    // Cavern 21 (the first echo crystals) has no crawlers, so blind play can never lose HP there:
+    // the session pings and nets blind for a fixed time and must stay error-free.
+    seconds: 90,
+    endless: true,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Cavern 30\/30 · HP 6\/6/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 3 === 0) await io.press('Space');
+      if (tick % 4 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 450);
+    },
+  },
 };

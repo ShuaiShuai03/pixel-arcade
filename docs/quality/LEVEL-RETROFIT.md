@@ -23,7 +23,9 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | shield-sentinel  |             30 | `LEVELS`         |   S    | expanded (expansion batch 10) |
 | dash-duelist     |             30 | `LEVELS`         |   S    | expanded (expansion batch 10) |
 | tether-twins     |             30 | `ROOMS`          |   S    | expanded (expansion batch 10) |
-| vine-warden      |             20 | `LEVELS`         |   S    | done (final review)           |
+| vine-warden      |             30 | `LEVELS`         |   S    | expanded (expansion batch 11) |
+| magnet-marauder  |             35 | `CHAMBERS`       |   M    | expanded (expansion batch 11) |
+| echo-hunter      |             30 | `CAVERNS`        |   M    | expanded (expansion batch 11) |
 | river-hop        |             30 | `LEVELS`         |   S    | expanded (expansion batch 5)  |
 | snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)               |
 | starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1)  |
@@ -45,4 +47,4 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 
 Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower; expansion batch 7 added ascent chains, embers and summit medals). Pixel Parkour is a separate project.
 
-In development now with at least 20 levels: Echo Hunter, Mimic Vault and Frost Forge. Magnet Marauder will be reopened for 20 chambers.
+In development now with at least 20 levels: Mimic Vault and Frost Forge. Echo Hunter and Magnet Marauder shipped with 20 and 25 levels and were expanded in expansion batch 11.

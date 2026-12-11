@@ -48,9 +48,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 28  | Shield Sentinel   | levels    | 20 → 30               | Ward crystals that make linked foes immune until bashed                     | done (batch 10) |
 | 29  | Dash Duelist      | levels    | 20 → 30               | Stone pillars that block attacks and steps; halls with fewer dash charges   | done (batch 10) |
 | 30  | Tether Twins      | levels    | 20 → 30               | One-way flaps: robots pass only along the arrow, the cable slips under      | done (batch 10) |
-| 31  | Vine Warden       | levels    | 20                    |                                                                             | remaining       |
-| 32  | Magnet Marauder   | levels    | 25                    |                                                                             | remaining       |
-| 33  | Echo Hunter       | levels    | 20                    |                                                                             | remaining       |
+| 31  | Vine Warden       | levels    | 20 → 30               | Lane levers that swing a gate between two pest lanes                        | done (batch 11) |
+| 32  | Magnet Marauder   | levels    | 25 → 35               | Mag-rails that carry loose metal along a track                              | done (batch 11) |
+| 33  | Echo Hunter       | levels    | 20 → 30               | Echo crystals that re-ring your sonar and lure crawlers                     | done (batch 11) |
 | 34  | Frost Forge       | levels    | 22                    |                                                                             | remaining       |
 | 35  | Mimic Vault       | levels    | 22                    |                                                                             | remaining       |
 | 36  | Orbit Gardener    | levels    | 24                    |                                                                             | remaining       |
@@ -85,3 +85,6 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 6](batch-06/ACCEPTANCE.md): Gem Match, Minefield, Crate Keeper.
 - [Batch 7](batch-07/ACCEPTANCE.md): Memory Grove, Lantern Climber, Gravity Courier.
 - [Batch 8](batch-08/ACCEPTANCE.md): Grapnel Gorge, Wallrunner Relay, Clockwork Bridge.
+- [Batch 9](batch-09/ACCEPTANCE.md): Glider Ridge, Burrow Rescue, Raft Rush.
+- [Batch 10](batch-10/ACCEPTANCE.md): Shield Sentinel, Dash Duelist, Tether Twins.
+- [Batch 11](batch-11/ACCEPTANCE.md): Vine Warden, Magnet Marauder, Echo Hunter.
