@@ -106,4 +106,44 @@ export const POLICIES = {
       await io.wait(300);
     },
   },
+  // Batch 4: each session starts on the first level with the new mechanic.
+  'sky-raiders': {
+    seconds: 300,
+    progress: 25,
+    lastLevel: 34,
+    lastLevelPattern: /Sector 34\/34/,
+    async step(io) {
+      tick++;
+      if (tick === 1) await io.press('Space');
+      // Fire while drifting side to side, so mines get shot and rammed until the shields go.
+      await io.hold('Space', 500);
+      await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowRight', 300);
+      if (tick % 5 === 0) await io.press('KeyK');
+    },
+  },
+  'iron-bastion': {
+    seconds: 300,
+    progress: 25,
+    lastLevel: 34,
+    lastLevelPattern: /Mirror Bastion 34\/34/,
+    async step(io) {
+      tick++;
+      if (tick === 1) await io.press('Space');
+      await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowUp', 350);
+      await io.press('Space');
+      await io.wait(250);
+    },
+  },
+  'orbit-invaders': {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Wave 30\/30/,
+    async step(io) {
+      tick++;
+      if (tick === 1) await io.press('Space');
+      await io.hold('Space', 400);
+      await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowRight', 300);
+    },
+  },
 };

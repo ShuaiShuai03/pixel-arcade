@@ -597,7 +597,7 @@ const DEFS = [
   },
   {
     name: ['Bank Shot Alley', '折射巷'],
-    tip: ['Steel hides the gunners. Bounce a shell around it.', '钢墙挡住炮手，让炮弹绕过去。'],
+    tip: ['Steel hides the gunners. Bounce a shell around it.', '钢墙挡住炮手，让炮弹反弹绕过去。'],
     theme: 1,
     cover: [
       '...................',
@@ -678,7 +678,7 @@ const DEFS = [
     name: ['Shatter Hall', '碎镜厅'],
     tip: [
       'Brick and plates mix. Break bricks, bank off plates.',
-      '砖墙与弹板交错：打碎砖墙，借弹板折射。',
+      '砖墙与弹板交错：打碎砖墙，借弹板打出角度。',
     ],
     theme: 2,
     cover: [
@@ -747,7 +747,7 @@ const DEFS = [
       '.p...............p.',
       '...b.p.......p.b...',
       '.s.b...........b.s.',
-      '...................',
+      '..b.............b..',
     ],
     roster: 'h2+ h2+ s0 s4 g1 g3 r1 r3 s2 r2 g2',
     ammo: 3.8,

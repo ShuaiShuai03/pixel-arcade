@@ -1371,7 +1371,7 @@ function defineTests() {
     const s = createGame(h.env).getState();
     assert.equal(s.menu, null);
     assert.equal(s.field, 1);
-    assert.match(s.status.en, /Courtyard 1\/24/);
+    assert.match(s.status.en, new RegExp(`Courtyard 1/${FIELD_COUNT}`));
   });
 
   test('a broken or hostile progress store never stops the game', () => {
