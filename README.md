@@ -15,7 +15,7 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Bomb Garden    | Plant bombs, clear crates, and escape the blast                         | 1 or 2  |
 | Iron Bastion   | Defend a beacon against three waves of enemy tanks                      | 1       |
 | Sky Raiders    | Dodge incoming fire and defeat the carrier fleet                        | 1       |
-| Neon Snake     | Preserve your growing body through three gardens, gates and underpasses | 1       |
+| Neon Snake     | Steer through thirty gardens of gates, underpasses and portals          | 1       |
 | Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults      | 1       |
 | Orbit Invaders | Protect the moon colony through four formations                         | 1       |
 | River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry   | 1       |

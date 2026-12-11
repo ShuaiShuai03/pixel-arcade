@@ -351,7 +351,7 @@ test('Snake underpass movement stays adjacent, counts straight crossings and blo
   stepSnake(s, { x: -1, y: 0 }, seeded(1));
   assert.equal(s.crossings, 2, 'turning back inside the pass is not a crossing');
   assert.equal(s.crossingFrom, null);
-  assert.equal(s.portals, undefined);
+  assert.deepEqual(s.portals, [], 'underpasses are ordinary cells, not portals');
 });
 function patrol(s) {
   const p = s.snake[0],
@@ -527,4 +527,91 @@ test('Snake deterministic public input state remains finite and all arrays are b
       games[0].draw(mockContext());
     }
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Portal expansion.
+// ---------------------------------------------------------------------------------------------
+test('Snake a portal pad moves the head onto its twin with the same heading', () => {
+  const s = field(21),
+    pad = s.portals[0];
+  s.snake = [
+    { x: pad.a.x - 1, y: pad.a.y },
+    { x: pad.a.x - 2, y: pad.a.y },
+    { x: pad.a.x - 3, y: pad.a.y },
+  ];
+  s.direction = RIGHT;
+  s.food = { x: 12, y: 6 };
+  stepSnake(s, RIGHT, seeded(1));
+  assert.equal(s.phase, 'playing');
+  assert.deepEqual(s.snake[0], pad.b);
+  assert.deepEqual(s.direction, RIGHT);
+  assert.equal(s.warps, 1);
+  assert.ok(s.warpFlash && s.warpFlash.life > 0);
+  stepSnake(s, RIGHT, seeded(1));
+  assert.deepEqual(s.snake[0], { x: pad.b.x + 1, y: pad.b.y });
+  // Going back the other way returns through the same pair.
+  s.snake = [{ x: pad.b.x + 1, y: pad.b.y }];
+  s.direction = { x: -1, y: 0 };
+  stepSnake(s, { x: -1, y: 0 }, seeded(1));
+  assert.deepEqual(s.snake[0], pad.a);
+});
+test('Snake a body segment on the far pad blocks the jump', () => {
+  const s = field(22),
+    pad = s.portals[0];
+  s.snake = [
+    { x: pad.a.x - 1, y: pad.a.y },
+    { x: pad.a.x - 2, y: pad.a.y },
+    { ...pad.b },
+    { x: pad.b.x + 1, y: pad.b.y },
+  ];
+  s.direction = RIGHT;
+  s.food = { x: 18, y: 4 };
+  stepSnake(s, RIGHT, seeded(1));
+  assert.equal(s.phase, 'lost');
+  assert.equal(s.crash.reason, 'body');
+});
+test('Snake fruit never grows on a portal pad', () => {
+  for (const level of LEVELS.filter((l) => l.portals.length)) {
+    const s = field(level.n);
+    const pads = s.portals.flatMap((p) => [p.a, p.b]);
+    for (let n = 0; n < 60; n++) {
+      const food = spawnFood(s, seeded(n));
+      assert.ok(!pads.some((p) => p.x === food.x && p.y === food.y), `level ${level.n}`);
+    }
+  }
+});
+test('Snake portal levels draw pads, warp rings and split body links without error', () => {
+  for (const level of LEVELS.filter((l) => l.portals.length)) {
+    const h = harness({ seed: level.n });
+    h.env.progress = { unlocked: () => level.n, unlock() {} };
+    const g = createGame(h.env);
+    g.update(1 / 60, input([], ['Space']));
+    for (let n = 0; n < 200; n++) g.update(1 / 60, input());
+    g.draw(mockContext());
+    assert.equal(g.getState().portals.length, level.portals.length);
+  }
+  const s = field(21),
+    pad = s.portals[0];
+  s.snake = [{ ...pad.b }, { x: pad.a.x - 1, y: pad.a.y }, { x: pad.a.x - 2, y: pad.a.y }];
+  s.warpFlash = { from: pad.a, to: pad.b, life: 0.2 };
+  const h = harness();
+  const g = createGame(h.env);
+  assert.doesNotThrow(() => g.draw(mockContext()));
+});
+test('Snake progress from the 20-level release opens on level 20 and continues to 21', () => {
+  let saved = 20;
+  const h = harness({ seed: 3 });
+  h.env.progress = { unlocked: () => saved, unlock: (n) => (saved = Math.max(saved, n)) };
+  const g = createGame(h.env);
+  const menu = g.getState().menu;
+  assert.equal(menu.cursor, 20);
+  assert.equal(menu.total, 30);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().level, 20);
+  const s = createSnakeState(20, seeded(1));
+  s.betweenGardens = true;
+  assert.ok(advanceLevel(s, seeded(1)));
+  assert.equal(s.level, 21);
+  assert.ok(s.portals.length >= 1);
 });

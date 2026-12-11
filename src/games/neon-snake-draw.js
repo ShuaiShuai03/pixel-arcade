@@ -81,6 +81,22 @@ function underpass(ctx, p) {
   arrow(ctx, x + 15, y + 10, { x: 1, y: 0 }, '#9db9a1', 3);
 }
 
+const PORTAL_COLORS = Object.freeze(['#c58cf0', '#6fd3f2', '#f2a35e']);
+export const portalColor = (id) => PORTAL_COLORS[id % PORTAL_COLORS.length];
+function portalPad(ctx, s, p, cell) {
+  const x = cell.x * CELL,
+    y = cell.y * CELL + TOP,
+    color = portalColor(p.id),
+    pulse = Math.floor((s.time || 0) * 6) % 3;
+  ctx.fillStyle = '#0d1f2a';
+  ctx.fillRect(x + 1, y + 1, 18, 18);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 3, y + 3, 14, 14);
+  ctx.strokeRect(x + 7 - pulse, y + 7 - pulse, 6 + pulse * 2, 6 + pulse * 2);
+  ctx.fillStyle = color;
+  ctx.fillRect(x + 9, y + 9, 2, 2);
+}
 function rock(ctx, theme, r) {
   const x = r.x * CELL,
     y = r.y * CELL + TOP,
@@ -138,13 +154,15 @@ function gate(ctx, s, g) {
 
 function snakeBody(ctx, s) {
   const last = s.snake.length - 1;
-  // All body links join adjacent cell centers; no segment jumps through space.
+  // Body links join adjacent cell centers; a link through a portal pair is broken, not drawn.
   ctx.strokeStyle = '#79be9b';
   ctx.lineWidth = 12;
   ctx.beginPath();
   for (let n = last; n >= 0; n--) {
-    const p = s.snake[n];
-    if (n === last) ctx.moveTo(p.x * CELL + 10, p.y * CELL + TOP + 10);
+    const p = s.snake[n],
+      prev = s.snake[n + 1],
+      joined = prev && Math.abs(prev.x - p.x) + Math.abs(prev.y - p.y) === 1;
+    if (n === last || !joined) ctx.moveTo(p.x * CELL + 10, p.y * CELL + TOP + 10);
     else ctx.lineTo(p.x * CELL + 10, p.y * CELL + TOP + 10);
   }
   ctx.stroke();
@@ -159,8 +177,8 @@ function snakeBody(ctx, s) {
     ctx.strokeRect(x + 0.5, y + 0.5, 19, 19);
     if (n === last && n > 0) {
       const next = s.snake[n - 1],
-        dx = next.x - p.x,
-        dy = next.y - p.y;
+        dx = Math.sign(next.x - p.x) * (next.y === p.y ? 1 : 0),
+        dy = Math.sign(next.y - p.y) * (next.x === p.x ? 1 : 0);
       ctx.fillStyle = '#78b68e';
       ctx.beginPath();
       ctx.moveTo(cx - dx * 7, cy - dy * 7);
@@ -209,6 +227,18 @@ function head(ctx, d, cx, cy) {
 }
 
 function effects(ctx, s) {
+  if (s.warpFlash) {
+    const grow = (0.3 - s.warpFlash.life) * 30;
+    ctx.strokeStyle = '#f3e6ff';
+    ctx.lineWidth = 2;
+    for (const c of [s.warpFlash.from, s.warpFlash.to])
+      ctx.strokeRect(
+        c.x * CELL - grow + 1,
+        c.y * CELL + TOP - grow + 1,
+        18 + grow * 2,
+        18 + grow * 2,
+      );
+  }
   for (const e of s.celebration) {
     const spread = (0.35 - e.life) * 20;
     ctx.fillStyle = '#f5dfa1';
@@ -255,6 +285,7 @@ export function drawBoard(ctx, s, theme) {
   for (const p of s.underpasses) underpass(ctx, p);
   for (const r of s.rocks) rock(ctx, theme, r);
   for (const g of s.gates) gate(ctx, s, g);
+  for (const p of s.portals ?? []) for (const c of [p.a, p.b]) portalPad(ctx, s, p, c);
   if (s.food) fruit(ctx, s.food, THEMES[theme][4]);
   queuedTurn(ctx, s);
   snakeBody(ctx, s);
