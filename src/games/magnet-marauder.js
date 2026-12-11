@@ -1,4 +1,12 @@
 import { clamp, background, drawPixelText as text } from '../shared/utils.js';
+import {
+  RAIL_A,
+  RAIL_CHAMBERS,
+  RAIL_DIRS,
+  RAIL_V,
+  placeRail,
+  railAt,
+} from './magnet-marauder-rails.js';
 
 export const meta = {
   id: 'magnet-marauder',
@@ -7,8 +15,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: "Clear 25 foundry chambers with a polarity magnet, picking up where you left off. Hold Space to pull loose metal into an orbit around you (the blue ring shows how far the pull reaches). Face an enemy until the red bracket locks on, then press X: one orbiting piece is repelled at the locked enemy (X does nothing without a lock). Armored enemies shrug off slow metal and only crack under fast, glowing metal; orbiting or resting metal never hurts anything. Walking enemies only block you; only a charger's dash hurts you, and only inside its red lane. Protect the machinery: enemies strike it after a red wind-up, and your own fast metal damages it too. Wrecking any machine, or losing all your HP, ends the run.",
-    zh: '用极性磁铁清空25间铸造车间，可从上次进度继续。按住空格，将散落金属吸入身边轨道（蓝色圆环表示吸力范围）。面向敌人直到红色准星锁定，再按X：一块环绕的金属会被排斥射向被锁定的敌人（没有锁定时X无效）。装甲敌人不怕慢速金属，只有高速发光的金属才能击裂它们；环绕或静止的金属不会伤人。行走的敌人只会挡路；只有冲锋者的冲刺会伤到你，而且只在它的红色通道内。请保护机器：敌人会在红色预警后攻击机器，你自己的高速金属也会损坏它。任何一台机器被毁，或生命耗尽，都会结束本局。',
+    en: "Clear 35 foundry chambers with a polarity magnet, picking up where you left off. Hold Space to pull loose metal into an orbit around you (the blue ring shows how far the pull reaches). Face an enemy until the red bracket locks on, then press X: one orbiting piece is repelled at the locked enemy (X does nothing without a lock). Armored enemies shrug off slow metal and only crack under fast, glowing metal; orbiting or resting metal never hurts anything. Walking enemies only block you; only a charger's dash hurts you, and only inside its red lane. Protect the machinery: enemies strike it after a red wind-up, and your own fast metal damages it too. From chamber 26, glowing mag-rails slide slow loose metal along their arrows (they never move you or the enemies), delivering metal or carrying it away. Wrecking any machine, or losing all your HP, ends the run.",
+    zh: '用极性磁铁清空35间铸造车间，可从上次进度继续。按住空格，将散落金属吸入身边轨道（蓝色圆环表示吸力范围）。面向敌人直到红色准星锁定，再按X：一块环绕的金属会被排斥射向被锁定的敌人（没有锁定时X无效）。装甲敌人不怕慢速金属，只有高速发光的金属才能击裂它们；环绕或静止的金属不会伤人。行走的敌人只会挡路；只有冲锋者的冲刺会伤到你，而且只在它的红色通道内。请保护机器：敌人会在红色预警后攻击机器，你自己的高速金属也会损坏它。从第26间起，发光磁轨会把慢速的散落金属沿箭头送走（不会移动你或敌人），有时送来金属，有时把它运走。任何一台机器被毁，或生命耗尽，都会结束本局。',
   },
   keys: [
     { label: { en: 'Move / face an enemy', zh: '移动 / 面向敌人' }, keys: 'WASD / Arrows' },
@@ -453,6 +461,7 @@ export const CHAMBERS = [
       brute(340, 162, 6),
     ],
   },
+  ...RAIL_CHAMBERS,
 ];
 export const CHAMBER_COUNT = CHAMBERS.length;
 
@@ -542,6 +551,7 @@ export function loadChamber(w, index) {
   w.tempo = c.tempo ?? 1;
   w.plating = c.plating ?? 0;
   w.walls = [...FRAME, ...c.pillars.map(mirrorBox)];
+  w.rails = (c.rails ?? []).map((r) => placeRail(r, c.flip));
   w.p = {
     x: mx(c.start.x),
     y: c.start.y,
@@ -581,6 +591,7 @@ export function loadChamber(w, index) {
     held: false,
     ang: 0,
     r: 0,
+    rail: null,
     touch: {},
   }));
   w.foes = [];
@@ -801,7 +812,8 @@ function respond(w, m, hit) {
   const { nx, ny, target: t } = hit;
   if (t.kind === 'wall') {
     const along = -(m.vx * nx + m.vy * ny);
-    bounce(m, nx, ny, 0, 0, along < REST_V ? 0 : RESTITUTION_WALL);
+    // metal a rail presses against a wall comes to rest there instead of rattling
+    bounce(m, nx, ny, 0, 0, along < REST_V || m.rail ? 0 : RESTITUTION_WALL);
     return;
   }
   const ref = t.ref;
@@ -817,7 +829,7 @@ function respond(w, m, hit) {
       damageMachine(w, ref, 1 + (m.mass - 1) * (approach >= ARMOR_V ? 1 : 0), true);
   } else if (approach >= ARMOR_V) {
     damageFoe(w, ref, impactDamage(approach, m.mass));
-  } else if (approach >= 30) {
+  } else if (approach >= 30 && !(m.rail && approach <= RAIL_V + 1)) {
     emit(w, 'clink');
     say(w, 'Too slow: armor needs fast metal', '太慢了：装甲需要高速金属');
   }
@@ -891,12 +903,19 @@ function stepLoose(w, m, attracting, heldCount) {
       }
     }
   }
-  const s = Math.hypot(m.vx, m.vy);
-  if (s > 0) {
-    const k = Math.max(0, s - FRICTION * STEP) / s;
-    m.vx *= k;
-    m.vy *= k;
-  }
+  // A mag-rail grips slow metal: along its arrow the piece is driven toward RAIL_V, across it the
+  // floor drag works as usual. Glowing (fast) metal flies straight over a rail.
+  const on = Math.hypot(m.vx, m.vy) < ARMOR_V ? railAt(w.rails, m.x, m.y) : null;
+  m.rail = on ? on.dir : null;
+  const [ax, ay] = on ? RAIL_DIRS[on.dir] : [0, 0];
+  const along = m.vx * ax + m.vy * ay;
+  const cx = m.vx - along * ax,
+    cy = m.vy - along * ay;
+  const s = Math.hypot(cx, cy);
+  const k = s > 0 ? Math.max(0, s - FRICTION * STEP) / s : 0;
+  const driven = on ? along + clamp(RAIL_V - along, -RAIL_A * STEP, RAIL_A * STEP) : 0;
+  m.vx = cx * k + driven * ax;
+  m.vy = cy * k + driven * ay;
   moveMetal(w, m);
   return false;
 }
@@ -1194,6 +1213,7 @@ function tick(w, inp) {
   let heldCount = w.metals.filter((m) => m.held).length;
   for (const m of w.metals) {
     if (m.held && !w.p.space) m.held = false;
+    if (m.held) m.rail = null;
     if (m.held) stepHeld(w, m);
     else if (stepLoose(w, m, attracting, heldCount)) heldCount++;
     refreshTouch(w, m);
@@ -1317,6 +1337,7 @@ export function snapshot(w) {
     })),
     machines: w.machines.map((k) => ({ ...k, maxHp: MACHINE_HP })),
     walls: w.walls.map((b) => ({ ...b })),
+    rails: w.rails.map((r) => ({ ...r })),
     events: w.events.map((e) => e.name),
     status: {
       en: `Chamber ${w.chamber + 1}/${CHAMBER_COUNT} · Weakest machine ${worst}/${MACHINE_HP} · HP ${Math.max(0, p.hp)} · ${msg ? msg.en + ' · ' : ''}${en}`,
@@ -1327,7 +1348,7 @@ export function snapshot(w) {
 
 // ------------------------------------------------------------------ chamber select
 
-export const MENU = { cols: 9, cellW: 44, cellH: 34, gap: 6, x0: 18, y0: 50 };
+export const MENU = { cols: 9, cellW: 44, cellH: 32, gap: 6, x0: 18, y0: 38 };
 const MENU_STEPS = [
   [['ArrowLeft', 'KeyA'], -1],
   [['ArrowRight', 'KeyD'], 1],
@@ -1362,7 +1383,8 @@ export function menuStep(menu, input) {
 function readUnlocked(progress) {
   try {
     const n = Math.floor(Number(progress?.unlocked?.() ?? 1));
-    return Number.isFinite(n) ? clamp(n, 1, CHAMBER_COUNT) : 1;
+    // CHAMBER_COUNT + 1 means every chamber is cleared (so a later expansion opens its first room)
+    return Number.isFinite(n) ? clamp(n, 1, CHAMBER_COUNT + 1) : 1;
   } catch {
     return 1;
   }
@@ -1376,10 +1398,11 @@ function saveUnlocked(progress, chamber) {
 }
 
 export function createGame(env) {
-  const unlocked = readUnlocked(env.progress);
+  const saved = readUnlocked(env.progress);
+  const unlocked = Math.min(saved, CHAMBER_COUNT);
   const w = createWorld(env.random);
   // Only offer a choice when there is something to choose.
-  let menu = { open: unlocked > 1, sel: unlocked - 1, unlocked };
+  let menu = { open: unlocked > 1, sel: unlocked - 1, unlocked, completed: saved > CHAMBER_COUNT };
   let reported = 0;
   let ended = false;
   const startPlay = () => {
@@ -1397,7 +1420,7 @@ export function createGame(env) {
       for (const s of w.sounds) env.sound(s);
       if (w.cleared > reported) {
         reported = w.cleared;
-        saveUnlocked(env.progress, Math.min(CHAMBER_COUNT, reported + 1));
+        saveUnlocked(env.progress, reported + 1);
       }
       if (w.phase === 'playing') return;
       ended = true;
@@ -1456,10 +1479,48 @@ function drawFloor(ctx, w) {
     rect(ctx, C.floorLine, ARENA.x0, y, ARENA.x1 - ARENA.x0, 1);
   rect(ctx, '#3a2a1a', ARENA.x0, ARENA.y1 - 4, ARENA.x1 - ARENA.x0, 4);
   rect(ctx, C.glow, ARENA.x0, ARENA.y1 - 2, ARENA.x1 - ARENA.x0, 1);
+  for (const r of w.rails) drawRail(ctx, r, w.tick * STEP);
   for (const b of w.walls) {
     rect(ctx, C.wall, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     rect(ctx, C.wallDark, b.x0, b.y1 - 3, b.x1 - b.x0, 3);
     for (let x = b.x0 + 4; x < b.x1 - 2; x += 16) rect(ctx, C.rivet, x, b.y0 + 2, 2, 2);
+  }
+}
+
+// A mag-rail: a dark channel with cyan edge strips and chevrons that crawl along the arrow at the
+// speed the rail moves metal, so the drawing tells the truth about the rail.
+function drawRail(ctx, r, time) {
+  const [ax, ay] = RAIL_DIRS[r.dir];
+  const w = r.x1 - r.x0,
+    h = r.y1 - r.y0;
+  rect(ctx, '#1a2430', r.x0, r.y0, w, h);
+  const across = ax !== 0;
+  if (across) {
+    rect(ctx, '#3fd0e0', r.x0, r.y0, w, 1);
+    rect(ctx, '#3fd0e0', r.x0, r.y1 - 1, w, 1);
+  } else {
+    rect(ctx, '#3fd0e0', r.x0, r.y0, 1, h);
+    rect(ctx, '#3fd0e0', r.x1 - 1, r.y0, 1, h);
+  }
+  const len = across ? w : h;
+  const shift = (((time * RAIL_V) % 16) + 16) % 16;
+  for (let d = 0; d < len; d += 16) {
+    const along = ax + ay > 0 ? d + shift : len - d - shift;
+    if (along < 3 || along > len - 3) continue;
+    const cx = across ? r.x0 + along : (r.x0 + r.x1) / 2,
+      cy = across ? (r.y0 + r.y1) / 2 : r.y0 + along;
+    // a chevron: three short bars that point along the arrow
+    for (let i = -2; i <= 2; i++) {
+      const back = -Math.abs(i) * 2;
+      rect(
+        ctx,
+        '#7ff0ff',
+        cx + (across ? back * ax : i * 2) - 1,
+        cy + (across ? i * 2 : back * ay) - 1,
+        2,
+        2,
+      );
+    }
   }
 }
 
@@ -1615,7 +1676,7 @@ function drawHud(ctx, s, env) {
     14,
   );
   const left = s.foes.length + s.reserve;
-  text(ctx, env.t(`Foes ${left}`, `敌人 ${left}`), 340, 8, '#ffb347', 14);
+  text(ctx, env.t(`Foes ${left}`, `敌人 ${left}`), 348, 8, '#ffb347', 14);
   text(ctx, String(Math.floor(s.score)), 472, 8, '#ffe066', 14, 'right');
   const line = s.message || s.prompt;
   text(ctx, env.t(line.en, line.zh), 240, 301, s.message ? '#ffe066' : '#fff', 14, 'center');
@@ -1645,12 +1706,12 @@ function drawMenu(ctx, menu, env) {
       chosen = i === menu.sel;
     rect(ctx, chosen ? '#ffe066' : '#444a55', c.x, c.y, MENU.cellW, MENU.cellH);
     rect(ctx, open ? '#2e3a4a' : '#1d2026', c.x + 2, c.y + 2, MENU.cellW - 4, MENU.cellH - 4);
-    const cleared = i < menu.unlocked - 1;
+    const cleared = i < menu.unlocked - 1 || Boolean(menu.completed);
     const color = !open ? '#6b717c' : cleared ? '#9cffb5' : '#fff';
-    text(ctx, String(i + 1), c.x + MENU.cellW / 2, c.y + 10, color, 16, 'center');
+    text(ctx, String(i + 1), c.x + MENU.cellW / 2, c.y + 6, color, 16, 'center');
     // Shape as well as colour: a cleared chamber has a long green bar, the current one a short white bar.
-    if (cleared) rect(ctx, '#9cffb5', c.x + 6, c.y + MENU.cellH - 9, MENU.cellW - 12, 3);
-    else if (open) rect(ctx, '#fff', c.x + MENU.cellW / 2 - 7, c.y + MENU.cellH - 9, 14, 3);
+    if (cleared) rect(ctx, '#9cffb5', c.x + 6, c.y + MENU.cellH - 8, MENU.cellW - 12, 3);
+    else if (open) rect(ctx, '#fff', c.x + MENU.cellW / 2 - 7, c.y + MENU.cellH - 8, 14, 3);
   }
   text(
     ctx,

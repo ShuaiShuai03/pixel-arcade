@@ -409,12 +409,12 @@ test('quality: a casual player plays through the teaching and combination chambe
   assert.ok(reached >= 4, `${reached}/${seeds.length} casual campaigns reached chamber 17`);
 });
 
-test('quality: clearing a chamber unlocks the next, in order, and the last win keeps the last', () => {
+test('quality: clearing a chamber unlocks the next, in order, and the last win saves one past the last', () => {
   const r = wonCampaign();
-  const expected = [...Array.from({ length: CHAMBER_COUNT - 1 }, (_, i) => i + 2), CHAMBER_COUNT];
+  const expected = Array.from({ length: CHAMBER_COUNT }, (_, i) => i + 2);
   assert.deepEqual(r.unlocks.slice(0, expected.length), expected.slice(0, r.unlocks.length));
   assert.equal(r.unlocks.length, CHAMBER_COUNT, 'one unlock per cleared chamber');
-  assert.equal(r.unlocks.at(-1), CHAMBER_COUNT);
+  assert.equal(r.unlocks.at(-1), CHAMBER_COUNT + 1, 'a finished campaign opens a later expansion');
   // a lost run unlocks nothing further than the chambers cleared before the loss
   const lost = playPolicy({
     hz: 60,
@@ -927,20 +927,30 @@ test('quality: a progress store whose unlock() throws never kills the run on a c
 
 // ------------------------------------------------------------ the mastery tier
 
-test('quality: chambers 17-25 have faster, tougher foes, and chambers 1-16 keep the base foes', () => {
+// Tiers: 1-16 base foes, 17-25 mastery; the mag-rail chambers repeat the arc: 26-27 teach with
+// base foes, 28-31 combine with faster but unplated foes, 32-35 are mastery again.
+const tierOf = (chamber) =>
+  chamber < 16 || chamber === 25 || chamber === 26
+    ? 'base'
+    : chamber >= 27 && chamber <= 30
+      ? 'brisk'
+      : 'mastery';
+test('quality: chambers 17-25 and 32-35 have faster, tougher foes; 28-31 faster ones; the rest base foes', () => {
   for (const chamber of ALL) {
     const foes = snapshot(createWorld(seeded(1), chamber)).foes;
     assert.ok(foes.length > 0, `chamber ${chamber + 1} starts with a foe`);
     for (const f of foes) {
       const base = FOES[f.type];
-      if (chamber < MASTERY_FROM) {
+      const faster = f.windTime < base.wind && f.restTime < base.rest && f.walkSpeed > base.speed;
+      if (tierOf(chamber) === 'base') {
         assert.deepEqual(
           [f.maxHp, f.windTime, f.restTime, f.walkSpeed],
           [base.hp, base.wind, base.rest, base.speed],
           `chamber ${chamber + 1} is a plain chamber`,
         );
+      } else if (tierOf(chamber) === 'brisk') {
+        assert.ok(faster && f.maxHp === base.hp, `chamber ${chamber + 1} is a brisk chamber`);
       } else {
-        const faster = f.windTime < base.wind && f.restTime < base.rest && f.walkSpeed > base.speed;
         assert.ok(faster && f.maxHp > base.hp, `chamber ${chamber + 1} is a mastery chamber`);
       }
     }

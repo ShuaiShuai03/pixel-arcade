@@ -38,6 +38,7 @@ import {
   MENU,
 } from '../src/games/magnet-marauder.js';
 import { harness, input, mockContext, seeded } from './harness.js';
+import { RAIL_DIRS, RAIL_V, rail } from '../src/games/magnet-marauder-rails.js';
 
 // ----------------------------------------------------------------- helpers
 
@@ -1886,4 +1887,128 @@ test('magnet marauder: up and down move the highlight a whole row of the grid', 
   assert.equal(sel(), 19 - MENU.cols);
   g.update(1 / 60, input([], ['ArrowDown']));
   assert.equal(sel(), 19);
+});
+
+// ----------------------------------------------------------------- mag-rails (chambers 26-35)
+
+const RAIL_FROM = 25; // zero-based index of chamber 26, "Mag-Rail"
+const railLab = (dir = '>') => {
+  const w = lab();
+  w.rails = [rail(100, 200, 260, dir)];
+  w.p.x = 240;
+  w.p.y = 90;
+  return w;
+};
+
+test('mag-rails: a rail slides slow loose metal along its arrow at the stated speed', () => {
+  const w = railLab('>');
+  const m = addMetal(w, 'plate', 120, 200);
+  run(w, 3);
+  assert.equal(m.rail, '>');
+  assert.ok(Math.abs(m.vx - RAIL_V) < 1e-6 && Math.abs(m.vy) < 1e-6, `${m.vx},${m.vy}`);
+  assert.ok(m.x > 120 + RAIL_V * 2, `travelled to ${m.x}`);
+  // across the rail the usual floor drag applies: a sideways nudge dies away
+  m.vy = 30;
+  run(w, 0.3);
+  assert.ok(Math.abs(m.vy) < 30 - 50 * 0.25, `sideways ${m.vy}`);
+  const off = railLab('^');
+  const o = addMetal(off, 'slab', 400, 120);
+  run(off, 0.5);
+  assert.deepEqual([o.rail, o.x, o.y], [null, 400, 120], 'off the rail nothing happens');
+  const up = railLab('v');
+  const u = addMetal(up, 'slab', 100, 220);
+  run(up, 1);
+  assert.ok(u.vy > 0 && Math.abs(u.vx) < 1e-6, 'a slab rides a downward rail');
+  assert.ok(RAIL_V < MACHINE_V && RAIL_V < 30 + 15, 'a rail never throws metal hard');
+});
+
+test('mag-rails: metal comes to rest against the wall at the end of its rail', () => {
+  const w = lab();
+  w.rails = [rail(16, 200, 140, '<')];
+  const m = addMetal(w, 'plate', 140, 200);
+  run(w, 6);
+  assert.ok(Math.abs(m.x - (16 + m.hw)) < 0.5, `rests at ${m.x}`);
+  assert.ok(Math.abs(m.vx) < 1e-6 || m.vx < 0, 'pressed into the wall, not bouncing');
+  const x = m.x;
+  run(w, 1);
+  assert.ok(Math.abs(m.x - x) < 0.5, 'it stays put');
+});
+
+test('mag-rails: rails never move the player, foes, orbiting or glowing metal', () => {
+  const w = railLab('>');
+  Object.assign(w.p, { x: 200, y: 200 });
+  run(w, 1);
+  assert.deepEqual([w.p.x, w.p.y], [200, 200], 'the player is not metal');
+  const f = addFoe(w, 'brute', 380, 200, { stun: FROZEN });
+  run(w, 1);
+  assert.deepEqual([f.x, f.y], [380, 200], 'a foe is not metal');
+  const fast = addMetal(w, 'plate', 120, 210, 0, -ARMOR_V - 20);
+  run(w, 0.05);
+  assert.equal(fast.rail, null, 'glowing metal flies straight over');
+  assert.equal(fast.vx, 0);
+  const held = railLab('>');
+  Object.assign(held.p, { x: 200, y: 200 });
+  const h = addMetal(held, 'plate', 230, 200);
+  run(held, 1, ['Space']);
+  assert.ok(h.held && h.rail === null, 'the orbit beats the rail');
+});
+
+test('mag-rails: a rail-borne piece bumping a foe or machine is silent and harmless', () => {
+  const w = railLab('>');
+  const f = addFoe(w, 'brute', 300, 200, { stun: FROZEN });
+  const m = addMetal(w, 'plate', 200, 200);
+  run(w, 4);
+  assert.equal(f.hp, f.maxHp);
+  assert.ok(!w.events.some((e) => e.name === 'clink'));
+  const k = lab();
+  k.rails = [rail(16, 162, 120, '<')];
+  addMetal(k, 'slab', 130, 162);
+  run(k, 4);
+  assert.equal(k.machines[0].hp, MACHINE_HP, 'a rail delivers into a machine without damage');
+});
+
+test('mag-rails: every rail chamber has rails, mirrored rooms mirror their arrows, and the snapshot shows them', () => {
+  for (let i = 0; i < CHAMBER_COUNT; i++) {
+    const w = createWorld(seeded(1), i);
+    if (i < RAIL_FROM) assert.equal(w.rails.length, 0, `chamber ${i + 1}`);
+    else assert.ok(w.rails.length > 0, `chamber ${i + 1}`);
+    for (const r of w.rails) {
+      assert.ok(r.x0 >= ARENA.x0 && r.x1 <= ARENA.x1 && r.y0 >= ARENA.y0 && r.y1 <= ARENA.y1);
+      assert.ok(Object.keys(RAIL_DIRS).includes(r.dir));
+    }
+    // at least one piece of metal starts on a rail, so every rail chamber shows the rail working
+    if (i >= RAIL_FROM)
+      assert.ok(
+        w.metals.some((m) =>
+          w.rails.some((r) => m.x >= r.x0 && m.x <= r.x1 && m.y >= r.y0 && m.y <= r.y1),
+        ),
+        `chamber ${i + 1} puts metal on a rail`,
+      );
+  }
+  const flipped = CHAMBERS.findIndex((c, i) => i >= RAIL_FROM && c.flip);
+  const w = createWorld(seeded(1), flipped);
+  const spec = CHAMBERS[flipped].rails[0];
+  assert.equal(w.rails[0].x0, 480 - spec.x1);
+  const mirror = { '>': '<', '<': '>', '^': '^', v: 'v' };
+  assert.equal(w.rails[0].dir, mirror[spec.dir]);
+  const s = snapshot(w);
+  assert.deepEqual(s.rails, w.rails);
+  JSON.parse(JSON.stringify(s));
+  const { ctx } = recordingContext();
+  run(w, 1);
+  drawWorld(ctx, w, harness().env);
+});
+
+test('mag-rails: a finished campaign saves one past the last chamber and old saves keep working', () => {
+  const done = menuGame(CHAMBER_COUNT + 1).g.getState();
+  assert.equal(done.menu.unlocked, CHAMBER_COUNT);
+  assert.equal(done.menu.completed, true);
+  assert.equal(done.menu.sel, CHAMBER_COUNT - 1);
+  const old = menuGame(25).g;
+  assert.equal(old.getState().menu.completed, false);
+  old.update(1 / 60, input([], ['Space']));
+  assert.equal(old.getState().chamber, 25, 'an old finished save replays chamber 25');
+  const w = createWorld(seeded(1), CHAMBER_COUNT - 1);
+  assert.match(END_TEXT.won[0], /All 35 chambers/);
+  assert.ok(w.rails.length >= 3, 'the finale combines three rails');
 });
