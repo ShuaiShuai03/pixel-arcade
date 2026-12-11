@@ -7,6 +7,8 @@ import {
   TURTLE_WARN,
   TURTLE_DIVE,
   TURTLE_CYCLE,
+  STONE_HOLD,
+  STONE_UNDER,
   ferryX,
   ferryV,
   riverLanes,
@@ -137,7 +139,7 @@ export function riverSupport(s, f = s.frog) {
       return { kind: 'home', home: n, vx: 0, rects: [homeRect(n)] };
   for (const lane of s.lanes) {
     if (!lane.water || turtleState(lane, s.time) === 'down') continue;
-    const rects = lane.objects.map((o) => deck(lane, o));
+    const rects = lane.objects.filter((o) => !o.under).map((o) => deck(lane, o));
     if (feet.every((foot) => containingInterval(rects, foot)))
       return { kind: lane.kind, row: lane.row, lane, vx: laneVelocity(lane, s.time), rects };
   }
@@ -366,6 +368,64 @@ function nextDive(s, dt) {
     }
   return next;
 }
+/** The stepping stone carrying the frog right now, if any: its weight is what sinks it. */
+export function standingStone(s) {
+  const f = s.frog;
+  if (!f.grounded || s.spawnDelay > 0 || s.transition > 0 || s.phase !== 'playing') return null;
+  const lane = s.lanes.find((l) => l.kind === 'stones' && l.row === f.row);
+  if (!lane) return null;
+  const feet = riverFeet(f);
+  return (
+    lane.objects.find(
+      (o) => !o.under && feet.every((foot) => containingInterval([deck(lane, o)], foot)),
+    ) ?? null
+  );
+}
+/** Next moment a loaded stone goes under or a sunken stone resurfaces. */
+function nextStone(s, dt) {
+  const carrying = standingStone(s);
+  let next = null;
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones')
+      for (const o of lane.objects) {
+        const t = o.under > 0 ? o.under : o === carrying ? STONE_HOLD - o.load : null;
+        if (t !== null && t >= -EPS && t <= dt + EPS && (next === null || t < next))
+          next = Math.max(0, t);
+      }
+  return next;
+}
+/** A stone loads while weighted, bobs back up the moment it is empty, and rises after sinking. */
+function settleStones(s, h) {
+  const carrying = standingStone(s);
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones')
+      for (const o of lane.objects) {
+        if (o.under > 0) {
+          o.under = o.under - h <= EPS ? 0 : o.under - h;
+          o.load = 0;
+        } else if (o === carrying) o.load = Math.min(STONE_HOLD, o.load + h);
+        else o.load = 0;
+      }
+}
+function sinkLoadedStones(s) {
+  let sunk = false;
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones')
+      for (const o of lane.objects)
+        if (!o.under && o.load >= STONE_HOLD - EPS) {
+          o.under = STONE_UNDER;
+          o.load = 0;
+          sunk = true;
+          s.ripples.push({
+            x: o.x + o.w / 2,
+            y: TOP + lane.row * ROW + 14,
+            life: 0.55,
+            type: 'water',
+          });
+          if (s.ripples.length > 12) s.ripples.shift();
+        }
+  return sunk;
+}
 function nextWrap(s, dt) {
   let next = null;
   for (const lane of s.lanes)
@@ -380,6 +440,7 @@ function nextWrap(s, dt) {
 }
 function advance(s, h, vx = 0, vy = 0, air = false, ax = 0, ay = 0, ferry = null) {
   const end = s.time + h;
+  settleStones(s, h);
   for (const lane of s.lanes)
     for (const o of lane.objects) {
       if (lane.kind === 'ferry') o.x = ferryX(lane, end);
@@ -513,12 +574,13 @@ function tick(s, h, held) {
       traffic = trafficTime(s, vx, vy, ax, ay, remaining),
       loss = support ? surfaceLoss(s, support, vx, remaining) : null,
       dive = nextDive(s, remaining),
+      stone = nextStone(s, remaining),
       wrap = nextWrap(s, remaining),
       timeout = Math.max(0, s.timeLeft),
       wallX = wallTime(f.x, vx, ax, MIN_X, MAX_X, remaining),
       wallY = wallTime(f.y, vy, ay, center(0), center(9), remaining);
     let t = remaining;
-    for (const event of [landing, traffic, loss, dive, wrap, timeout, wallX, wallY])
+    for (const event of [landing, traffic, loss, dive, stone, wrap, timeout, wallX, wallY])
       if (event !== null && event >= -EPS && event < t) t = Math.max(0, event);
     advance(s, t, vx, vy, air, ax, ay, support?.kind === 'ferry' ? support.lane : null);
     remaining -= t;
@@ -540,6 +602,13 @@ function tick(s, h, held) {
     if (at(loss)) {
       hurt(s, 'water');
       continue;
+    }
+    if (at(stone)) {
+      const sunk = sinkLoadedStones(s);
+      if (sunk && f.grounded && !riverSupport(s)) {
+        hurt(s, 'sunk');
+        continue;
+      }
     }
     if (at(landing)) {
       const landingVelocity = { vx: f.vx, vy: f.vy, vz: f.vz };

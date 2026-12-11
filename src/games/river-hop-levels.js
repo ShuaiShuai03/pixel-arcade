@@ -9,17 +9,21 @@ export const FERRY_PERIOD = 10;
 export const TURTLE_CYCLE = 8;
 export const TURTLE_WARN = 5.4;
 export const TURTLE_DIVE = 6.6;
+/** A stepping stone carries a frog this long, then sinks; it rises again after STONE_UNDER. */
+export const STONE_HOLD = 1.4;
+export const STONE_UNDER = 2.2;
 
 const freezeAll = (value) => {
   if (value && typeof value === 'object') Object.values(value).forEach(freezeAll);
   return Object.freeze(value);
 };
-// [kind, deck width, spacing, speed px/s, offset] - kind: log, turtle, ferry, car, none.
+// [kind, deck width, spacing, speed px/s, offset] - kind: log, turtle, ferry, stone, car, none.
 const L = (kind, w, spacing, speed, offset = 0) => ({ kind, w, spacing, speed, offset });
 const NONE = L('none', 0, 0, 0);
 const LANE_KINDS = Object.freeze({
   log: 'logs',
   turtle: 'turtles',
+  stone: 'stones',
   car: 'traffic',
   none: 'traffic',
 });
@@ -28,9 +32,14 @@ const FERRY = L('ferry', 180, 0, 0);
 const LOGS = (w, spacing, speed, offset) => L('log', w, spacing, speed, offset);
 const TURTLES = (w, spacing, speed, offset) => L('turtle', w, spacing, speed, offset);
 const CAR = (w, spacing, speed, offset) => L('car', w, spacing, speed, offset);
+/** Fixed stepping stones, listed by their centre x: they never drift, but they sink under a frog. */
+const STONES = (w, centers) => ({ ...L('stone', w, 0, 0), centers });
 const level = (name, cue, tip, theme, lanes) => ({ name, cue, tip, theme, lanes });
 
-/** Teaching 1-7, combination 8-14, mastery 15-20. Lane order: rows 1, 2, 3, 5, 6, 7, 8. */
+/**
+ * Teaching 1-7, combination 8-14, mastery 15-20, stepping stones 21-30.
+ * Lane order: rows 1, 2, 3, 5, 6, 7, 8.
+ */
 export const LEVELS = freezeAll([
   level(
     { en: 'Meadow Ford', zh: '草地浅滩' },
@@ -392,6 +401,186 @@ export const LEVELS = freezeAll([
       CAR(44, 180, 62, 120),
     ],
   ),
+  level(
+    { en: 'Stepping Stones', zh: '踏脚石' },
+    { en: 'STONES SINK: HOP ON', zh: '石头会沉：踩上就走' },
+    {
+      en: 'Stepping stones never drift, but each sinks a moment after you land. Wait on the grass for a log above, then hop on and off.',
+      zh: '踏脚石不会漂走，但踩上片刻就会下沉。先在草地等上方木头靠近，再踩石跳过。',
+    },
+    0,
+    [
+      LOGS(170, 210, 20, 30),
+      LOGS(170, 210, -22, 120),
+      STONES(48, [96, 192, 288, 384]),
+      NONE,
+      NONE,
+      CAR(40, 280, -34, 40),
+      CAR(44, 300, 30, 160),
+    ],
+  ),
+  level(
+    { en: 'Stone Steps', zh: '石阶' },
+    { en: 'STONE, STONE, LOG', zh: '石、石、再上木头' },
+    {
+      en: 'Two rows of stones line up. Hop up both while a log nears; standing still on a stone sinks you.',
+      zh: '两行踏脚石上下对齐。趁木头靠近时连跳两块石头；在石头上停太久会沉下去。',
+    },
+    0,
+    [
+      LOGS(150, 190, 22, 60),
+      STONES(52, [96, 192, 288, 384]),
+      STONES(52, [96, 192, 288, 384]),
+      NONE,
+      CAR(40, 260, 30, 60),
+      CAR(44, 250, -38, 150),
+      CAR(40, 240, 34, 20),
+    ],
+  ),
+  level(
+    { en: 'Turtle Stones', zh: '龟石滩' },
+    { en: 'STONES UNDER TURTLES', zh: '石头上方是乌龟' },
+    {
+      en: 'A stone row waits under the turtles. Stand only while the stripes stay calm, then hop up.',
+      zh: '乌龟下方是一排踏脚石。只在条纹平静时站上石头，然后立刻向上跳。',
+    },
+    1,
+    [
+      LOGS(140, 190, 24, 40),
+      TURTLES(110, 190, -26, 100),
+      STONES(48, [72, 168, 264, 360, 432]),
+      NONE,
+      CAR(44, 260, 34, 60),
+      CAR(44, 250, -40, 140),
+      CAR(44, 250, 36, 20),
+    ],
+  ),
+  level(
+    { en: 'Ferry Stones', zh: '渡船石' },
+    { en: 'STONE, THEN FERRY', zh: '先踩石，再上渡船' },
+    {
+      en: 'Stones sit between the logs and the ferry. Reach a stone just as the ferry swings over it.',
+      zh: '踏脚石在木头与渡船之间。在渡船摆到上方时踩上石头。',
+    },
+    2,
+    [
+      FERRY,
+      STONES(56, [60, 180, 300, 420]),
+      LOGS(150, 190, 22, 30),
+      NONE,
+      CAR(44, 260, -36, 60),
+      CAR(44, 250, 40, 140),
+      CAR(44, 250, -34, 20),
+    ],
+  ),
+  level(
+    { en: 'Wide Stones', zh: '宽石滩' },
+    { en: 'HOP TO STAY AFLOAT', zh: '跳一跳就不会沉' },
+    {
+      en: 'Every hop lets a stone bob back up. On a wide stone, hop sideways while you wait for a log.',
+      zh: '每跳一次，石头就会浮回原位。在宽石头上可以左右跳着等木头。',
+    },
+    3,
+    [
+      LOGS(110, 190, 30, 40),
+      LOGS(110, 190, -32, 120),
+      STONES(96, [72, 192, 312, 432]),
+      CAR(44, 250, -40, 100),
+      CAR(48, 260, 34, 20),
+      CAR(44, 240, -42, 150),
+      CAR(48, 250, 38, 70),
+    ],
+  ),
+  level(
+    { en: 'Truck Ford', zh: '卡车浅滩' },
+    { en: 'TRUCKS, THEN STONES', zh: '先避卡车，再踩石头' },
+    {
+      en: 'Long trucks below, then a log, a stone row and another log. Step on a stone only when the next log is close.',
+      zh: '下方是长卡车，上面依次是木头、踏脚石和木头。只在下一根木头接近时才踩上石头。',
+    },
+    0,
+    [
+      LOGS(120, 190, -28, 60),
+      STONES(52, [60, 156, 252, 348, 444]),
+      LOGS(120, 190, 30, 20),
+      CAR(76, 300, -46, 100),
+      CAR(44, 230, 50, 20),
+      CAR(76, 300, -48, 150),
+      CAR(44, 230, 46, 70),
+    ],
+  ),
+  level(
+    { en: 'Home Stones', zh: '归家石' },
+    { en: 'STONES BY THE PADS', zh: '荷叶下的踏脚石' },
+    {
+      en: 'Stones wait under every home pad. Ride the turtles and logs to a stone, then hop straight home.',
+      zh: '每片荷叶下方都有踏脚石。搭乘乌龟和木头到石头上，再直接跳回家。',
+    },
+    1,
+    [
+      STONES(48, [60, 180, 300, 420]),
+      LOGS(110, 180, -34, 100),
+      TURTLES(96, 180, 32, 60),
+      CAR(44, 230, -48, 40),
+      CAR(48, 240, 44, 110),
+      CAR(44, 230, -50, 160),
+      CAR(48, 240, 42, 30),
+    ],
+  ),
+  level(
+    { en: 'Sinking Marsh', zh: '沉石沼泽' },
+    { en: 'TURTLES AROUND STONES', zh: '乌龟夹着石头' },
+    {
+      en: 'Turtles above and below a stone row. A stone holds you through a short dive, but not for long.',
+      zh: '踏脚石上下都是乌龟。石头能撑过一次短暂潜水，但撑不了太久。',
+    },
+    2,
+    [
+      TURTLES(90, 170, -34, 30),
+      STONES(56, [48, 144, 240, 336, 432]),
+      TURTLES(90, 170, 34, 100),
+      CAR(44, 220, -54, 80),
+      CAR(48, 230, 52, 20),
+      CAR(44, 220, -56, 150),
+      CAR(48, 230, 50, 110),
+    ],
+  ),
+  level(
+    { en: 'Quick Stones', zh: '快石' },
+    { en: 'SMALL STONES, FAST LOGS', zh: '小石头，快木头' },
+    {
+      en: 'Small stones between fast, short logs. Land near the middle of each and keep a steady rhythm.',
+      zh: '小踏脚石夹在快速短木头之间。落在每块中间附近，保持稳定节奏。',
+    },
+    3,
+    [
+      LOGS(80, 150, 40, 40),
+      STONES(44, [72, 168, 264, 360, 456]),
+      LOGS(80, 150, -42, 100),
+      CAR(44, 190, -66, 40),
+      CAR(48, 200, 64, 120),
+      CAR(44, 190, -68, 180),
+      CAR(48, 200, 62, 70),
+    ],
+  ),
+  level(
+    { en: 'Stone Crossing', zh: '石渡口' },
+    { en: 'EVERY IDEA AT ONCE', zh: '所有挑战齐上' },
+    {
+      en: 'Trucks, sinking stones, striped turtles and the ferry in one crossing. Keep moving and bring all four home.',
+      zh: '卡车、下沉的踏脚石、条纹乌龟和渡船同时出现。保持移动，把四只青蛙都带回家。',
+    },
+    3,
+    [
+      FERRY,
+      TURTLES(80, 160, -38, 70),
+      STONES(52, [72, 168, 264, 360, 432]),
+      CAR(76, 250, -58, 100),
+      CAR(44, 190, 66, 30),
+      CAR(76, 250, -60, 200),
+      CAR(44, 190, 64, 120),
+    ],
+  ),
 ]);
 export const LEVEL_COUNT = LEVELS.length;
 export const clampLevel = (n) => clamp(Math.floor(Number(n)) || 1, 1, LEVEL_COUNT);
@@ -409,6 +598,22 @@ export function riverLanes(level) {
     const row = LANE_ROWS[i],
       water = row < 4,
       { kind, w } = spec;
+    if (kind === 'stone')
+      return {
+        row,
+        water,
+        kind: LANE_KINDS[kind],
+        speed: 0,
+        span: 0,
+        cycle: 0,
+        objects: spec.centers.map((c, n) => ({
+          id: `${row}:${n}`,
+          x: c - w / 2,
+          w,
+          load: 0,
+          under: 0,
+        })),
+      };
     if (kind === 'ferry') {
       const { lo, hi } = ferryBounds(w),
         ferry = { center: (lo + hi) / 2, amp: (hi - lo) / 2, period: FERRY_PERIOD },

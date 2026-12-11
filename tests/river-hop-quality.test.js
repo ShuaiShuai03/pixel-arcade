@@ -8,7 +8,13 @@ import {
   riverLanes,
 } from '../src/games/river-hop.js';
 import { drawRiver } from '../src/games/river-hop-draw.js';
-import { LEVELS, LEVEL_COUNT, LANE_ROWS, clampLevel } from '../src/games/river-hop-levels.js';
+import {
+  LEVELS,
+  LEVEL_COUNT,
+  LANE_ROWS,
+  STONE_HOLD,
+  clampLevel,
+} from '../src/games/river-hop-levels.js';
 import { MENU_COLUMNS, menuCell, menuTarget } from '../src/games/river-hop-menu.js';
 import { riverCue, riverPrompt, wrapText } from '../src/games/river-hop-text.js';
 import { harness, input, mockContext, seeded } from './harness.js';
@@ -35,6 +41,8 @@ const FLIGHT = 0.24;
 const HOP_PX = 24;
 const FEET_HALF = 11;
 const SAMPLE = 0.03;
+// The bot steps off a stepping stone well before its weight sinks it.
+const STONE_LIMIT = STONE_HOLD - 0.3;
 const KEYS = [
   { dx: 0, dy: -1, key: 'ArrowUp' },
   { dx: -1, dy: 0, key: 'ArrowLeft' },
@@ -74,6 +82,7 @@ function buildModel(obs, margin) {
       const lane = lanes.get(row);
       if (!lane || (lane.kind === 'turtles' && cycleOf(t, lane) >= 6.45)) return false;
       return lane.objects.some((o) => {
+        if (o.under > 0 && t < from + o.under + 0.1) return false;
         const left = deckAt(lane, o, from, t);
         return x - FEET_HALF - margin.feet >= left && x + FEET_HALF + margin.feet <= left + o.w;
       });
@@ -96,9 +105,12 @@ function buildModel(obs, margin) {
       if (!lane?.water) return 0;
       return lane.kind === 'ferry' ? ferryAt(lane, to) - ferryAt(lane, t) : lane.speed * (to - t);
     };
-  return { lanes, laneHit, standable, drift };
+  const stones = (row) => lanes.get(row)?.kind === 'stones';
+  return { lanes, laneHit, standable, drift, stones };
 }
-function stay(model, row, x, t, until) {
+/** Ride or stand on `row` from t until `until`; a stone row also limits time since landing. */
+function stay(model, row, x, t, until, since = t) {
+  if (model.stones(row) && until - since > STONE_LIMIT) return null;
   let at = x;
   for (let tau = t; tau < until - 1e-9;) {
     const next = Math.min(until, tau + SAMPLE);
@@ -123,7 +135,7 @@ function hopFrom(model, node, move, lockedUntil) {
   }
   if (!model.standable(row, landing, node.t + FLIGHT)) return null;
   const x = stay(model, row, landing, node.t + FLIGHT, lockedUntil);
-  return x === null ? null : { row, x, t: lockedUntil };
+  return x === null ? null : { row, x, t: lockedUntil, since: node.t + FLIGHT };
 }
 /** Minimal binary min-heap keyed on `f`. */
 function pushHeap(heap, node) {
@@ -166,12 +178,13 @@ function planHops(model, obs, now, frog, lock) {
   push({ ...frog, t: now, path: [] });
   for (let expanded = 0; open.length && expanded < 40000; expanded++) {
     const node = popHeap(open),
-      key = `${node.row}:${Math.round(node.x / 4)}:${Math.round(node.t * 10)}`;
+      stood = model.stones(node.row) ? Math.round((node.t - node.since) * 5) : 0,
+      key = `${node.row}:${Math.round(node.x / 4)}:${Math.round(node.t * 10)}:${stood}`;
     if (seen.has(key)) continue;
     seen.add(key);
     if (node.row === 0) return node.path;
     if (node.t > limit) continue;
-    const waited = stay(model, node.row, node.x, node.t, node.t + 0.1);
+    const waited = stay(model, node.row, node.x, node.t, node.t + 0.1, node.since);
     if (waited !== null) push({ ...node, x: waited, t: node.t + 0.1 });
     for (const move of KEYS) {
       const next = hopFrom(model, node, move, node.t + lock);
@@ -209,7 +222,14 @@ function reactionBot({ hz, delay }) {
       let path = null;
       for (const margin of MARGIN_STEPS) {
         const model = buildModel(obs, margin),
-          frog = { row: obs.frog.row, x: obs.frog.x + model.drift(obs.frog.row, obs.time, now) };
+          stone = obs.lanes
+            .find((l) => l.kind === 'stones' && l.row === obs.frog.row)
+            ?.objects.find((o) => o.load > 0),
+          frog = {
+            row: obs.frog.row,
+            x: obs.frog.x + model.drift(obs.frog.row, obs.time, now),
+            since: obs.time - (stone?.load ?? 0),
+          };
         path = planHops(model, obs, now, frog, lock);
         if (path) break;
       }
@@ -320,6 +340,7 @@ const featuresOf = (n) => {
     turtles: lanes.some((l) => l.kind === 'turtles'),
     ferry: lanes.some((l) => l.kind === 'ferry'),
     trucks: lanes.some((l) => l.kind === 'traffic' && l.objects.some((o) => o.w >= 70)),
+    stones: lanes.some((l) => l.kind === 'stones'),
     traffic: lanes.filter((l) => l.kind === 'traffic' && l.objects.length).length,
   };
 };
@@ -370,9 +391,31 @@ test('the curve teaches one new thing at a time, then combines, then masters', (
   };
   const third = (from) => LEVEL_NUMBERS.slice(from, from + 6).reduce((sum, n) => sum + pace(n), 0);
   assert.ok(third(0) < third(7) && third(7) < third(14), 'average speed rises across the curve');
-  for (const n of LEVEL_NUMBERS.slice(14)) {
+  for (const n of LEVEL_NUMBERS.slice(14, 20)) {
     const f = featuresOf(n);
     assert.equal(f.traffic, 4, `mastery crossing ${n} uses every road lane`);
+  }
+});
+test('stepping stones arrive gently at crossing 21, then mix with every idea before the finale', () => {
+  const stoneLevels = LEVEL_NUMBERS.filter((n) => featuresOf(n).stones);
+  assert.deepEqual(stoneLevels, LEVEL_NUMBERS.slice(20));
+  assert.ok(stoneLevels.length >= 10);
+  const first = featuresOf(21);
+  assert.ok(!first.turtles && !first.ferry && !first.trucks && first.traffic <= 2);
+  assert.ok(featuresOf(22).traffic <= 3);
+  for (const key of ['turtles', 'ferry', 'trucks'])
+    assert.ok(
+      stoneLevels.slice(2, -1).some((n) => featuresOf(n)[key]),
+      `stones are remixed with ${key}`,
+    );
+  const finale = featuresOf(LEVEL_COUNT);
+  assert.ok(finale.stones && finale.turtles && finale.ferry && finale.trucks);
+  assert.equal(finale.traffic, 4);
+  for (const n of stoneLevels.slice(-4)) assert.equal(featuresOf(n).traffic, 4, `crossing ${n}`);
+  for (const n of stoneLevels) {
+    const { tip, cue } = LEVELS[n - 1];
+    assert.match(`${tip.en} ${cue.en}`, /stone/i, `crossing ${n} names its stones`);
+    assert.match(`${tip.zh}${cue.zh}`, /石/, `crossing ${n} names its stones in Chinese`);
   }
 });
 test('every tip and cue names only what its crossing really contains', () => {
@@ -386,6 +429,8 @@ test('every tip and cue names only what its crossing really contains', () => {
     if (/ferry/.test(both)) assert.match(`${tip.zh}${cue.zh}`, /渡船/);
     if (/truck|convoy/.test(both)) assert.ok(f.trucks, `crossing ${n} trucks`);
     if (/truck|convoy/.test(both)) assert.match(`${tip.zh}${cue.zh}`, /卡车|车队/);
+    if (/stone/.test(both)) assert.ok(f.stones, `crossing ${n} stones`);
+    if (/石/.test(`${tip.zh}${cue.zh}`)) assert.ok(f.stones, `crossing ${n} stones (zh)`);
   }
   for (const n of [4, 5, 8, 9, 11, 14, 16, 17, 19, 20]) assert.ok(featuresOf(n).turtles, `${n}`);
   for (const n of [6, 9, 12, 17, 20]) assert.ok(featuresOf(n).ferry, `${n}`);
@@ -438,7 +483,7 @@ test('a reaction-limited bot (0.25 s and 0.35 s) clears every crossing at 30, 60
 });
 test('idle, mash and timed-pattern players win at most a quarter of any crossing from crossing 3', () => {
   for (const policy of Object.keys(BLIND_POLICIES)) {
-    const levels = policy === 'idle' ? [3, 11, 20] : BLIND_LEVELS;
+    const levels = policy === 'idle' ? [3, 11, 20, 21, LEVEL_COUNT] : BLIND_LEVELS;
     for (const n of levels) {
       const wins = BLIND_SEEDS.filter((seed) => blindWins(policy, n, seed)).length;
       assert.ok(wins / BLIND_SEEDS.length <= 0.25, `${policy} won ${wins} on crossing ${n}`);
@@ -510,7 +555,7 @@ test('the select never starts a locked crossing and a tap starts exactly the cel
   g.update(1 / 60, input([], [], cell(2)));
   assert.equal(g.getState().menu, null);
   assert.equal(g.getState().level, 2);
-  assert.equal(MENU_COLUMNS, 5);
+  assert.equal(MENU_COLUMNS, 6);
   const cursor = menuTarget(input([], ['ArrowRight']), 5, 5);
   assert.deepEqual([cursor.cursor, cursor.moved, cursor.start], [5, false, false]);
 });
@@ -611,7 +656,7 @@ test('hostile dt, pointer and input values cannot corrupt a crossing', () => {
     { x: 'a', y: {}, clicked: true },
     { x: -1e9, y: 1e9, clicked: true },
   ];
-  for (const level of [1, 8, 20]) {
+  for (const level of [1, 8, 20, 25, LEVEL_COUNT]) {
     const { g, h } = open(level),
       ctx = mockContext(),
       random = seeded(level);
@@ -661,7 +706,7 @@ test('losing and winning end exactly once in English and Chinese with a frozen t
     assert.equal(won.phase, 'won');
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
-    assert.match(h.ends[0].message, lang === 'zh' ? CJK : /twenty crossings/);
+    assert.match(h.ends[0].message, lang === 'zh' ? CJK : /thirty crossings/);
     g.update(1 / 30, input(['ArrowUp'], ['ArrowUp']));
     assert.deepEqual(g.getState(), won);
     assert.equal(h.ends.length, 1);
@@ -724,8 +769,8 @@ test('touch covers every action: four direction buttons, tapping a crossing and 
   ]);
   for (const c of meta.touchControls) assert.ok(c.label.en && CJK.test(c.label.zh));
   assert.ok(meta.keys.some((k) => /select/i.test(k.label.en)));
-  assert.match(meta.description.en, /twenty crossings/);
-  assert.match(meta.description.zh, /二十处渡口/);
+  assert.match(meta.description.en, /thirty crossings/);
+  assert.match(meta.description.zh, /三十处渡口/);
   assert.equal(wrapText('one two three', 10, 40).length > 1, true);
   assert.equal(wrapText('一二三四五六', 10, 25).length > 1, true);
 });
