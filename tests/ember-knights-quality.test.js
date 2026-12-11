@@ -75,7 +75,7 @@ function humanBot(reaction, variant = {}) {
       a = s.fighters[0],
       past = c.hist[Math.max(0, c.hist.length - 1 - Math.round(reaction * c.hz))],
       move = keys.includes('KeyD') ? 1 : keys.includes('KeyA') ? -1 : 0,
-      steer = a.attack || a.stun > 0 ? null : grateSteer(a, past.grates, move);
+      steer = a.attack || a.stun > 0 ? null : grateSteer(a, past.grates, move, past.fighters[1]);
     if (!steer) return keys;
     const rest = keys.filter((k) => k !== 'KeyA' && k !== 'KeyD');
     if (!steer.leave) return rest;
@@ -366,9 +366,9 @@ const LESSONS = {
   'ember-regent': [/stance/, /stamina/, /架势/, /体力/, (s) => new Set(s.pattern).size >= 5],
   'grate-keeper': [
     /glow/,
-    /jump/,
+    /Step off/,
     /发光/,
-    /跳/,
+    /离开/,
     (s) => s.grates.length === 1 && s.vent.warn >= 1 && s.poise === undefined,
   ],
   'ash-shieldman': [

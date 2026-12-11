@@ -40,6 +40,7 @@ export function scorch(fighters, grates) {
       f.attack = null;
       f.blocking = false;
       f.flash = 0.2;
+      // The blast of the flare throws a fighter away from the grate's centre.
       const away = escapeFrom(f, g);
       f.vx = away * GRATE.shove;
       f.vy = Math.min(f.vy, -GRATE.pop);
@@ -51,25 +52,31 @@ export function scorch(fighters, grates) {
   return burned;
 }
 
-/** The way off a grate: away from its centre, unless a wall is that close. */
-export function escapeFrom(f, g) {
+/**
+ * The way off a grate: away from its centre, unless a wall is that close or the other fighter
+ * stands on that side, close enough to block the way. Then the other way.
+ */
+export function escapeFrom(f, g, other = null) {
   const away = f.x >= g.x ? 1 : -1,
-    room = away > 0 ? RIGHT - f.x : f.x - LEFT;
-  return room < GRATE.half * 3 ? -away : away;
+    room = away > 0 ? RIGHT - f.x : f.x - LEFT,
+    gap = other ? (other.x - f.x) * away : Infinity,
+    blocked = gap > 0 && gap < f.w + GRATE.half * 2;
+  return room < GRATE.half * 3 || blocked ? -away : away;
 }
 
 /**
  * What a careful fighter does about the grates it can see: leave a glowing or burning one, and
- * not walk into one. Returns null when no grate matters, or the move to make instead.
+ * not walk into one, nor into a calm one that will glow within `soon` seconds. Returns null when no grate matters, or the move to make instead.
  */
-export function grateSteer(f, grates, move) {
+export function grateSteer(f, grates, move, other = null, soon = 0) {
+  const hot = (g) => g.phase !== 'calm' || g.left < soon;
   for (const g of grates)
-    if (g.phase !== 'calm' && overGrate(f, g)) return { leave: true, move: escapeFrom(f, g) };
+    if (g.phase !== 'calm' && overGrate(f, g))
+      return { leave: true, move: escapeFrom(f, g, other) };
   if (!move) return null;
   for (const g of grates) {
     const ahead = (g.x - f.x) * move;
-    if (g.phase !== 'calm' && ahead > 0 && ahead < GRATE.half + f.w / 4 + 10)
-      return { leave: false, move: 0 };
+    if (hot(g) && ahead > 0 && ahead < GRATE.half + f.w / 4 + 10) return { leave: false, move: 0 };
   }
   return null;
 }

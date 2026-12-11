@@ -729,8 +729,8 @@ export const LEVELS = freeze([
   level(
     'Armored Charge',
     '重甲冲锋',
-    'Armoured guards block the sword, not a blast. Lure them to kegs.',
-    '重甲守卫不怕挥剑，却挡不住爆炸。把它们引到火药桶旁。',
+    'Armoured guards shrug off sword staggers, not blasts. Lure them to kegs.',
+    '挥剑砍不晕重甲守卫，爆炸却能。把它们引到火药桶旁。',
     {
       walls: [
         [17, 1, 17, 4],

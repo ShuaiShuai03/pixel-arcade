@@ -11,7 +11,13 @@ import {
 } from '../src/games/ember-knights.js';
 import { resistsInterrupt, isArmored } from '../src/games/ember-knights-physics.js';
 import { STAGES, RULES, attackSpec } from '../src/games/ember-knights-stages.js';
-import { GRATE, grateStates, grateSteer, scorch } from '../src/games/ember-knights-grates.js';
+import {
+  GRATE,
+  grateStates,
+  grateSteer,
+  escapeFrom,
+  scorch,
+} from '../src/games/ember-knights-grates.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const step = (g, seconds, held = [], pressed = [], hz = 120) => {
@@ -717,7 +723,7 @@ test('knights: fire burns once per flare, through guard and armor, and throws th
   assert.deepEqual(scorch([f, near], [g]), [], 'one flare burns once');
   assert.deepEqual(scorch([f, near], [{ ...g, flare: 4 }]), [0], 'the next flare burns again');
   const jumper = body({ x: 200, y: 260 - GRATE.flame - 1, health: 100, stun: 0 });
-  assert.deepEqual(scorch([jumper], [g]), [], 'a jump clears the fire');
+  assert.deepEqual(scorch([jumper], [g]), [], 'a body above the flames is not burnt');
   const glow = body({ x: 200, health: 100, stun: 0 });
   assert.deepEqual(scorch([glow], [{ ...g, phase: 'warn' }]), [], 'the glow is only a warning');
 });
@@ -754,4 +760,15 @@ test('knights: two-player duels have no grates', () => {
   const g = createGame(harness({ mode: 2 }).env);
   step(g, 6);
   assert.deepEqual(g.getState().grates, []);
+});
+test('knights: a fighter leaves a grate the way the other fighter does not block', () => {
+  const g = { x: 240, phase: 'warn', left: 0.5 };
+  const me = body({ x: 230 });
+  assert.equal(escapeFrom(me, g), -1, 'the near edge');
+  assert.equal(escapeFrom(me, g, body({ x: 205 })), 1, 'the near edge is blocked: the far one');
+  assert.equal(escapeFrom(me, g, body({ x: 150 })), -1, 'a distant opponent blocks nothing');
+  assert.deepEqual(grateSteer(me, [g], 0, body({ x: 205 })), { leave: true, move: 1 });
+  const calm = [{ x: 240, phase: 'calm', left: 0.6 }];
+  assert.equal(grateSteer(body({ x: 212 }), calm, 1), null, 'a calm grate is walkable');
+  assert.deepEqual(grateSteer(body({ x: 212 }), calm, 1, null, 1), { leave: false, move: 0 });
 });

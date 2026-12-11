@@ -447,12 +447,22 @@ export function createGame(env) {
     env.sound('hit');
   }
 
-  // The champion sees a grate's glow only after its reaction delay; then it leaves the grate,
-  // or stops short of one, unless it is too busy swinging or reeling to move.
+  // The champion sees a grate's glow only after its reaction delay; then it leaves the grate
+  // (the way the player does not block), or stops short of one, unless it is too busy swinging
+  // or reeling to move. It drops its guard to step off at full speed and starts no swing; it
+  // never steps onto a grate that will glow within half a second.
+  // Champions know the grates' rhythm: they read the glow GRATE_SENSE s sooner than a blade.
+  const GRATE_SENSE = 0.3;
   function championControl(dt) {
     const me = fighters[1],
       command = brain.control(me, fighters[0], dt),
-      steer = grateSteer(me, grates(champion().reaction), command.move);
+      steer = grateSteer(
+        me,
+        grates(champion().reaction - GRATE_SENSE),
+        command.move,
+        fighters[0],
+        0.5,
+      );
     if (!steer) return command;
     if (!steer.leave) return { ...command, move: steer.move };
     return {
