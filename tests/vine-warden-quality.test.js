@@ -1052,12 +1052,12 @@ test('quality: an old save from the twenty-level garden opens the first lever le
   assert.ok(g.getState().lever, 'level 21 has the lane lever');
 });
 
-test('quality: the lane lever is needed: a planter who never pulls it loses the bare-lane levels', () => {
+test('quality: the lane lever is needed: a planter who never pulls it loses every lever level', () => {
   const noLever = (s) => {
     const w = wants(s);
     return { ...w, bench: w.bench.filter((t) => t.kind !== 'lever') };
   };
-  for (const level of [21, 23, 24, 26, 27, 28, 29, 30]) {
+  for (const level of LEVEL_NUMBERS.slice(20)) {
     const r = playLevel(level, { hz: 60, delay: 0.25, pick: noLever });
     assert.equal(r.cleared, false, `level ${level} without the lever`);
   }

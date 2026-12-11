@@ -1934,6 +1934,35 @@ test('mag-rails: metal comes to rest against the wall at the end of its rail', (
   assert.ok(Math.abs(m.x - x) < 0.5, 'it stays put');
 });
 
+test('mag-rails: an open rail end is a chute that loops metal back to the start once it is clear', () => {
+  const w = lab();
+  w.rails = [{ ...rail(100, 200, 160, '>'), loop: true }];
+  w.p.x = 240;
+  w.p.y = 90;
+  const m = addMetal(w, 'plate', 230, 200);
+  let back = null;
+  for (let i = 0; i < 4 * 120 && !back; i++) {
+    stepWorld(w, STEP, input([]));
+    if (w.events.some((e) => e.name === 'chute')) back = { x: m.x, y: m.y };
+  }
+  assert.ok(back, 'the plate came back round');
+  assert.ok(Math.abs(back.x - (100 + m.hw + 2)) < 1 && back.y === 200, `re-entered at ${back.x}`);
+  assert.equal(m.vx, RAIL_V, 'still riding the rail');
+  // someone standing on the start blocks the chute: the piece waits at the end
+  const v = lab();
+  v.rails = [{ ...rail(100, 200, 160, '>'), loop: true }];
+  v.p.x = 112;
+  v.p.y = 200;
+  const q = addMetal(v, 'plate', 240, 200);
+  run(v, 1.5);
+  assert.ok(q.x > 240 && q.x <= 260 + 1, `waits at the end (${q.x})`);
+  // in the campaign, a rail into a wall stops metal and an open end loops it
+  const loops = (i) => createWorld(seeded(1), i).rails.map((r) => r.loop);
+  assert.deepEqual(loops(RAIL_FROM), [true], 'Mag-Rail loops');
+  assert.deepEqual(loops(RAIL_FROM + 1), [false], 'Rail Depot stops at the wall');
+  assert.equal(snapshot(createWorld(seeded(1), RAIL_FROM)).rails[0].loop, true);
+});
+
 test('mag-rails: rails never move the player, foes, orbiting or glowing metal', () => {
   const w = railLab('>');
   Object.assign(w.p, { x: 200, y: 200 });

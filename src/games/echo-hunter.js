@@ -8,8 +8,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Recover the glow beetles carrying the beacons through thirty dark caverns. You see only a small lamp circle, so press Space to ping: a sonar ring spreads out, and everything it reaches leaves a hollow outline that fades after 5 seconds. An outline shows where the thing WAS, not where it is, and its arrow shows which way it was walking. Walk to where it is heading and press X to swing the net. Pings are loud: gloom crawlers within walking distance (the dashed outer ring is the farthest reach) rush to the spot you pinged, and a touch costs 1 HP. A red dotted ring warns when a crawler is within 100 px, even in the dark. Each ping fills the Noise meter; when it reaches 3 the cave is roused and every crawler hears every ping and runs far faster. The net needs a located target: only a beetle whose outline is on screen can be netted, and the ring freezes what it reaches for 4 seconds. A missed net startles nearby beetles. Each cavern draws a different lane for every beetle. Sonar needs 2.5 seconds to recharge and each cavern gives a limited number of pings. From cavern 21, violet echo crystals glimmer in the dark: when your ring reaches one it rings again from the crystal for free, outlining what is around it, and crawlers that hear the crystal walk to it instead. The first caverns teach one idea at a time; your progress is saved, so you can continue or pick any cavern you have reached.',
-    zh: '在三十个黑暗洞穴中回收背着信标的萤甲虫。你只能看到身边一小圈灯光，所以按空格发射声呐：声呐环向外扩散，碰到的东西会留下空心轮廓，5秒后消失。轮廓表示它“曾经”所在的位置，而不是现在的位置，箭头表示它当时的行进方向。走到它前进的方向，按X挥网捕捉。声呐很响：步行距离内（虚线外环是最远范围）的暗影爬虫会冲向你发射声呐的地点，被碰到会失去1点生命。红色点状圆环会在爬虫进入100像素内时示警，即使在黑暗中。每次声呐都会填充噪音条，满3格时洞穴被惊动，所有爬虫都能听到每次声呐并且跑得快得多。网需要已定位的目标：只有轮廓还在屏幕上的萤甲虫才能被网住，声呐环扫到的目标会被冻住4秒。网扑空会惊吓附近的萤甲虫。每个洞穴里每只萤甲虫的路线都不同。声呐需要2.5秒冷却，每个洞穴的声呐次数有限。从第21个洞穴起，黑暗中闪着紫光的回声水晶会在声呐环碰到时免费再响一次，照出它周围的东西，听到水晶的爬虫会走向水晶。前几个洞穴一次只教一个要点；进度会自动保存，可以继续或选择已到达的洞穴。',
+    en: 'Recover the glow beetles carrying the beacons through thirty dark caverns. You see only a small lamp circle, so press Space to ping: a sonar ring spreads out, and everything it reaches leaves a hollow outline that fades after 5 seconds. An outline shows where the thing WAS, not where it is, and its arrow shows which way it was walking. Walk to where it is heading and press X to swing the net. Pings are loud: gloom crawlers within walking distance (the dashed outer ring is the farthest reach) rush to the spot you pinged, and a touch costs 1 HP. A red dotted ring warns when a crawler is within 100 px, even in the dark. Each ping fills the Noise meter; when it reaches 3 the cave is roused and every crawler hears every ping and runs far faster. The net needs a located target: only a beetle whose outline is on screen can be netted, and the ring freezes what it reaches for 4 seconds. A missed net startles nearby beetles. Each cavern draws a different lane for every beetle. Sonar needs 2.5 seconds to recharge and each cavern gives a limited number of pings. From cavern 21, violet echo crystals glimmer in the dark: when your ring reaches one it rings again from the crystal for free, outlining what is around it, and the crystal rings louder than your ping, so crawlers further away hear it and walk to the crystal instead of to you. The first caverns teach one idea at a time; your progress is saved, so you can continue or pick any cavern you have reached.',
+    zh: '在三十个黑暗洞穴中回收背着信标的萤甲虫。你只能看到身边一小圈灯光，所以按空格发射声呐：声呐环向外扩散，碰到的东西会留下空心轮廓，5秒后消失。轮廓表示它“曾经”所在的位置，而不是现在的位置，箭头表示它当时的行进方向。走到它前进的方向，按X挥网捕捉。声呐很响：步行距离内（虚线外环是最远范围）的暗影爬虫会冲向你发射声呐的地点，被碰到会失去1点生命。红色点状圆环会在爬虫进入100像素内时示警，即使在黑暗中。每次声呐都会填充噪音条，满3格时洞穴被惊动，所有爬虫都能听到每次声呐并且跑得快得多。网需要已定位的目标：只有轮廓还在屏幕上的萤甲虫才能被网住，声呐环扫到的目标会被冻住4秒。网扑空会惊吓附近的萤甲虫。每个洞穴里每只萤甲虫的路线都不同。声呐需要2.5秒冷却，每个洞穴的声呐次数有限。从第21个洞穴起，黑暗中闪着紫光的回声水晶会在声呐环碰到时免费再响一次，照出它周围的东西，水晶的回响比声呐更响，更远处的爬虫也能听到，它们会走向水晶而不是你。前几个洞穴一次只教一个要点；进度会自动保存，可以继续或选择已到达的洞穴。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'WASD / Arrows' },
@@ -76,6 +76,7 @@ const CLEAR_TIME = 2;
 const CLEAR_HEAL = 2;
 const RAYS = 120;
 const ECHO_GLOW = 1; // seconds a crystal shines after it echoes
+export const ECHO_HEAR_R = 230; // a crystal rings louder than a ping: crawlers this far by tunnel hear it
 const BEACON_SCORE = 100;
 const CAVERN_SCORE = 150;
 const HP_SCORE = 100;
@@ -1349,14 +1350,14 @@ export const isRoused = (w) => w.alarm >= ALARM_MAX;
 
 // Noise rule: every threat within NOISE_R px of tunnel distance of the ping hears it and walks to it.
 // Once the cave is roused (alarm full) every threat hears it, however far, and keeps hunting the spot.
-function hearPing(w, x, y) {
+function hearPing(w, x, y, range = NOISE_R) {
   const [pc, pr] = tileOf(x, y),
     dist = tunnelDistances(w.map, pc, pr);
   w.noiseDist = dist;
   for (const t of w.threats) {
     const [c, r] = tileOf(t.x, t.y),
       d = dist[r * COLS + c],
-      deaf = d * TILE > NOISE_R && !isRoused(w);
+      deaf = d * TILE > range && !isRoused(w);
     if (t.state === 'recoil' || d < 0 || deaf) continue;
     t.path = pathDownhill(dist, c, r);
     t.state = 'alert';
@@ -1417,7 +1418,7 @@ function ringCrystals(w, ring) {
     k.glow = ECHO_GLOW;
     w.echoes.push(makeRing(w, k.x, k.y));
     w.events.push('echo');
-    hearPing(w, k.x, k.y);
+    hearPing(w, k.x, k.y, ECHO_HEAR_R);
   }
 }
 

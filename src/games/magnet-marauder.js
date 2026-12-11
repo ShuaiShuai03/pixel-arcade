@@ -6,6 +6,7 @@ import {
   RAIL_V,
   placeRail,
   railAt,
+  railPoint,
 } from './magnet-marauder-rails.js';
 
 export const meta = {
@@ -15,8 +16,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: "Clear 35 foundry chambers with a polarity magnet, picking up where you left off. Hold Space to pull loose metal into an orbit around you (the blue ring shows how far the pull reaches). Face an enemy until the red bracket locks on, then press X: one orbiting piece is repelled at the locked enemy (X does nothing without a lock). Armored enemies shrug off slow metal and only crack under fast, glowing metal; orbiting or resting metal never hurts anything. Walking enemies only block you; only a charger's dash hurts you, and only inside its red lane. Protect the machinery: enemies strike it after a red wind-up, and your own fast metal damages it too. From chamber 26, glowing mag-rails slide slow loose metal along their arrows (they never move you or the enemies), delivering metal or carrying it away. Wrecking any machine, or losing all your HP, ends the run.",
-    zh: '用极性磁铁清空35间铸造车间，可从上次进度继续。按住空格，将散落金属吸入身边轨道（蓝色圆环表示吸力范围）。面向敌人直到红色准星锁定，再按X：一块环绕的金属会被排斥射向被锁定的敌人（没有锁定时X无效）。装甲敌人不怕慢速金属，只有高速发光的金属才能击裂它们；环绕或静止的金属不会伤人。行走的敌人只会挡路；只有冲锋者的冲刺会伤到你，而且只在它的红色通道内。请保护机器：敌人会在红色预警后攻击机器，你自己的高速金属也会损坏它。从第26间起，发光磁轨会把慢速的散落金属沿箭头送走（不会移动你或敌人），有时送来金属，有时把它运走。任何一台机器被毁，或生命耗尽，都会结束本局。',
+    en: "Clear 35 foundry chambers with a polarity magnet, picking up where you left off. Hold Space to pull loose metal into an orbit around you (the blue ring shows how far the pull reaches). Face an enemy until the red bracket locks on, then press X: one orbiting piece is repelled at the locked enemy (X does nothing without a lock). Armored enemies shrug off slow metal and only crack under fast, glowing metal; orbiting or resting metal never hurts anything. Walking enemies only block you; only a charger's dash hurts you, and only inside its red lane. Protect the machinery: enemies strike it after a red wind-up, and your own fast metal damages it too. From chamber 26, glowing mag-rails slide slow loose metal along their arrows (they never move you or the enemies). A rail that ends at a wall stops its metal there; an open end is a chute that drops the metal back in at the start, so it loops past you until you grab it. Wrecking any machine, or losing all your HP, ends the run.",
+    zh: '用极性磁铁清空35间铸造车间，可从上次进度继续。按住空格，将散落金属吸入身边轨道（蓝色圆环表示吸力范围）。面向敌人直到红色准星锁定，再按X：一块环绕的金属会被排斥射向被锁定的敌人（没有锁定时X无效）。装甲敌人不怕慢速金属，只有高速发光的金属才能击裂它们；环绕或静止的金属不会伤人。行走的敌人只会挡路；只有冲锋者的冲刺会伤到你，而且只在它的红色通道内。请保护机器：敌人会在红色预警后攻击机器，你自己的高速金属也会损坏它。从第26间起，发光磁轨会把慢速的散落金属沿箭头送走（不会移动你或敌人）。磁轨尽头是墙时，金属会停在那里；尽头开口则是滑槽，金属会从起点重新送入，一直循环经过你身边，直到你吸住它。任何一台机器被毁，或生命耗尽，都会结束本局。',
   },
   keys: [
     { label: { en: 'Move / face an enemy', zh: '移动 / 面向敌人' }, keys: 'WASD / Arrows' },
@@ -37,6 +38,7 @@ export const meta = {
 export const STEP = 1 / 120;
 const MAX_FRAME = 1 / 30;
 const MAX_ACCEPTED_DT = 1;
+const RAIL_PAST = 4; // px beyond a rail's end that decide wall stop or chute
 export const PLAY_TOP = 30; // canvas rows above are the HUD band
 export const PLAY_BOTTOM = 294; // canvas rows below are the prompt band
 export const ARENA = { x0: 16, y0: 38, x1: 464, y1: 286 };
@@ -551,7 +553,14 @@ export function loadChamber(w, index) {
   w.tempo = c.tempo ?? 1;
   w.plating = c.plating ?? 0;
   w.walls = [...FRAME, ...c.pillars.map(mirrorBox)];
-  w.rails = (c.rails ?? []).map((r) => placeRail(r, c.flip));
+  w.rails = (c.rails ?? []).map((r) => {
+    const placed = placeRail(r, c.flip);
+    // A rail that runs into a wall stops its metal there; an open end is a chute that drops the
+    // metal back in at the start, so the rail keeps it moving in a loop.
+    const past = railPoint(placed, 1, -RAIL_PAST);
+    placed.loop = !w.walls.some((b) => inside(past.x, past.y, b));
+    return placed;
+  });
   w.p = {
     x: mx(c.start.x),
     y: c.start.y,
@@ -917,7 +926,30 @@ function stepLoose(w, m, attracting, heldCount) {
   m.vx = cx * k + driven * ax;
   m.vy = cy * k + driven * ay;
   moveMetal(w, m);
+  if (on?.loop) loopRail(w, m, on);
   return false;
+}
+
+// Metal at the open end of a looping rail drops down the chute and comes back in at the start,
+// still riding the rail, once the start is clear of everything solid.
+function loopRail(w, m, r) {
+  const end = railPoint(r, 1);
+  if (Math.hypot(end.x - m.x, end.y - m.y) > m.hw + RAIL_PAST) return;
+  const at = railPoint(r, 0, m.hw + 2);
+  const probe = { x: at.x, y: at.y, hw: m.hw, hh: m.hh };
+  const busy = [w.p, ...w.foes, ...w.machines, ...w.metals.filter((o) => o !== m)].some(
+    (o) => gapBetween(probe, o) < 2,
+  );
+  const [ax, ay] = RAIL_DIRS[r.dir];
+  if (busy || w.walls.some((b) => overlaps(probe, b))) {
+    // the chute is blocked: the piece waits at the end instead of sliding off the rail
+    const along = m.vx * ax + m.vy * ay;
+    m.vx -= along * ax;
+    m.vy -= along * ay;
+    return;
+  }
+  Object.assign(m, { x: at.x, y: at.y, vx: ax * RAIL_V, vy: ay * RAIL_V, touch: {} });
+  emit(w, 'chute');
 }
 
 function refreshTouch(w, m) {
@@ -1522,6 +1554,13 @@ function drawRail(ctx, r, time) {
       );
     }
   }
+  // An open end is a chute: a dark mouth at each end with a lip, so the loop reads at a glance.
+  if (r.loop)
+    for (const at of [0, 1]) {
+      const q = railPoint(r, at, 4);
+      rect(ctx, '#05080c', q.x - 4, q.y - 4, 8, 8);
+      rect(ctx, at ? '#ff9a3c' : '#3fd0e0', q.x - 4, q.y - 4, 8, 1);
+    }
 }
 
 function drawMachine(ctx, k) {

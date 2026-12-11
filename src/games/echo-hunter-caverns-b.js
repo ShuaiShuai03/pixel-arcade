@@ -67,7 +67,10 @@ export const CRYSTAL_CAVERNS = [
     start: [27, 13],
     charges: 9,
     trickle: 12,
-    crystals: [[2, 2]],
+    crystals: [
+      [2, 2],
+      [12, 13],
+    ],
     map: [
       '##############################',
       '#.........#.........#........#',
@@ -115,6 +118,7 @@ export const CRYSTAL_CAVERNS = [
       [14, 7],
       [26, 2],
       [4, 13],
+      [18, 12],
     ],
     map: [
       '##############################',
@@ -210,8 +214,9 @@ export const CRYSTAL_CAVERNS = [
     charges: 8,
     trickle: 14,
     crystals: [
-      [26, 2],
-      [26, 13],
+      [19, 2],
+      [19, 13],
+      [26, 7],
     ],
     map: [
       '##############################',
@@ -260,9 +265,10 @@ export const CRYSTAL_CAVERNS = [
     charges: 7,
     trickle: 15,
     crystals: [
-      [9, 2],
+      [3, 10],
       [21, 2],
       [15, 13],
+      [26, 6],
     ],
     map: [
       '##############################',
@@ -450,9 +456,9 @@ export const CRYSTAL_CAVERNS = [
       ),
     ],
     threats: [
-      route('pingpong', 24, 0, [2, 1], [2, 4]),
-      route('pingpong', 24, 0, [17, 1], [22, 1]),
-      route('pingpong', 24, 0, [7, 14], [12, 14]),
+      route('pingpong', 22, 0, [2, 1], [2, 4]),
+      route('pingpong', 22, 0, [17, 1], [22, 1]),
+      route('pingpong', 22, 0, [7, 14], [12, 14]),
     ],
   },
   {
@@ -465,6 +471,7 @@ export const CRYSTAL_CAVERNS = [
       [3, 2],
       [26, 13],
       [26, 2],
+      [19, 13],
     ],
     map: [
       '##############################',

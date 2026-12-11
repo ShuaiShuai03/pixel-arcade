@@ -27,6 +27,19 @@ export const placeRail = (r, flip) =>
     ? { x0: 480 - r.x1, y0: r.y0, x1: 480 - r.x0, y1: r.y1, dir: MIRROR[r.dir] }
     : { x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, dir: r.dir };
 
+/** Where metal enters (`at` = 0) or leaves (`at` = 1) a rail, `inset` px in from that end. */
+export function railPoint(r, at, inset = 0) {
+  const [ax, ay] = RAIL_DIRS[r.dir];
+  const forward = ax + ay > 0;
+  const lo = (forward ? at === 0 : at === 1) ? 1 : -1; // +1 at the low-coordinate end
+  if (ax !== 0) {
+    const x = lo > 0 ? r.x0 + inset : r.x1 - inset;
+    return { x, y: (r.y0 + r.y1) / 2 };
+  }
+  const y = lo > 0 ? r.y0 + inset : r.y1 - inset;
+  return { x: (r.x0 + r.x1) / 2, y };
+}
+
 /** The rail under a point, or null. */
 export const railAt = (rails, x, y) =>
   rails.find((r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) ?? null;
@@ -41,7 +54,7 @@ const pillar = (x, y, w = 24, h = 24) => box(x, y, x + w, y + h);
 export const RAIL_CHAMBERS = [
   {
     name: { en: 'Mag-Rail', zh: '磁轨' },
-    tip: ['Glowing rails slide loose metal along the arrows', '发光磁轨会把散落金属沿箭头送走'],
+    tip: ['Rails loop loose metal: grab it as it passes', '发光磁轨循环运送金属：趁它经过时吸住'],
     start: { x: 436, y: 262 },
     pillars: [],
     rails: [rail(90, 70, 200, '>')],

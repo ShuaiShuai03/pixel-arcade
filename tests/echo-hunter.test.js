@@ -2163,3 +2163,37 @@ test('echo crystals: only the crystal caverns have crystals, each on open floor'
   assert.match(E.meta.description.en, /thirty dark caverns/);
   assert.match(E.meta.description.en, /echo crystals/);
 });
+
+test('echo crystals: in every crystal cavern with crawlers, each crawler can be lured to a crystal from its patrol', () => {
+  // For each crawler, some spot on its patrol and some spot for the player make one ping's crystal
+  // echo send the crawler to the crystal (so the lure is a real choice in every such cavern).
+  for (let i = CRYSTAL_FROM; i < CAVERNS.length; i++) {
+    const cave = CAVERNS[i];
+    const base = createWorld(seeded(1), { start: i });
+    base.threats.forEach((_, ti) => {
+      const lane = cave.threats[ti].pts;
+      let lured = false;
+      for (const [tc, tr] of lane) {
+        for (let pr = 1; pr < ROWS - 1 && !lured; pr++)
+          for (let pc = 1; pc < COLS - 1 && !lured; pc++) {
+            if (E.solidAt(cave.map, pc, pr)) continue;
+            const w = createWorld(seeded(1), { start: i });
+            w.select = null;
+            w.drifters = [];
+            w.p.inv = 99;
+            [w.p.x, w.p.y] = at(pc, pr);
+            const t = w.threats[ti];
+            w.threats = [t];
+            [t.x, t.y] = at(tc, tr);
+            stepWorld(w, STEP, tap('Space'));
+            for (let k = 0; k < 45; k++) stepWorld(w, STEP, idle);
+            const goal = t.state === 'alert' && t.path?.at(-1);
+            lured =
+              !!goal &&
+              w.crystals.some((c) => c.c === E.tileOf(...goal)[0] && c.r === E.tileOf(...goal)[1]);
+          }
+      }
+      assert.ok(lured, `${cave.id}: crawler ${ti} can never be lured to a crystal`);
+    });
+  }
+});
