@@ -30,6 +30,7 @@ export const BASH_R = 34;
 export const BASH_HALF = (70 * Math.PI) / 180;
 export const REFLECT_BOOST = 1.2;
 export const SLAM_R = 36;
+export const WARD = { hw: 6, hh: 9 }; // a ward crystal's box
 export const BROKEN_TIME = 1.5;
 export const EXPOSE_TIME = 4;
 export const INTRO_TIME = 3;
