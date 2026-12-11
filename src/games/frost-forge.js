@@ -7,8 +7,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Repair freezing engines across 22 workshops, from one part to four: clearing a workshop unlocks the next, and the start screen lets you continue or replay any open one. Each socket accepts one part, and only while the part is inside its printed temperature window (for example 70~115). Parts warm on the red furnace pad (flame), cool on the blue chiller pad (snowflake) and settle on the amber warm plate (dot); every temperature moves toward its source by Newton cooling. In the last workshops a pad can lie beyond the window, so the part only passes through it: take it while its number is inside, or lift it onto bare floor to let it drift back. Space picks up, puts down on a pad, or installs. X cycles the tool: off, torch (+20 degrees per second) or frost spray (-20 per second). Held parts heat or chill your gloves: at 65 degrees or above, or at -10 or below, the gauge flashes a warning; past 85 or -25 you lose 8 HP per second. A pad holds one part at a time, so share it by taking turns. Ice is slippery and melts under a hot part. Some engine sockets are frozen shut: stand beside one and press X for the torch, which melts the socket ice in about 3 seconds and then shuts itself off. Do it before you fetch the part: it needs no part in hand, and waiting at the socket with a cold part chills your gloves. The engine seizes at -30 degrees, so watch its clock.',
-    zh: '在22间工坊里修好冻僵的发动机，从一个零件到四个零件：通关一间会解锁下一间，开局菜单可继续或重玩任何已开放的工坊。每个插槽只接受一个零件，并且零件温度必须落在标出的温度窗口内（例如 70~115）。零件在红色熔炉台（火焰）升温，在蓝色冷却台（雪花）降温，在琥珀色温热板（圆点）上趋于稳定；所有温度都按牛顿冷却定律趋向热源。最后几间工坊里，台子的温度可能超出窗口，零件只会路过窗口：趁数字在窗口内时拿起，或把它放到空地上让温度回落。空格键拾取、放到台上或安装。X键切换工具：关闭、喷灯（每秒+20度）、冷冻喷雾（每秒-20度）。手持零件会加热或冻伤手套：达到65度以上或-10度以下时仪表闪烁警告，超过85度或低于-25度每秒损失8点生命。一个台子同一时间只放一个零件，要轮流使用。冰面很滑，热零件会把冰融化。有些发动机插槽被冻住了：站在插槽旁按X开启喷灯，约3秒融化插槽冰，随后喷灯自动关闭。最好在取零件之前先做：不用拿着零件，而且带着冷零件在插槽前等待会冻伤手套。发动机降到-30度就会卡死，请留意倒计时。',
+    en: 'Repair freezing engines across 32 workshops, from one part to four: clearing a workshop unlocks the next, and the start screen lets you continue or replay any open one. Each socket accepts one part, and only while the part is inside its printed temperature window (for example 70~115). Parts warm on the red furnace pad (flame), cool on the blue chiller pad (snowflake) and settle on the amber warm plate (dot); every temperature moves toward its source by Newton cooling. In the last workshops a pad can lie beyond the window, so the part only passes through it: take it while its number is inside, or lift it onto bare floor to let it drift back. Space picks up, puts down on a pad, or installs. X cycles the tool: off, torch (+20 degrees per second) or frost spray (-20 per second). Held parts heat or chill your gloves: at 65 degrees or above, or at -10 or below, the gauge flashes a warning; past 85 or -25 you lose 8 HP per second. A pad holds one part at a time, so share it by taking turns. Ice is slippery and melts under a hot part. Some engine sockets are frozen shut: stand beside one and press X for the torch, which melts the socket ice in about 3 seconds and then shuts itself off. Do it before you fetch the part: it needs no part in hand, and waiting at the socket with a cold part chills your gloves. The engine seizes at -30 degrees, so watch its clock. From workshop 23 a glass lens joins the parts: glass cracks on a pad more than 60 degrees away from it, so Space will not put it there. Step it up on the warm plate first, then move it to the furnace.',
+    zh: '在32间工坊里修好冻僵的发动机，从一个零件到四个零件：通关一间会解锁下一间，开局菜单可继续或重玩任何已开放的工坊。每个插槽只接受一个零件，并且零件温度必须落在标出的温度窗口内（例如 70~115）。零件在红色熔炉台（火焰）升温，在蓝色冷却台（雪花）降温，在琥珀色温热板（圆点）上趋于稳定；所有温度都按牛顿冷却定律趋向热源。最后几间工坊里，台子的温度可能超出窗口，零件只会路过窗口：趁数字在窗口内时拿起，或把它放到空地上让温度回落。空格键拾取、放到台上或安装。X键切换工具：关闭、喷灯（每秒+20度）、冷冻喷雾（每秒-20度）。手持零件会加热或冻伤手套：达到65度以上或-10度以下时仪表闪烁警告，超过85度或低于-25度每秒损失8点生命。一个台子同一时间只放一个零件，要轮流使用。冰面很滑，热零件会把冰融化。有些发动机插槽被冻住了：站在插槽旁按X开启喷灯，约3秒融化插槽冰，随后喷灯自动关闭。最好在取零件之前先做：不用拿着零件，而且带着冷零件在插槽前等待会冻伤手套。发动机降到-30度就会卡死，请留意倒计时。从第23间工坊起会出现玻璃透镜：放到温差超过60度的台上玻璃会裂，所以空格不会把它放上去。先放到温热板上升温，再移到熔炉。',
   },
   keys: [
     { label: { en: 'Move (ice is slippery)', zh: '移动（冰面很滑）' }, keys: 'WASD / Arrows' },
@@ -76,6 +76,7 @@ export const RULES = Object.freeze({
   harmCold: -25,
   partWarnHot: 130,
   partWarnCold: -65,
+  shock: 60, // a glass part only goes onto a pad within this many degrees of its own temperature
   damage: 8,
   regen: 2,
   hpMax: 100,
@@ -108,7 +109,11 @@ export const PARTS = freeze({
   valve: { en: 'Valve', zh: '阀门' },
   coil: { en: 'Coil', zh: '线圈' },
   piston: { en: 'Piston', zh: '活塞' },
+  lens: { en: 'Lens', zh: '透镜' },
 });
+// Glass parts crack on a pad more than RULES.shock degrees away from them, so Space never puts one
+// there: it steps up through a closer pad (the warm plate) first.
+export const BRITTLE = freeze({ lens: true });
 const FLOOR_TEMP = { '.': 12, i: -35 };
 
 const cx = (c) => c * TILE + TILE / 2;
@@ -404,6 +409,131 @@ export const STAGES = freeze([
       win('piston', 8, 62, 88, [9, 5], 100),
     ],
   ),
+  // 23-32: glass lenses. 23-24 teach the step through the warm plate; 25-29 combine it with ice,
+  // frozen sockets, a shared plate and a window the furnace runs past; 30-32 master it.
+  stage(
+    'Glass Lens',
+    '玻璃透镜',
+    0.008,
+    [7, 5],
+    'W 4 3, F 4 6',
+    '',
+    [],
+    [win('lens', 4, 70, 110, [10, 5])],
+  ),
+  stage(
+    'Glass Step',
+    '分步升温',
+    0.0085,
+    [6, 5],
+    'W 3 2, F 3 7, C 6 7',
+    '9 4, 9 5',
+    [],
+    [win('lens', 3, 76, 108, [11, 2]), win('valve', 6, -55, -25, [11, 7])],
+  ),
+  stage(
+    'Glass on Ice',
+    '冰上玻璃',
+    0.009,
+    [5, 5],
+    'W 3 3, F 3 6',
+    '',
+    [[7, 1, 11, 8]],
+    [win('lens', 5, 76, 108, [13, 4]), win('gear', 7, 70, 115, [13, 7])],
+  ),
+  stage(
+    'Frozen Lens',
+    '冻住的透镜槽',
+    0.0095,
+    [8, 4],
+    'W 4 2, F 4 7, C 6 2',
+    '',
+    [],
+    [win('lens', 4, 76, 108, [10, 6], 100), win('valve', 7, -58, -30, [11, 2])],
+  ),
+  stage(
+    'Shared Plate',
+    '共用温热板',
+    0.0092,
+    [6, 5],
+    'W 3 4, F 3 7, C 3 1',
+    '8 3, 8 6',
+    [],
+    [
+      win('coil', 2, 40, 60, [11, 3]),
+      win('lens', 4, 78, 106, [11, 6]),
+      win('valve', 7, -58, -32, [12, 8]),
+    ],
+  ),
+  stage(
+    'Glass Pass',
+    '一闪而过',
+    0.0095,
+    [7, 4],
+    'W 4 2, F 4 7',
+    '10 3, 10 4, 10 5',
+    [],
+    [win('lens', 3, 56, 90, [12, 6]), win('gear', 6, 72, 112, [12, 2])],
+  ),
+  stage(
+    'Glass Chain',
+    '玻璃链',
+    0.0088,
+    [6, 4],
+    'W 3 4, F 3 7, C 3 1',
+    '9 2, 9 3, 9 6, 9 7',
+    [],
+    [
+      win('lens', 2, 78, 106, [12, 4]),
+      win('gear', 4, 72, 112, [12, 7]),
+      win('valve', 7, -60, -32, [12, 1]),
+    ],
+  ),
+  stage(
+    'Glass Hall',
+    '玻璃大厅',
+    0.0092,
+    [5, 4],
+    'W 2 4, F 2 7, C 2 1',
+    '',
+    [[8, 1, 12, 8]],
+    [
+      win('lens', 2, 78, 106, [13, 2], 100),
+      win('valve', 4, -60, -34, [13, 5]),
+      win('coil', 6, 42, 58, [14, 8]),
+      win('piston', 8, 86, 112, [13, 7]),
+    ],
+  ),
+  stage(
+    'Glass Juggler',
+    '玻璃杂耍',
+    0.0105,
+    [6, 5],
+    'W 3 4, F 3 7, C 3 1, F 6 1',
+    '9 4, 9 5',
+    [],
+    [
+      win('lens', 2, 80, 106, [12, 3]),
+      win('gear', 4, 84, 112, [12, 6]),
+      win('valve', 6, -62, -36, [12, 8]),
+      win('coil', 8, 43, 59, [12, 1]),
+    ],
+  ),
+  stage(
+    'Glass Forge',
+    '玻璃熔炉',
+    0.0088,
+    [4, 4],
+    'W 2 4, F 2 7, C 2 1',
+    '7 2, 7 3, 7 5, 7 6',
+    [[12, 1, 15, 8]],
+    [
+      win('lens', 2, 60, 88, [10, 7], 100),
+      win('valve', 4, -62, -36, [10, 2]),
+      win('coil', 6, 43, 59, [10, 5]),
+      win('gear', 8, 72, 112, [9, 8], 100),
+    ],
+  ),
 ]);
 const ENGINE_COL = 16;
 const ENGINE_ROWS = [1, 8];
@@ -544,35 +674,42 @@ function groundAt(s, x, y) {
   return typeof temp === 'number' && !PADS[charAt(s, t.c, t.r)] ? groundClass(temp) : 'dry';
 }
 
-// The pad that moves a part toward its window: it must lie in or beyond the window on the
-// correct side. Prefer the pad closest to the middle of the window (no overshoot).
-// A pad suits a part when it moves it toward its window (or keeps it inside); Space only
-// auto-places a held part onto a suitable pad, so an adjacent wrong pad never swallows it.
-const padSuits = (comp, k, temp) =>
-  comp.T < k.lo ? temp >= k.lo : comp.T > k.hi ? temp <= k.hi : temp >= k.lo && temp <= k.hi;
+// A pad suits a part when it moves it toward its window (or, with `keep`, holds a part already
+// inside it); Space only auto-places a held part onto a suitable pad, so an adjacent wrong pad
+// never swallows it.
 // A pad holds one loose part: whoever lies on its tile has it.
 const occupant = (s, c, r, except = null) =>
   s.comps.find((o) => {
     const at = tileOf(o.x, o.y);
     return o !== except && !o.held && !o.done && at.c === c && at.r === r;
   });
-// Free pads come first; among them the one closest to the middle of the window (no overshoot).
-export function bestPad(s, comp) {
+// The pads that suit a part. Normally they reach its window (lie in or beyond it on the right side).
+// A glass part only takes pads within RULES.shock of its temperature: if none of those reaches the
+// window, a safe pad that moves it toward the window is a step on the way (`step: true`).
+export const brittle = (comp) => !!BRITTLE[comp.kind];
+export function padChoices(s, comp, keep = false) {
   const k = socketOf(s, comp);
   const mid = (k.lo + k.hi) / 2;
-  const pads = [];
+  const reach = [];
+  const step = [];
   s.grid.forEach((row, r) =>
     row.forEach((ch, c) => {
       const p = PADS[ch];
       if (!p) return;
-      const helps = comp.T < k.lo ? p.temp >= k.lo : comp.T > k.hi ? p.temp <= k.hi : false;
-      if (helps)
-        pads.push({ ch, c, r, busy: !!occupant(s, c, r, comp), score: Math.abs(p.temp - mid) });
+      const pad = { ch, c, r, busy: !!occupant(s, c, r, comp), score: Math.abs(p.temp - mid) };
+      const safe = !brittle(comp) || Math.abs(p.temp - comp.T) <= RULES.shock;
+      const inside = p.temp >= k.lo && p.temp <= k.hi;
+      if (comp.T < k.lo ? p.temp >= k.lo : comp.T > k.hi ? p.temp <= k.hi : keep && inside) {
+        if (safe) reach.push(pad);
+      } else if (brittle(comp) && safe && (comp.T < k.lo ? p.temp > comp.T : p.temp < comp.T))
+        step.push({ ...pad, step: true, score: Math.abs(p.temp - mid) });
     }),
   );
-  pads.sort((a, b) => a.busy - b.busy || a.score - b.score || a.r - b.r || a.c - b.c);
-  return pads[0] ?? null;
+  const pads = reach.length ? reach : step;
+  return pads.sort((a, b) => a.busy - b.busy || a.score - b.score || a.r - b.r || a.c - b.c);
 }
+// Free pads come first; among them the one closest to the middle of the window (no overshoot).
+export const bestPad = (s, comp) => padChoices(s, comp)[0] ?? null;
 // Ambient floor evens a part out gently: if it lies beyond the window on the far side from the
 // floor temperature, resting on bare floor drifts it back through the window (slowly, easy to hit).
 export const floorEvens = (comp, k) =>
@@ -582,8 +719,34 @@ const onGoodPad = (s, comp) => {
   const k = socketOf(s, comp);
   if (!ch) return false;
   const t = PADS[ch].temp;
-  return comp.T < k.lo ? t >= k.lo : comp.T > k.hi ? t <= k.hi : true;
+  if (comp.T < k.lo ? t >= k.lo : comp.T > k.hi ? t <= k.hi : true) return true;
+  // glass warming on a step pad stays there until the next pad is safe
+  const at = tileOf(comp.x, comp.y);
+  return padChoices(s, comp).some((q) => q.step && q.c === at.c && q.r === at.r);
 };
+// Glass far from every pad can only even out on the floor first.
+const glassStuck = (s, comp) => brittle(comp) && !padChoices(s, comp).length;
+const glassStep = (s, comp) => {
+  const at = tileOf(comp.x, comp.y);
+  return padChoices(s, comp).some((q) => q.step && q.c === at.c && q.r === at.r);
+};
+// For glass: the pad it is heading for next and the temperature at which that pad becomes safe.
+// `any` looks at every pad (for glass too far from all of them).
+function glassNext(s, comp, any = false) {
+  const k = socketOf(s, comp);
+  let best = null;
+  s.grid.forEach((row) =>
+    row.forEach((ch) => {
+      const p = PADS[ch];
+      if (!p) return;
+      const reaches = comp.T < k.lo ? p.temp >= k.lo : p.temp <= k.hi;
+      if (!any && !reaches) return;
+      const at = p.temp > comp.T ? p.temp - RULES.shock : p.temp + RULES.shock;
+      if (!best || Math.abs(at - comp.T) < Math.abs(best.at - comp.T)) best = { ch, at };
+    }),
+  );
+  return best;
+}
 
 export function glowLevel(s) {
   const { glove } = s.player;
@@ -663,26 +826,35 @@ function handle(s, emit) {
     )[0];
   if (sock && (!warnKind(s) || (sock.kind === held.kind && inWindow(held, sock))))
     return install(s, held, sock, emit);
-  const free = [];
   const bare = floorEvens(held, socketOf(s, held));
-  s.grid.forEach((row, r) =>
-    row.forEach((ch, c) => {
-      const spot = { x: cx(c), y: cy(r) };
-      if (
-        PADS[ch] &&
-        !bare &&
-        padSuits(held, socketOf(s, held), PADS[ch].temp) &&
-        !occupant(s, c, r) &&
-        dist(spot, p) <= RULES.padReach
-      )
-        free.push(spot);
-    }),
-  );
+  const free = bare
+    ? []
+    : padChoices(s, held, true)
+        .filter((q) => !q.busy)
+        .map((q) => ({ x: cx(q.c), y: cy(q.r) }))
+        .filter((q) => dist(q, p) <= RULES.padReach);
+  const tooFar =
+    brittle(held) &&
+    !free.length &&
+    s.grid.some((row, r) =>
+      row.some(
+        (ch, c) =>
+          PADS[ch] &&
+          dist({ x: cx(c), y: cy(r) }, p) <= RULES.padReach &&
+          Math.abs(PADS[ch].temp - held.T) > RULES.shock,
+      ),
+    );
   held.held = false;
   const spot = free.sort((a, b) => dist(a, p) - dist(b, p))[0];
   const at = spot ?? floorSpot(s, p);
   held.x = at.x;
   held.y = at.y;
+  if (tooFar)
+    return say(
+      s,
+      `Glass cracks over ${RULES.shock}C apart: put down beside the pad.`,
+      `温差超过${RULES.shock}度玻璃会裂：已放在台边。`,
+    );
   say(
     s,
     spot ? 'Placed on the pad.' : 'Put the part down.',
@@ -904,7 +1076,8 @@ function tick(s, dir, emit) {
   s.engine += (RULES.frost - s.engine) * STAGES[s.stage].frostRate * STEP;
   if (s.sockets.every((k) => k.done)) {
     s.clear = RULES.clearTicks;
-    s.unlockTo = Math.min(STAGES.length, s.stage + 2);
+    // The last clear stores one past the catalog, so a later expansion opens its first new workshop.
+    s.unlockTo = s.stage + 2;
     s.score += RULES.clearScore + Math.round(engineEta(s) * 2);
     emit('win');
     say(s, 'Engine running! Workshop repaired.', '发动机启动了！工坊修好了。');
@@ -941,7 +1114,7 @@ export function advance(s, dt, input, emit = () => {}) {
 // Workshop select
 // ---------------------------------------------------------------------------
 
-const MENU = { cols: 6, w: 68, h: 46, gap: 8, x0: 16, y0: 44 };
+const MENU = { cols: 8, w: 52, h: 48, gap: 6, x0: 11, y0: 40 };
 export const menuCell = (n) => {
   const i = n - 1;
   return {
@@ -1016,6 +1189,12 @@ export const PROMPTS = freeze({
   take: ['Space: pick up the ready {p} ({t}C)', '空格：拿起合适的{p}（{t}度）'],
   bring: ['Space: take the {p} to the {s}', '空格：把{p}拿到{s}'],
   wait: ['{p} on the {s}: {t}C, take it at {m}', '{p}在{s}上：{t}度，到{m}时拿起'],
+  step: ['Glass {p} {t}C: to the {n} once it is {m}C', '玻璃{p}{t}度：到{m}度再放{n}'],
+  glassFloor: ['Glass {p} {t}C would crack: bare floor, Space', '玻璃{p}{t}度会裂：放空地按空格'],
+  glassSettle: [
+    'Glass {p} {t}C evening out: pads safe at {m}C',
+    '玻璃{p}{t}度在回稳：{m}度后可上台',
+  ],
   cleared: ['Engine running! Next workshop soon', '发动机启动！即将进入下一间'],
   menu: ['Arrows: pick a workshop. Space: start', '方向键选工坊，空格开始'],
 });
@@ -1031,13 +1210,14 @@ function wantPrompt(s) {
     const k = socketOf(s, held);
     if (inWindow(held, k)) return [k.ice > 0 ? 'thaw' : 'install', held.id];
     if (floorEvens(held, k)) return [held.T > k.hi ? 'floorHot' : 'floorCold', held.id];
+    if (glassStuck(s, held)) return ['glassFloor', held.id];
     if (bestPad(s, held)?.busy) return ['padBusy', held.id]; // its pad is taken: set it aside
     if (held.T >= RULES.partWarnHot) return ['partHot', held.id];
     if (held.T <= RULES.partWarnCold) return ['partCold', held.id];
     return [held.T > k.hi ? 'tooHot' : 'tooCold', held.id];
   }
   const pending = s.comps.filter((c) => !c.done);
-  const loose = (c) => floorEvens(c, socketOf(s, c));
+  const loose = (c) => floorEvens(c, socketOf(s, c)) || glassStuck(s, c);
   // A stray part is only worth fetching while a pad that suits it is free. If every such pad is
   // taken, the strays lying on a wrong pad come first: moving one off frees its pad for another.
   const unplaced = pending.filter((c) => !loose(c) && !onGoodPad(s, c));
@@ -1059,14 +1239,19 @@ function wantPrompt(s) {
   if (lift) return ['lift', lift.id];
   const soon = (c) => {
     const band = takeAt(socketOf(s, c));
-    return loose(c) && Math.abs(c.T - (c.T > band.hi ? band.hi : band.lo)) <= RULES.settleNear;
+    return (
+      loose(c) &&
+      !glassStuck(s, c) &&
+      Math.abs(c.T - (c.T > band.hi ? band.hi : band.lo)) <= RULES.settleNear
+    );
   };
   const near = pending.find((c) => soon(c) && !padChar(s, c));
   if (near) return ['settle', near.id]; // stay by a part that is about to be ready
   if (strays.length) return ['bring', choose(strays).id];
   const settling = pending.find((c) => loose(c));
-  if (settling) return ['settle', settling.id];
-  return ['wait', (pending.find((c) => onGoodPad(s, c)) ?? pending[0]).id];
+  if (settling) return [glassStuck(s, settling) ? 'glassSettle' : 'settle', settling.id];
+  const waiting = pending.find((c) => onGoodPad(s, c)) ?? pending[0];
+  return [glassStep(s, waiting) ? 'step' : 'wait', waiting.id];
 }
 
 function setPrompt(s, force = false) {
@@ -1086,6 +1271,10 @@ export function promptText(s) {
       const k = socketOf(s, comp);
       const pad = bestPad(s, comp) ?? { ch: padChar(s, comp) ?? 'F' };
       const here = padChar(s, comp) ?? pad.ch;
+      const next =
+        key === 'step' || key === 'glassSettle' ? glassNext(s, comp, key !== 'step') : null;
+      if (next)
+        out = out.replace('{n}', PADS[next.ch].name[lang]).replace('{m}', Math.round(next.at));
       out = out
         .replace('{p}', PARTS[comp.kind][lang])
         .replace('{t}', Math.round(comp.T))
@@ -1154,6 +1343,7 @@ export function snapshot(s) {
       temp: c.T,
       held: c.held,
       done: c.done,
+      brittle: brittle(c),
       ready: !c.done && inWindow(c, socketOf(s, c)),
       takeReady: !c.done && takeReady(c, socketOf(s, c)),
       rect: rect(c),
@@ -1210,6 +1400,7 @@ const SPRITES = {
   valve: sheet('..bbbb.. .baaaab. baabbaab babbbbab baabbaab .baaaab. ..bbbb.. ...bb...'),
   coil: sheet('bbbbbbbb baaaaaab bbbbbbbb .baaaab. bbbbbbbb baaaaaab bbbbbbbb ........'),
   piston: sheet('..bbbb.. ..baab.. ..baab.. ..bbbb.. ...bb... ...bb... .bbbbbb. .baaaab.'),
+  lens: sheet('..bbbb.. .baaaab. baabaaab baabaaab baaaaaab baaaaaab .baaaab. ..bbbb..'),
 };
 // One glyph per pad kind, so the pads differ by shape and not only by colour or number.
 const PAD_GLYPH = {

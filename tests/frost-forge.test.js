@@ -21,6 +21,7 @@ import {
   takeAt,
   menuCell,
   openMenu,
+  BRITTLE,
 } from '../src/games/frost-forge.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -544,6 +545,8 @@ test('only the last workshops have pass-through windows, and each one is long en
     [20, 'gear'],
     [22, 'gear'],
     [22, 'piston'],
+    [28, 'lens'],
+    [32, 'lens'],
   ]);
   for (const [n, kind] of found) {
     const k = STAGES[n - 1].sockets.find((q) => q.kind === kind);
@@ -554,9 +557,9 @@ test('only the last workshops have pass-through windows, and each one is long en
   }
 });
 
-test('22 authored workshops teach, combine and master temperature windows', () => {
+test('32 authored workshops teach, combine and master temperature windows', () => {
   assert.ok(STAGES.length >= 20, 'level-based games ship at least 20 levels');
-  assert.equal(STAGES.length, 22);
+  assert.equal(STAGES.length, 32);
   assert.equal(new Set(STAGES.map((st) => st.name.en)).size, STAGES.length);
   assert.equal(new Set(STAGES.map((st) => st.name.zh)).size, STAGES.length);
   const counts = STAGES.map((st) => st.sockets.length);
@@ -571,8 +574,17 @@ test('22 authored workshops teach, combine and master temperature windows', () =
   );
   assert.ok(counts.slice(11, 17).filter((n) => n === 3).length >= 5);
   assert.ok(
-    counts.slice(17).every((n) => n === 4),
+    counts.slice(17, 22).every((n) => n === 4),
     'mastery: four parts',
+  );
+  // The glass tier starts over with a lone lens, adds one part at a time, and ends on four.
+  assert.ok(STAGES.slice(22).every((st) => st.sockets.some((k) => BRITTLE[k.kind])));
+  assert.ok(STAGES.slice(0, 22).every((st) => st.sockets.every((k) => !BRITTLE[k.kind])));
+  assert.deepEqual(counts.slice(22, 25), [1, 2, 2], 'glass enters alone, then with one partner');
+  assert.equal(counts[31], 4, 'the glass finale needs four parts');
+  assert.ok(
+    STAGES[31].sockets.filter((k) => k.ice > 0).length >= 2,
+    'the finale freezes the lens socket and another',
   );
   // Each idea enters on its own: two parts, ice, a frozen socket, then the coil and warm plate.
   const first = (test) => STAGES.findIndex(test);
@@ -607,7 +619,11 @@ test('22 authored workshops teach, combine and master temperature windows', () =
   STAGES.slice(0, 14).forEach((st) => assert.ok(budget(st) >= 100, `${st.name.en}: ${budget(st)}`));
   STAGES.slice(14, 17).forEach((st) => assert.ok(budget(st) >= 85, `${st.name.en}: ${budget(st)}`));
   STAGES.slice(17).forEach((st) => assert.ok(budget(st) >= 70, `${st.name.en}: ${budget(st)}`));
-  assert.ok(mean(STAGES.slice(17)) < mean(STAGES.slice(11, 17)), 'mastery clocks are tighter');
+  assert.ok(mean(STAGES.slice(17, 22)) < mean(STAGES.slice(11, 17)), 'mastery clocks are tighter');
+  assert.ok(
+    mean(STAGES.slice(22)) < mean(STAGES.slice(0, 11)),
+    'glass clocks stay tighter than teaching',
+  );
   assert.ok(mean(STAGES.slice(11, 17)) < mean(STAGES.slice(0, 11)) - 10, 'so are combining clocks');
   assert.ok(budget(STAGES[21]) > budget(STAGES[20]), 'the finale route is the longest of the tier');
   const narrowest = (list) => Math.min(...list.flatMap((st) => st.sockets.map((k) => k.hi - k.lo)));
@@ -743,7 +759,7 @@ test('winning the last workshop ends the game once with a bonus for HP', () => {
   assert.equal(s.phase, 'won');
   assert.equal(s.score, score + RULES.hpMax * 5);
   assert.equal(snapshot(s).prompt.key, 'cleared');
-  assert.equal(s.unlockTo, STAGES.length, 'the last unlock never exceeds the catalog');
+  assert.equal(s.unlockTo, STAGES.length + 1, 'a finished campaign is stored one past the catalog');
   assert.equal(g.getState().phase, 'playing');
 });
 
@@ -793,12 +809,12 @@ test('status is bilingual and carries stage, parts, HP, engine, events and the p
   assert.match(
     status.en,
     new RegExp(
-      `^Workshop ${HALL + 1}/22 · Parts 0/2 · HP 100 · Engine -?\\d+C, seizes in \\d+s · `,
+      `^Workshop ${HALL + 1}/32 · Parts 0/2 · HP 100 · Engine -?\\d+C, seizes in \\d+s · `,
     ),
   );
   assert.match(
     status.zh,
-    new RegExp(`^工坊 ${HALL + 1}/22 · 零件 0/2 · 生命 100 · 发动机 -?\\d+度，\\d+秒后卡死 · `),
+    new RegExp(`^工坊 ${HALL + 1}/32 · 零件 0/2 · 生命 100 · 发动机 -?\\d+度，\\d+秒后卡死 · `),
   );
   assert.ok(status.en.endsWith(prompt.en) && status.zh.endsWith(prompt.zh));
   assert.match(status.en, /Put the part down|Placed|Picked/);
@@ -807,7 +823,8 @@ test('status is bilingual and carries stage, parts, HP, engine, events and the p
 
 test('prompts name their keys and change only after being readable for 0.55 s', () => {
   for (const [key, [en, zh]] of Object.entries(PROMPTS)) {
-    if (!['cleared', 'wait', 'settle'].includes(key)) assert.match(en, /Space|X/, key);
+    if (!['cleared', 'wait', 'settle', 'step', 'glassSettle'].includes(key))
+      assert.match(en, /Space|X/, key);
     assert.ok(zh.length >= 6 && /[一-龥]/.test(zh), key);
     assert.ok(en.length <= 52 && zh.length <= 30, `${key} fits the 14 px bottom band`);
   }
@@ -1095,8 +1112,11 @@ test('a part resting on its intended pad reaches its take band and, unless it pa
     st.sockets.forEach((k, part) => {
       const s = stage(index);
       const comp = s.comps[part];
+      // Glass starts warm, as if it had already stepped up through the warm plate.
+      const start = BRITTLE[comp.kind] ? PADS.W.temp : RULES.air;
+      comp.T = start;
       const pad = snapshot(s).pads.find((p) => p.ch === bestPad(s, comp).ch);
-      put(comp, pad.c, pad.r, RULES.air);
+      put(comp, pad.c, pad.r, start);
       stand(s, 1, 1);
       let entered = null;
       for (let i = 0; i < 120 * 60; i++) {
@@ -1183,11 +1203,11 @@ test('the start screen opens only when more than workshop 1 is unlocked, and fre
   const h = progressEnv(5);
   const game = createGame(h.env);
   const menu = game.getState();
-  assert.deepEqual(menu.menu, { cursor: 5, unlocked: 5, total: 22 });
+  assert.deepEqual(menu.menu, { cursor: 5, unlocked: 5, total: 32 });
   assert.equal(menu.phase, 'playing');
   assert.equal(menu.prompt.key, 'menu');
-  assert.match(menu.status.en, /^Frost Forge · 5\/22 workshops open · Arrows: pick a workshop/);
-  assert.match(menu.status.zh, /^霜火工坊 · 已开放 5\/22 间工坊 · 方向键选工坊/);
+  assert.match(menu.status.en, /^Frost Forge · 5\/32 workshops open · Arrows: pick a workshop/);
+  assert.match(menu.status.zh, /^霜火工坊 · 已开放 5\/32 间工坊 · 方向键选工坊/);
   assert.equal(menu.message, null, 'no stage banner on the select screen');
   for (let i = 0; i < 600; i++) game.update(1 / 60, input([]));
   const later = game.getState();
@@ -1195,7 +1215,7 @@ test('the start screen opens only when more than workshop 1 is unlocked, and fre
   assert.equal(later.engine.temp, menu.engine.temp);
   assert.equal(h.ends.length, 0);
   const huge = progressEnv(999);
-  assert.equal(createGame(huge.env).getState().menu.cursor, 22, 'clamped to the catalog');
+  assert.equal(createGame(huge.env).getState().menu.cursor, 32, 'clamped to the catalog');
   const odd = progressEnv(-3);
   assert.equal(createGame(odd.env).getState().menu, null, 'nonsense values mean workshop 1');
 });
@@ -1239,7 +1259,7 @@ test('arrows and WASD move the cursor inside the open workshops; Space or Enter 
   };
   assert.equal(walk(['ArrowLeft', 'ArrowLeft'], 'Space').s.stage, 7);
   assert.equal(walk(['KeyA', 'KeyA', 'KeyD'], 'Enter').s.stage, 8);
-  assert.equal(walk(['ArrowUp'], 'NumpadEnter').s.stage, 3, 'up moves a whole row back');
+  assert.equal(walk(['ArrowUp'], 'NumpadEnter').s.stage, 1, 'up moves a whole row back');
   assert.equal(walk(['KeyW', 'KeyS'], 'Space').s.stage, 9);
   assert.equal(walk(['ArrowRight', 'ArrowDown'], 'Space').s.stage, 9, 'never past the open ones');
   assert.equal(walk(['ArrowUp', 'ArrowUp'], 'Space').s.stage, 1, 'never before workshop 1');
@@ -1308,7 +1328,7 @@ test('the start screen draws every workshop in both languages with 14-16 px text
     game.update(1 / 60, input([], [], { ...center(20), clicked: true }));
     game.draw(ctx);
     game.update(0.5, input([]));
-    for (let n = 1; n <= 22; n++) assert.ok(texts.includes(String(n)), `cell ${n}`);
+    for (let n = 1; n <= 32; n++) assert.ok(texts.includes(String(n)), `cell ${n}`);
     assert.ok(texts.some((x) => x.startsWith('8. ')));
     assert.ok(fonts.length > 20 && Math.min(...fonts) >= 14 && Math.max(...fonts) <= 16, lang);
     assert.ok(texts.some((x) => /先通关|Clear workshop/.test(x)));
@@ -1567,4 +1587,71 @@ test('a held part whose pad is taken is told to set it on bare floor', () => {
   assert.equal(s.prompt.key, 'padBusy');
   assert.match(snapshot(s).prompt.en, /^Valve 49C: chiller busy\. Space: put on bare floor/);
   assert.match(snapshot(s).prompt.zh, /阀门49度：冷却台被占用，空格放空地/);
+});
+
+test('glass is never set on a pad over 60C from it: Space lays it beside the furnace instead', () => {
+  const s = stage(index('Glass Lens'));
+  const [lens] = s.comps;
+  const pads = snapshot(s).pads;
+  const furnace = pads.find((p) => p.ch === 'F');
+  const plate = pads.find((p) => p.ch === 'W');
+  assert.equal(RULES.shock, 60);
+  assert.equal(snapshot(s).comps[0].brittle, true);
+  lens.held = true;
+  lens.T = 12;
+  Object.assign(s.player, { x: furnace.x, y: furnace.y });
+  tap(s, 'Space');
+  assert.equal(lens.held, false);
+  assert.notDeepEqual([lens.x, lens.y], [furnace.x, furnace.y], 'the furnace would crack it');
+  assert.match(s.msg.en, /^Glass cracks over 60C apart/);
+  assert.match(s.msg.zh, /60度/);
+  lens.held = true;
+  Object.assign(s.player, { x: plate.x, y: plate.y });
+  tap(s, 'Space');
+  assert.deepEqual([lens.x, lens.y], [plate.x, plate.y], 'the warm plate is close enough');
+  assert.equal(s.msg.en, 'Placed on the pad.');
+});
+
+test('glass steps up through the warm plate, then the prompt sends it to the furnace', () => {
+  const s = stage(index('Glass Lens'));
+  const [lens] = s.comps;
+  assert.deepEqual(
+    [bestPad(s, lens).ch, bestPad(s, lens).step],
+    ['W', true],
+    'a cold lens heads for the plate first',
+  );
+  const plate = snapshot(s).pads.find((p) => p.ch === 'W');
+  Object.assign(lens, { x: plate.x, y: plate.y, T: 12 });
+  stand(s, 1, 1);
+  settle(s);
+  assert.equal(s.prompt.key, 'step');
+  assert.match(snapshot(s).prompt.en, /^Glass Lens \d+C: to the furnace once it is 45C/);
+  assert.match(snapshot(s).prompt.zh, /熔炉/);
+  for (let i = 0; i < 10 * 120 && lens.T < PADS.F.temp - RULES.shock; i++)
+    advance(s, STEP, input([]));
+  assert.ok(lens.T >= PADS.F.temp - RULES.shock);
+  assert.equal(bestPad(s, lens).ch, 'F', 'now the furnace is safe');
+  settle(s);
+  assert.notEqual(s.prompt.key, 'step');
+});
+
+test('glass too far from every pad is told to even out on bare floor', () => {
+  const s = stage(index('Glass Lens'));
+  const [lens] = s.comps;
+  lens.held = true;
+  lens.T = -40;
+  stand(s, 1, 1);
+  assert.equal(bestPad(s, lens), null);
+  settle(s);
+  assert.equal(s.prompt.key, 'glassFloor');
+  assert.match(snapshot(s).prompt.en, /^Glass Lens -\d+C would crack: bare floor, Space/);
+  assert.match(snapshot(s).prompt.zh, /会裂/);
+});
+
+test('old saves keep working: a finished 22-workshop save opens the start screen at workshop 22', () => {
+  const old = progressEnv(22);
+  const menu = createGame(old.env).getState().menu;
+  assert.deepEqual([menu.cursor, menu.unlocked, menu.total], [22, 22, 32]);
+  const done = progressEnv(STAGES.length + 1);
+  assert.equal(createGame(done.env).getState().menu.cursor, 32, 'a finished save opens the finale');
 });
