@@ -13,11 +13,11 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Snowball Siege | Freeze, deliberately kick, and clear six frostbound chambers             | 1       |
 | Ember Knights  | Duel thirty castle champions over fire grates, or a friend best of three | 1 or 2  |
 | Bomb Garden    | Bomb through thirty-two gardens of crates and regrowing hedges           | 1 or 2  |
-| Iron Bastion   | Defend a beacon against three waves of enemy tanks                       | 1       |
-| Sky Raiders    | Dodge incoming fire and defeat the carrier fleet                         | 1       |
+| Iron Bastion   | Defend a beacon across 34 fields, banking shells off ricochet plates     | 1       |
+| Sky Raiders    | Defeat 34 carrier sectors and chain drifting sky mines                   | 1       |
 | Neon Snake     | Steer through thirty gardens of gates, underpasses and portals           | 1       |
 | Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults       | 1       |
-| Orbit Invaders | Protect the moon colony through four formations                          | 1       |
+| Orbit Invaders | Protect the moon colony through 30 encounters and shield projectors      | 1       |
 | River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry    | 1       |
 | Meteor Drift   | Blast through thirty-two asteroid sectors, some bent by gravity wells    | 1       |
 | Blockfall      | Build lines, excavate rubble, and power three city districts             | 1       |

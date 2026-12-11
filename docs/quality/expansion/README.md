@@ -27,12 +27,12 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 7   | Ember Knights     | levels    | 20 → 30               | Fire grates that glow, then flare under both fighters                       | done (batch 3) |
 | 8   | Bomb Garden       | levels    | 22 → 32               | Hedges that burn and grow back, never boxing anyone in                      | done (batch 3) |
 | 9   | Dungeon Dash      | levels    | 20 → 30               | Powder kegs (sword or arrow lit, chain) and cracked walls                   | done (batch 3) |
-| 10  | Sky Raiders       | levels    | 24                    |                                                                             | next (batch 4) |
-| 11  | Iron Bastion      | levels    | 24                    |                                                                             | next (batch 4) |
-| 12  | Orbit Invaders    | levels    | 20                    |                                                                             | next (batch 4) |
-| 13  | River Hop         | levels    | 20                    |                                                                             | remaining      |
-| 14  | Bubble Pop        | levels    | 20                    |                                                                             | remaining      |
-| 15  | Blockfall         | levels    | 20                    |                                                                             | remaining      |
+| 10  | Sky Raiders       | levels    | 24 → 34               | Sky mines that blast rounds and raiders and chain; ramming one hurts        | done (batch 4) |
+| 11  | Iron Bastion      | levels    | 24 → 34               | Ricochet plates that bounce every shell, banked shots and own rebounds      | done (batch 4) |
+| 12  | Orbit Invaders    | levels    | 20 → 30               | Shield projectors that screen nearby ships until shot down                  | done (batch 4) |
+| 13  | River Hop         | levels    | 20                    |                                                                             | next (batch 5) |
+| 14  | Bubble Pop        | levels    | 20                    |                                                                             | next (batch 5) |
+| 15  | Blockfall         | levels    | 20                    |                                                                             | next (batch 5) |
 | 16  | Gem Match         | levels    | 20                    |                                                                             | remaining      |
 | 17  | Minefield         | levels    | 20                    |                                                                             | remaining      |
 | 18  | Crate Keeper      | levels    | 20                    |                                                                             | remaining      |
@@ -80,3 +80,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 1](batch-01/ACCEPTANCE.md): Starbreaker, Neon Snake, Pinball Pocket.
 - [Batch 2](batch-02/ACCEPTANCE.md): Meteor Drift, Paddle Duel, Pixel Rally.
 - [Batch 3](batch-03/ACCEPTANCE.md): Dungeon Dash, Ember Knights, Bomb Garden.
+- [Batch 4](batch-04/ACCEPTANCE.md): Sky Raiders, Iron Bastion, Orbit Invaders.

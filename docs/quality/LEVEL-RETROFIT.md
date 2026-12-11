@@ -30,9 +30,9 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2) |
 | ember-knights    |             30 | `STAGES`         |   M    | expanded (expansion batch 3) |
 | bomb-garden      |             32 | `GARDENS`        |   M    | expanded (expansion batch 3) |
-| sky-raiders      |             24 | `SECTORS`        |   M    | done (final review)          |
-| iron-bastion     |             24 | `FIELDS`         |   M    | done (final review)          |
-| orbit-invaders   |             20 | `LEVELS`         |   M    | done (final review)          |
+| sky-raiders      |             34 | `SECTORS`        |   M    | expanded (expansion batch 4) |
+| iron-bastion     |             34 | `FIELDS`         |   M    | expanded (expansion batch 4) |
+| orbit-invaders   |             30 | `LEVELS`         |   M    | expanded (expansion batch 4) |
 | bubble-pop       |             20 | `LEVELS`         |   M    | done (final review)          |
 | blockfall        |             20 | `LEVELS`         |   M    | done (final review)          |
 | gem-match        |             20 | `LEVELS`         |   M    | done (final review)          |
