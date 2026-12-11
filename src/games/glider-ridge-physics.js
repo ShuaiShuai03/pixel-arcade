@@ -261,7 +261,7 @@ function touchdown(s, c, ground) {
   s.vx = s.vz = s.vh = 0;
   if (s.course === COURSES.length - 1) {
     s.phase = 'won';
-    say(s, 'All twenty ridges flown!', '二十条山脊全部飞完！');
+    say(s, 'All thirty ridges flown!', '三十条山脊全部飞完！');
     emit(s, 'win');
   } else {
     s.phase = 'landed';

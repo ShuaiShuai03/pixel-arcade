@@ -10,10 +10,14 @@ import {
   terrainAt,
 } from '../src/games/glider-ridge.js';
 import { wrapTip, menuCell } from '../src/games/glider-ridge-menu.js';
+import { guidance, statusLine } from '../src/games/glider-ridge-guidance.js';
+import { windAt } from '../src/games/glider-ridge-world.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const LEVELS = COURSES.length;
 const MASTERY = [15, 16, 17, 18, 19, 20];
+const RAIN_TEACHING = [21, 22, 23, 24, 25],
+  RAIN_MASTERY = [26, 27, 28, 29, 30];
 
 // ---- Reaction-limited bot: reads only getState().status (the line the game shows) -------------
 
@@ -83,8 +87,8 @@ function playLevel(level, { hz = 60, delay = 0.3, seed = 1, lang = 'en', limit =
 
 // ---- Level data ----------------------------------------------------------------------------
 
-test('glider quality: twenty distinct, bilingual, data-driven courses with a rising curve', () => {
-  assert.equal(LEVELS, 20);
+test('glider quality: thirty distinct, bilingual, data-driven courses with a rising curve', () => {
+  assert.equal(LEVELS, 30);
   assert.ok(Object.isFrozen(COURSES) && Object.isFrozen(COURSES[0].gates[0]));
   assert.equal(new Set(COURSES.map((c) => c.name.en)).size, LEVELS);
   assert.equal(new Set(COURSES.map((c) => c.brief.en)).size, LEVELS);
@@ -104,11 +108,25 @@ test('glider quality: twenty distinct, bilingual, data-driven courses with a ris
     assert.ok(Math.max(...pad) - Math.min(...pad) < 1e-9, 'pad is flat');
     const last = c.gates.at(-1);
     assert.ok(last.h - (c.zone.x0 - last.x) / 9 - terrainAt(c, c.zone.x0 + 5, 0) >= 15);
+    for (const k of c.sinks) {
+      assert.ok(k.w < 0 && Math.abs(k.z) + k.rz <= c.half - 70, `${c.name.en} sink inside course`);
+      for (const g of c.gates)
+        assert.ok(((g.x - k.x) / k.rx) ** 2 + ((g.z - k.z) / k.rz) ** 2 >= 1.5, 'gate clear');
+      for (const t of c.thermals) assert.ok(Math.abs(t.x - k.x) >= t.rx + k.rx, 'lift clear');
+      assert.ok(k.x + k.rx < c.zone.x0, 'the pad is clear of rain');
+    }
   }
-  const feature = (c) => c.gates.length + c.thermals.length + c.wind.length + c.ridges.length;
+  const feature = (c) =>
+    c.gates.length + c.thermals.length + c.wind.length + c.ridges.length + c.sinks.length;
   const mean = (list) => list.reduce((a, c) => a + feature(c), 0) / list.length;
   assert.ok(mean(COURSES.slice(0, 7)) < mean(COURSES.slice(7, 14)));
-  assert.ok(mean(COURSES.slice(7, 14)) < mean(COURSES.slice(14)));
+  assert.ok(mean(COURSES.slice(7, 14)) < mean(COURSES.slice(14, 20)));
+  assert.ok(mean(COURSES.slice(20, 25)) < mean(COURSES.slice(25)));
+  assert.ok(
+    COURSES.slice(0, 20).every((c) => c.sinks.length === 0),
+    'rain cells start at 21',
+  );
+  assert.ok(COURSES.slice(20).every((c) => c.sinks.length >= 1));
 });
 
 test('glider quality: every tip describes what its course really contains', () => {
@@ -143,6 +161,22 @@ test('glider quality: every tip describes what its course really contains', () =
       c.ridges.some((r) => r.w < 0) &&
       c.thermals.length >= 2 &&
       narrow(c, 100),
+    21: (c) => c.sinks.length === 1 && c.thermals.length === 0 && c.wind.length === 0,
+    22: (c) => c.sinks.length === 2 && c.gates.some((g) => g.z !== 0),
+    23: (c) => c.sinks.length >= 3 && c.gates.slice(1, -1).every((g) => g.z !== 0),
+    24: (c) =>
+      c.sinks.length >= 1 && c.thermals.some((t) => c.sinks.every((k) => t.x > k.x + k.rx)),
+    25: (c) => c.sinks.some((k) => c.wind.some((w) => k.x > w.x0 && k.x < w.x1 && w.wz * k.z > 0)),
+    26: (c) => c.sinks.length >= 2 && c.ridges.some((r) => r.w < 0),
+    27: (c) => c.zone.x1 - c.zone.x0 <= 260 && c.sinks.some((k) => k.x > c.gates.at(-1).x),
+    28: (c) => c.sinks.length >= 3 && narrow(c, 60),
+    29: (c) => c.gates.length === 6 && c.thermals.length === 3 && c.sinks.length >= 2,
+    30: (c) =>
+      c.sinks.length >= 3 &&
+      c.wind.length >= 3 &&
+      c.ridges.some((r) => r.w < 0) &&
+      c.thermals.length >= 2 &&
+      c.zone.hw <= 35,
   };
   for (const [n, check] of Object.entries(checks)) assert.ok(check(by(Number(n))), `tip ${n}`);
   assert.equal(Object.keys(checks).length, LEVELS);
@@ -181,6 +215,22 @@ test('glider quality: teaching and combination courses stay readable for a 0.25-
   );
   assert.ok(clear >= 0.93, `clear ${clear}`);
   assert.ok(lost <= 0.5, `lost ${lost}`);
+});
+
+test('glider quality: the rain-cell teaching courses stay readable for a 0.25-0.35 s pilot', () => {
+  const { clear, lost } = sweep(RAIN_TEACHING, [30, 120], [1]);
+  assert.ok(clear >= 0.93, `clear ${clear}`);
+  assert.ok(lost <= 0.5, `lost ${lost}`);
+});
+
+test('glider quality: the rain-cell mastery courses cost lives but stay clearable', () => {
+  const { runs, clear, lost } = sweep(RAIN_MASTERY, [30, 60, 120], [1, 2, 3, 4]);
+  assert.ok(clear >= 0.85, `clear ${clear}`);
+  assert.ok(lost >= 0.5, `mean lives lost ${lost}`);
+  for (const level of RAIN_MASTERY) {
+    const own = runs.filter((_, i) => RAIN_MASTERY[Math.floor(i / 24)] === level);
+    assert.ok(own.filter((r) => r.cleared).length >= 16, `course ${level}`);
+  }
 });
 
 test('glider quality: the mastery tier costs a reaction-limited pilot lives but is still clearable', () => {
@@ -428,7 +478,7 @@ test('glider quality: the course select moves, denies locked courses, starts and
   const { game, h, saved } = startAt(6);
   let s = game.getState();
   assert.equal(s.menu.cursor, 6);
-  assert.match(s.status.en, /^Choose a course · 6\/20 Lee Sink/);
+  assert.match(s.status.en, /^Choose a course · 6\/30 Lee Sink/);
   assert.match(s.status.zh, /选择赛道/);
   game.draw(mockContext());
   game.update(1 / 60, input([], ['ArrowRight']));
@@ -453,11 +503,11 @@ test('glider quality: the course select moves, denies locked courses, starts and
   const cleared = playLevel(6, { seed: 1 });
   assert.ok(cleared.cleared);
   assert.deepEqual(cleared.saved, [7], 'clearing course 6 unlocks course 7 once');
-  const top = playLevel(20, { seed: 1, limit: 400 });
-  if (top.cleared) assert.deepEqual(top.saved, [21], 'the last clear is recorded');
-  const done = startAt(21);
-  assert.equal(done.game.getState().menu.cursor, 20);
-  assert.equal(done.game.getState().unlocked, 21);
+  const top = playLevel(LEVELS, { seed: 1, limit: 400 });
+  if (top.cleared) assert.deepEqual(top.saved, [LEVELS + 1], 'the last clear is recorded');
+  const done = startAt(LEVELS + 1);
+  assert.equal(done.game.getState().menu.cursor, LEVELS);
+  assert.equal(done.game.getState().unlocked, LEVELS + 1);
   const shown = recorder();
   done.game.draw(shown.ctx);
   assert.ok(!shown.calls.texts.some((t) => /NEXT|LOCKED/.test(t.t)));
@@ -496,14 +546,14 @@ test('glider quality: a lost run ends once with a localized message and a frozen
 test('glider quality: winning the last course ends once in both languages and freezes', () => {
   for (const lang of ['en', 'zh']) {
     const run = [1, 2, 3, 4, 5, 6]
-      .map((seed) => playLevel(20, { seed, lang, hz: 60 }))
+      .map((seed) => playLevel(LEVELS, { seed, lang, hz: 60 }))
       .find((r) => r.cleared);
     assert.ok(run, 'one of the pilots wins the last course');
     assert.equal(run.game.getState().phase, 'won');
     assert.equal(run.h.ends.length, 1);
     assert.equal(run.h.ends[0].won, true);
     assert.equal(run.h.ends[0].score, run.game.getState().score);
-    assert.match(run.h.ends[0].message, lang === 'zh' ? /\p{Script=Han}/u : /twenty ridges/);
+    assert.match(run.h.ends[0].message, lang === 'zh' ? /\p{Script=Han}/u : /thirty ridges/);
     const frozen = structuredClone(run.game.getState());
     for (let i = 0; i < 300; i++) run.game.update(1 / 60, input(['ArrowLeft'], ['Space']));
     assert.deepEqual(run.game.getState(), frozen);
@@ -544,7 +594,7 @@ function recorder() {
 
 test('glider quality: text fits the canvas in both languages and no overlay hides the glider', () => {
   const scenes = [];
-  for (const index of [0, 5, 14, 19]) {
+  for (const index of [0, 5, 14, 19, 21, 29]) {
     const c = COURSES[index],
       base = createGliderState(index);
     Object.assign(base, { x: c.gates[0].x - 60, h: c.gates[0].h, time: 3 });
@@ -631,12 +681,108 @@ test('glider quality: gate state and the selected course use a shape, not colour
 
 test('glider quality: metadata is bilingual and touch controls cover every action', () => {
   assert.equal(meta.id, 'glider-ridge');
-  assert.match(meta.description.en, /twenty/);
-  assert.match(meta.description.zh, /二十/);
+  assert.match(meta.description.en, /thirty/);
+  assert.match(meta.description.zh, /三十/);
+  assert.match(meta.description.en, /rain cells/);
   for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']) {
     assert.ok(
       meta.touchControls.some((t) => t.code === code),
       code,
+    );
+  }
+});
+
+// ---- Rain cells (courses 21-30) ---------------------------------------------------------------
+
+test('glider quality: a rain cell sinks at every height inside it and nowhere outside', () => {
+  for (const c of COURSES.slice(20)) {
+    for (const k of c.sinks) {
+      const ground = terrainAt(c, k.x, k.z);
+      for (const agl of [5, 80, 400, 900]) {
+        const w =
+          windAt(c, k.x, k.z, ground + agl).h -
+          windAt({ ...c, sinks: [] }, k.x, k.z, ground + agl).h;
+        assert.ok(Math.abs(w - k.w) < 1e-9, `${c.name.en} core at ${agl} m`);
+      }
+      const edge = windAt(c, k.x, k.z + k.rz + 1, ground + 80).h,
+        bare = windAt({ ...c, sinks: [] }, k.x, k.z + k.rz + 1, ground + 80).h;
+      assert.equal(edge, bare, 'no sink outside the cell');
+    }
+  }
+});
+
+test('glider quality: an untouched glide through a rain cell loses height that one beside it keeps', () => {
+  const c = COURSES[20],
+    k = c.sinks[0];
+  const glide = (z) => {
+    const s = createGliderState(20);
+    Object.assign(s, { x: k.x - k.rx - 40, z, h: 330, checkpoint: 0, gate: 1 });
+    while (s.x < k.x + k.rx + 40 && s.phase === 'playing') stepGlider(s, 1 / 60, input([]));
+    return s.h;
+  };
+  const through = glide(k.z),
+    beside = glide(k.z + k.rz + 40);
+  assert.ok(beside - through > 10, `beside ${beside.toFixed(1)} through ${through.toFixed(1)}`);
+});
+
+test('glider quality: the cue goes round a rain cell the short way and says so in both languages', () => {
+  const c = COURSES[21],
+    [first, second] = c.sinks;
+  const at = (x, z) => {
+    const s = createGliderState(21);
+    Object.assign(s, { x, z, h: 330, gate: 1, checkpoint: 0, heading: 0, time: 10 });
+    return s;
+  };
+  // Gate 2 sits left of the first cell, so the short way round is left.
+  let s = at(first.x - first.rx - 150, 0),
+    cues = guidance(s, c);
+  assert.ok(cues.avoid, 'the straight line to gate 2 crosses the cell');
+  assert.equal(cues.avoid.side, 1);
+  assert.ok(cues.lateral > first.z + first.rz - s.z, 'the line is moved off the cell');
+  // A glider already well right of the cell is sent round the right, not across it.
+  s = at(second.x - second.rx - 120, second.z - second.rz - 20);
+  s.gate = 2;
+  cues = guidance(s, c);
+  assert.ok(cues.avoid && cues.avoid.side === -1, 'right of the cell goes round the right');
+  // Once beside or past the cell the cue lets go.
+  s = at(first.x + first.rx + 5, first.z + first.rz + 35);
+  assert.equal(guidance(s, c).avoid, null);
+  // The status line names the detour when a steer is due, in both languages.
+  const g = createGliderState(21);
+  Object.assign(g, { x: first.x - first.rx - 150, z: -20, h: 330, gate: 1, checkpoint: 0 });
+  for (let i = 0; i < 4; i++) stepGlider(g, 0.1, input([]));
+  assert.equal(g.hint.id, 'sinkL');
+  const lines = statusLine(g);
+  assert.match(lines.en, /SINK ahead: Steer Left around it/);
+  assert.match(lines.zh, /前方下沉气流：向左绕开/);
+});
+
+test('glider quality: an old save with every course of twenty cleared opens the first rain course', () => {
+  const { game } = startAt(21);
+  const s = game.getState();
+  assert.equal(s.unlocked, 21);
+  assert.equal(s.menu.cursor, 21);
+  assert.match(s.status.en, /21\/30 Shower Cell/);
+  game.update(1 / 60, input([], ['Space']));
+  assert.equal(game.getState().course, 20);
+  assert.equal(game.getState().menu, null);
+});
+
+test('glider quality: rain cells are drawn with a label and a go-round arrow on screen', () => {
+  const c = COURSES[20],
+    k = c.sinks[0],
+    s = createGliderState(20);
+  Object.assign(s, { x: k.x - 120, z: 0, h: 300, gate: 1, checkpoint: 0, time: 8 });
+  s.camX = s.x - 200;
+  s.camH = s.h;
+  for (const lang of ['en', 'zh']) {
+    const { ctx, calls } = recorder();
+    drawGlider(ctx, s, { lang, t: (en, zh) => (lang === 'zh' ? zh : en) });
+    const texts = calls.texts.map((t) => t.t);
+    assert.ok(texts.includes(lang === 'zh' ? '下沉' : 'SINK'), texts.join('|'));
+    assert.ok(
+      texts.some((t) => /go round|绕/.test(t)),
+      'the detour side is shown',
     );
   }
 });
