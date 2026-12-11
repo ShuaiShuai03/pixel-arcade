@@ -2,7 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, createClimbState, stepClimb, meta } from '../src/games/lantern-climber.js';
 import {
+  CHAIN_MAX,
+  CHAIN_WINDOW,
+  EMBER_LIGHT,
+  EMBER_STEPS,
   HINTS,
+  LIFE_BONUS,
+  MEDALS,
+  medalFor,
   LIGHT_DRAIN,
   RAIL_STEPS,
   SECTIONS,
@@ -79,24 +86,42 @@ test('lantern: initial drawing and fresh restart preserve initial gameplay', () 
   assert.equal(fresh.checkpoint, 0);
 });
 
+const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const JUMP_HEIGHT = (324 * 324) / (2 * 800);
 // Precise legal-key pilot: jumps plain steps, grips the rail for every step too high to jump.
-function routePilot() {
+// With hunt set, it first hops straight up to catch any ember floating over its ledge. A racer
+// rests only below rails, and only up to restTo Grip.
+function routePilot({ hunt = false, restTo = 98, racer = false } = {}) {
   let last = 0,
-    prevJump = false;
+    prevJump = false,
+    hop = null;
   return (s) => {
     const p = s.player,
       held = [],
       pressed = [];
     if (s.respawn > 0) return input();
     if (p.ground !== null) last = p.ground;
+    if (hop && p.ground !== null && s.jumpCount > hop.jumps) hop = null;
     const from = s.ledges[last],
       to = s.ledges[Math.min(18, last + 1)],
       cx = p.x + p.w / 2;
     let jump = false;
     if (p.ground !== null) {
       if (s.light < 75 && s.canRelight) pressed.push('KeyX');
-      if (s.stamina < 98 && s.resting) return input([], pressed);
+      if (s.stamina < restTo && s.resting && (!racer || RAIL_STEPS.includes(last)))
+        return input([], pressed);
+      const ember = hunt && s.embers.find((e) => !e.taken && e.step + 1 === last);
+      if (ember) {
+        const off = ember.x - cx;
+        if (Math.abs(off) > 4) held.push(off > 0 ? 'ArrowRight' : 'ArrowLeft');
+        jump = Math.abs(off) <= 7 && s.resting;
+        if (jump && !prevJump) {
+          pressed.push('Space');
+          hop = { ledge: last, x: ember.x, jumps: s.jumpCount };
+        }
+        prevJump = jump;
+        return input(held, pressed);
+      }
       const railStep = RAIL_STEPS.includes(last),
         goal = railStep ? s.rails[0].x : to.x + to.w / 2,
         dir = Math.sign(goal - (from.x + from.w / 2)) || 1,
@@ -109,6 +134,11 @@ function routePilot() {
         held.push('KeyZ');
         held.push(p.y + p.h > to.y - 6 ? 'ArrowUp' : 'ArrowLeft');
       } else held.push(cx < s.rails[0].x ? 'ArrowRight' : 'ArrowLeft');
+    } else if (hop) {
+      const l = s.ledges[hop.ledge],
+        center = clampTo(hop.x, l.x + 8, l.x + l.w - 8);
+      if (cx < center - 2) held.push('ArrowRight');
+      else if (cx > center + 2) held.push('ArrowLeft');
     } else {
       const center = to.x + to.w / 2;
       if (cx < center - 20) held.push('ArrowRight');
@@ -119,10 +149,10 @@ function routePilot() {
     return input(held, pressed);
   };
 }
-function playRoute(seed, hz, seconds = 240) {
+function playRoute(seed, hz, seconds = 240, style = {}) {
   const h = harness({ seed }),
     g = createGame(h.env),
-    pilot = routePilot(),
+    pilot = routePilot(style),
     gripped = new Set();
   let lowestStamina = 100,
     lowestLight = 100;
@@ -142,7 +172,11 @@ for (const hz of [30, 60, 120])
     assert.equal(state.phase, 'won');
     assert.equal(state.beacons, 3);
     assert.equal(state.ledges.filter((l) => l.lit).length, 19);
-    assert.equal(state.score, 1800);
+    // Every ledge pays 100 times the ascent chain; the summit adds the medal and life bonus.
+    assert.ok(state.score - state.bonus > 1800 && state.score - state.bonus <= 7200);
+    assert.equal(state.bestChain, CHAIN_MAX);
+    assert.equal(state.embersTaken, 0);
+    assert.equal(state.bonus, (state.medal?.bonus ?? 0) + state.lives * LIFE_BONUS);
     assert.deepEqual([...gripped].sort(), [0, 1, 2, 3]);
     assert.equal(h.ends.length, 1);
     const final = structuredClone(g.getState());
@@ -151,6 +185,126 @@ for (const hz of [30, 60, 120])
     assert.equal(h.ends.length, 1);
     g.draw(mockContext());
   });
+test('lantern: embers float above the climbing arc and a straight hop catches every one', () => {
+  for (const hz of [30, 60, 120])
+    for (const seed of [1, 2, 3, 5, 8, 13, 21]) {
+      const plain = playRoute(seed, hz).state;
+      assert.equal(plain.embersTaken, 0, `plain route ${seed} ${hz}Hz`);
+      const { state, h, lowestLight } = playRoute(seed, hz, 240, { hunt: true });
+      assert.equal(state.phase, 'won', `hunter ${seed} ${hz}Hz`);
+      assert.equal(state.lives, 4);
+      assert.equal(state.embersTaken, EMBER_STEPS.length);
+      assert.ok(state.embers.every((e) => e.taken));
+      assert.ok(lowestLight > 60, `embers keep the lamp up: ${lowestLight}`);
+      // The detour costs time: at 60Hz the hunter is clearly slower than the plain route.
+      if (hz === 60) assert.ok(state.time > plain.time + 5, `${state.time} vs ${plain.time}`);
+      assert.equal(h.ends.length, 1);
+    }
+});
+test('lantern: tight Grip pacing earns gold while the cautious route earns silver', () => {
+  for (const seed of [1, 2, 3, 8]) {
+    const racer = playRoute(seed, 60, 240, { racer: true, restTo: 70 });
+    assert.equal(racer.state.phase, 'won', `racer ${seed}`);
+    assert.equal(racer.state.medal.id, 'gold', `racer ${seed} ${racer.state.time}`);
+    assert.equal(racer.state.bonus, MEDALS[0].bonus + racer.state.lives * LIFE_BONUS);
+    assert.match(racer.h.ends[0].message, /Gold lantern in \d+\.\d s/);
+  }
+  const careful = playRoute(1, 60);
+  assert.equal(careful.state.medal.id, 'silver');
+  const zh = harness({ seed: 1, lang: 'zh' }),
+    g = createGame(zh.env),
+    pilot = routePilot();
+  for (let n = 0; n < 60 * 240 && g.getState().phase === 'playing'; n++)
+    g.update(1 / 60, pilot(g.getState()));
+  assert.match(zh.ends[0].message, /获得银灯/);
+});
+test('lantern: medal times are ordered and a slow summit earns no medal', () => {
+  assert.deepEqual(
+    MEDALS.map((m) => m.id),
+    ['gold', 'silver', 'bronze'],
+  );
+  assert.ok(MEDALS.every((m, i) => i === 0 || m.time > MEDALS[i - 1].time));
+  assert.equal(medalFor(MEDALS[0].time).id, 'gold');
+  assert.equal(medalFor(MEDALS[0].time + 0.01).id, 'silver');
+  assert.equal(medalFor(MEDALS[2].time + 0.01), null);
+  const s = createClimbState(),
+    top = s.ledges[18];
+  for (const id of [6, 12]) s.ledges[id].lit = true;
+  s.time = 200;
+  s.lives = 2;
+  Object.assign(s.player, { x: top.x + 20, y: top.y - 30, vy: 60, ground: null });
+  for (let n = 0; n < 60 && s.phase === 'playing'; n++) stepClimb(s, 1 / 60, input());
+  assert.equal(s.phase, 'won');
+  assert.equal(s.medal, null);
+  assert.equal(s.bonus, 2 * LIFE_BONUS);
+});
+test('lantern: the ascent chain grows inside its window, caps, and breaks on a pause or a fall', () => {
+  const s = createClimbState(),
+    landOn = (id) => {
+      const l = s.ledges[id];
+      Object.assign(s.player, { x: l.x + 20, y: l.y - 40, vx: l.vx, vy: 0, ground: null });
+      for (let n = 0; n < 240 && s.player.ground !== id; n++) stepClimb(s, 1 / 240, input());
+      assert.equal(s.player.ground, id);
+    };
+  const scores = [];
+  for (const id of [1, 2, 3, 4, 5]) {
+    const before = s.score;
+    landOn(id);
+    scores.push(s.score - before);
+  }
+  assert.deepEqual(scores, [100, 200, 300, 400, 400]);
+  assert.equal(s.chain, CHAIN_MAX);
+  for (let n = 0; n < 240 * (CHAIN_WINDOW + 0.1); n++) stepClimb(s, 1 / 240, input());
+  assert.equal(s.chainTimer, 0);
+  let before = s.score;
+  landOn(6);
+  assert.equal(s.score - before, 100);
+  landOn(7);
+  assert.equal(s.chain, 2);
+  Object.assign(s.player, { x: 40, y: s.ledges[s.checkpoint].y + 150, vy: 400, ground: null });
+  for (let n = 0; n < 240 && s.lives === 4; n++) stepClimb(s, 1 / 240, input());
+  assert.equal(s.lives, 3);
+  assert.equal(s.chain, 0);
+  for (let n = 0; n < 240; n++) stepClimb(s, 1 / 240, input());
+  before = s.score;
+  landOn(8);
+  assert.equal(s.score - before, 100);
+  assert.equal(s.bestChain, CHAIN_MAX);
+});
+test('lantern: an ember refills the lamp once, keeps the chain alive and is not caught while recovering', () => {
+  const s = createClimbState(),
+    e = s.embers[0],
+    l = s.ledges[e.step + 1];
+  assert.ok(e.y < l.y - 60 && e.x > l.x && e.x < l.x + l.w);
+  l.lit = true;
+  s.light = 50;
+  s.chain = 2;
+  s.chainTimer = 1;
+  Object.assign(s.player, { x: e.x - 7, y: l.y - 22, vx: l.vx, vy: 0, ground: l.id });
+  s.at = l.id;
+  stepClimb(s, 1 / 240, input([], ['Space']));
+  for (let n = 0; n < 240 && !e.taken; n++) stepClimb(s, 1 / 240, input());
+  assert.ok(e.taken);
+  assert.equal(s.embersTaken, 1);
+  assert.ok(Math.abs(s.light - (50 + EMBER_LIGHT)) < 1);
+  assert.ok(s.chainTimer > CHAIN_WINDOW - 0.5);
+  const score = s.score;
+  for (let n = 0; n < 360; n++) stepClimb(s, 1 / 240, input());
+  assert.equal(s.embersTaken, 1);
+  assert.equal(s.score, score);
+  const full = createClimbState(),
+    f = full.embers[1];
+  full.light = 95;
+  full.respawn = 0.5;
+  Object.assign(full.player, { x: f.x - 7, y: f.y - 11 });
+  stepClimb(full, 1 / 240, input());
+  assert.equal(full.embers[1].taken, false);
+  full.respawn = 0;
+  Object.assign(full.player, { x: f.x - 7, y: f.y - 11, vy: 0, ground: null });
+  stepClimb(full, 1 / 240, input());
+  assert.equal(full.embers[1].taken, true);
+  assert.equal(full.light, 100);
+});
 test('lantern: every seeded tower stays solvable by the same legal route', () => {
   for (const seed of [2, 3, 5, 8, 13, 21]) {
     const { state } = playRoute(seed, 60);
@@ -365,6 +519,58 @@ test('lantern: the current section hint is drawn on the canvas in both languages
     assert.ok([...hint.zh].length * 12 <= 460, hint.zh);
     assert.match(hint.zh, /\p{Script=Han}/u);
   }
+});
+test('lantern: embers, the chain badge and the pace timer are drawn in both languages', () => {
+  const lift = (g) => {
+    const s = g.getState();
+    assert.ok(s.embers.length === EMBER_STEPS.length && s.pace === 'gold');
+  };
+  for (const [lang, label] of [
+    ['en', 'EMBER +20'],
+    ['zh', '火种+20'],
+  ]) {
+    const texts = drawnText(lang, (g) => {
+      lift(g);
+      for (let n = 0; n < 30; n++) g.update(1 / 30, input());
+    });
+    const timer = texts.find((t) => t.y === 5 && /^\d+\.\ds$/.test(t.text));
+    assert.equal(timer.text, '1.0s');
+    assert.ok(timer.x - timer.text.length * 14 * 0.31 > 160 && timer.x + 40 < 400);
+    const h = harness({ lang }),
+      g = createGame(h.env),
+      ctx = mockContext(),
+      drawn = [],
+      rects = [];
+    ctx.fillText = (text) => drawn.push(text);
+    ctx.fillRect = (x, y) => rects.push({ x, y, color: ctx.fillStyle });
+    const s = g.getState();
+    // Hop for the first ember from its ledge and draw the catch.
+    const pilot = routePilot({ hunt: true });
+    for (let n = 0; n < 60 * 20 && g.getState().embersTaken === 0; n++)
+      g.update(1 / 60, pilot(g.getState()));
+    g.draw(ctx);
+    assert.ok(drawn.includes(label), lang);
+    assert.ok(
+      drawn.some((t) => /^×[234]$/.test(t)),
+      'chain badge',
+    );
+    assert.ok(s.embers.every((e) => !e.taken));
+  }
+  const ctx = mockContext(),
+    glows = [];
+  ctx.fillRect = (x, y, w, hh) => glows.push({ x, y, w, hh, color: ctx.fillStyle });
+  const h = harness(),
+    g = createGame(h.env);
+  g.draw(ctx);
+  const first = g.getState().embers[0];
+  assert.ok(glows.some((r) => r.color === '#e8873a' && Math.abs(r.x + 4 - first.x) < 1));
+});
+test('lantern: the first ember is taught by the hint until it is caught', () => {
+  const s = createClimbState();
+  s.at = EMBER_STEPS[0] + 1;
+  assert.equal(stepHint(s), HINTS.ember);
+  s.embers[0].taken = true;
+  assert.notEqual(stepHint(s), HINTS.ember);
 });
 test('lantern: the hint follows the situation: rail, rest, deck, lamp and section', () => {
   const at = (id, change = () => {}) => {
