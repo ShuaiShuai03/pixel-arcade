@@ -419,6 +419,7 @@ function advance(s, t, command) {
   s.coyote = Math.max(0, s.coyote - t);
   s.grabCooldown = Math.max(0, s.grabCooldown - t);
   s.chainTimer = Math.max(0, s.chainTimer - t);
+  if (s.chainTimer === 0) s.chain = 0;
   if (s.feedback) s.feedback.life = Math.max(0, s.feedback.life - t);
   s.camera += (Math.min(0, p.y - 180) - s.camera) * Math.min(1, 9 * t);
 }
@@ -435,7 +436,8 @@ function catchEmbers(s) {
     s.embersTaken++;
     s.light = Math.min(100, s.light + EMBER_LIGHT);
     s.score += EMBER_SCORE;
-    if (s.chain > 0) s.chainTimer = CHAIN_WINDOW;
+    // An ember keeps a live chain going; it cannot revive one that has already lapsed.
+    if (s.chainTimer > 0) s.chainTimer = CHAIN_WINDOW;
     s.feedback = { type: 'ember', life: 0.5 };
   }
 }

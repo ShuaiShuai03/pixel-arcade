@@ -305,6 +305,23 @@ test('lantern: an ember refills the lamp once, keeps the chain alive and is not 
   assert.equal(full.embers[1].taken, true);
   assert.equal(full.light, 100);
 });
+test('lantern: an ember cannot revive an ascent chain that has already lapsed', () => {
+  const s = createClimbState(),
+    e = s.embers[0];
+  s.chain = 3;
+  s.chainTimer = 0.01;
+  for (let n = 0; n < 10; n++) stepClimb(s, 1 / 240, input());
+  assert.equal(s.chain, 0);
+  Object.assign(s.player, { x: e.x - 7, y: e.y - 11, vx: 0, vy: 0, ground: null });
+  stepClimb(s, 1 / 240, input());
+  assert.ok(e.taken);
+  assert.equal(s.chainTimer, 0);
+  const l = s.ledges[1];
+  Object.assign(s.player, { x: l.x + 20, y: l.y - 40, vx: l.vx, vy: 0, ground: null });
+  const before = s.score;
+  for (let n = 0; n < 240 && s.player.ground !== 1; n++) stepClimb(s, 1 / 240, input());
+  assert.equal(s.score - before, 100);
+});
 test('lantern: every seeded tower stays solvable by the same legal route', () => {
   for (const seed of [2, 3, 5, 8, 13, 21]) {
     const { state } = playRoute(seed, 60);
@@ -526,8 +543,8 @@ test('lantern: embers, the chain badge and the pace timer are drawn in both lang
     assert.ok(s.embers.length === EMBER_STEPS.length && s.pace === 'gold');
   };
   for (const [lang, label] of [
-    ['en', 'EMBER +20'],
-    ['zh', '火种+20'],
+    ['en', 'LAMP +20'],
+    ['zh', '灯油+20'],
   ]) {
     const texts = drawnText(lang, (g) => {
       lift(g);
@@ -554,7 +571,8 @@ test('lantern: embers, the chain badge and the pace timer are drawn in both lang
       drawn.some((t) => /^×[234]$/.test(t)),
       'chain badge',
     );
-    assert.ok(s.embers.every((e) => !e.taken));
+    // The snapshot taken before play is independent of the live game.
+    assert.ok(s.embers.every((e) => !e.taken) && g.getState().embers[0].taken);
   }
   const ctx = mockContext(),
     glows = [];

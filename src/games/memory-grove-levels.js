@@ -316,7 +316,7 @@ export const LEVELS = Object.freeze(
         'Wind! After every second turn two hidden cards slide and trade places. Watch them.',
         '起风了！每两次翻牌后，两张暗牌会滑动交换位置，盯住它们。',
       ],
-      { preview: 3, lives: 4, wind: 2, show: 1.4 },
+      { preview: 3, lives: 5, wind: 2, show: 1.4 },
     ],
     [
       'pairs',

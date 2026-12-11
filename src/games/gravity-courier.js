@@ -74,10 +74,12 @@ export function createGame(env) {
     s = createCourierState(menu.cursor);
     menu = null;
   }
+  // Clearing the last chamber stores LEVEL_COUNT + 1, so a later expansion opens its first new
+  // chamber; reading clamps it back into range.
   function recordProgress() {
-    if (s.mode !== 'clear' || savedFor === s.level) return;
+    if ((s.mode !== 'clear' && s.phase !== 'won') || savedFor === s.level) return;
     savedFor = s.level;
-    unlocked = Math.max(unlocked, s.level + 1);
+    unlocked = Math.min(LEVEL_COUNT, Math.max(unlocked, s.level + 1));
     if (env.progress) saveUnlocked(env.progress, s.level + 1);
   }
   return {

@@ -233,7 +233,7 @@ export function drawClimb(ctx, s, env, view) {
       ctx.fillRect(cx - 10, py - 12, Math.round((20 * s.chainTimer) / CHAIN_WINDOW), 2);
     }
     if (s.feedback?.type === 'ember' && s.feedback.life > 0)
-      text(ctx, env.t('EMBER +20', '火种+20'), cx, py - 40, '#f0a04a', 12, 'center');
+      text(ctx, env.t('LAMP +20', '灯油+20'), cx, py - 40, '#f0a04a', 12, 'center');
   }
   ctx.fillStyle = '#18223b';
   ctx.fillRect(0, 0, 480, 43);

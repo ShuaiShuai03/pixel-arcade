@@ -287,6 +287,8 @@ function startGust(s, sound) {
   s.gust = { a, b: null };
   s.gust.b = others[Math.min(others.length - 1, Math.floor(roll(s) * others.length))];
   s.gusts++;
+  // A tap queued before the gust follows the card it chose, not the slot.
+  s.queue = s.queue.map((i) => (i === a ? s.gust.b : i === s.gust.b ? a : i));
   setMode(s, 'gust', GUST);
   notice(s, 'gust', GUST);
   sound('move');

@@ -122,7 +122,8 @@ function replay(seen, player, commands, hz) {
   for (const c of commands)
     for (let i = 0; i < SUBSTEPS; i++) {
       const zone = seen.zones.find((q) => x >= q.from && x < q.to) || seen.zones.at(-1),
-        supported = (y >= 263.99 && c.gravity > 0) || (y <= 64.01 && c.gravity < 0);
+        supported =
+          zone.g !== 0 && ((y >= 263.99 && c.gravity > 0) || (y <= 64.01 && c.gravity < 0));
       const inside = (px, py) =>
         seen.walls.some(
           (w) => px + 10 > w.x && px - 10 < w.x + w.w && py + 12 > w.y && py - 12 < w.y + w.h,
@@ -861,6 +862,13 @@ test('a won run ends once with an EN or ZH message and then stays frozen', () =>
     assert.equal(run.h.ends[0].won, true);
     assert.equal(run.h.ends[0].score, run.end.score);
     assert.match(run.h.ends[0].message, lang === 'en' ? /delivered/ : /送达/);
+    // The last clear stores one past the end, so a later expansion opens its first new chamber.
+    assert.equal(run.h.env.progress.value, LEVEL_COUNT + 1);
+    assert.equal(run.end.unlocked, LEVEL_COUNT);
+    assert.equal(
+      open(1, { progress: run.h.env.progress, launch: false }).g.getState().menu.cursor,
+      LEVEL_COUNT,
+    );
     const frozen = run.g.getState();
     for (let i = 0; i < 120; i++)
       run.g.update(1 / 60, input(['ArrowRight'], ['Space', 'KeyX', 'Enter']));

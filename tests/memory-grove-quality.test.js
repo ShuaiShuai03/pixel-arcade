@@ -125,6 +125,19 @@ test('every level has a scripted legal clear at 30, 60 and 120 Hz', () => {
       assert.equal(s.lives, LEVELS[n - 1].lives, `level ${n} lost no leaf`);
     }
 });
+test('clearing the last clearing stores one past the end, and that save opens the last clearing', () => {
+  const unlocks = [],
+    h = harness({ seed: 4 }),
+    g = createGame({ ...h.env, progress: progressAt(LEVEL_COUNT, unlocks) });
+  g.update(1 / 60, input([], ['Space']));
+  const act = rememberer(g, 60, 0.25);
+  for (let n = 0; n < 60 * 400 && g.getState().phase === 'playing'; n++) g.update(1 / 60, act());
+  assert.equal(g.getState().phase, 'won');
+  assert.deepEqual(unlocks, [LEVEL_COUNT + 1]);
+  assert.equal(g.getState().unlocked, LEVEL_COUNT);
+  const later = createGame({ ...harness().env, progress: progressAt(LEVEL_COUNT + 1) });
+  assert.equal(later.getState().menu.cursor, LEVEL_COUNT);
+});
 test('scripted play is identical at every frame rate', () => {
   for (const n of [3, 5, 8, 10, 15, 20]) {
     const [a, b, c] = [30, 60, 120].map((hz) => solve(n, hz, 5));

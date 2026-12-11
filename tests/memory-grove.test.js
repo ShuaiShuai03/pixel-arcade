@@ -486,6 +486,27 @@ test('wind: after every second turn two hidden cards with different symbols trad
   );
 });
 
+test('wind: a tap queued before a gust turns the card it chose, wherever the wind moves it', () => {
+  const s = ready(21, 3);
+  turn(s, 0);
+  turn(s, strangerOf(s, 0));
+  untilMode(s, 'ready');
+  turn(s, 0);
+  stepMemory(s, 1 / HZ, click(LEVELS[20].layout.cards[partnerOf(s, 0)]), noSound);
+  // Look ahead on a copy to learn which slots the coming gust will swap.
+  const probe = structuredClone(s);
+  untilMode(probe, 'gust');
+  const { a, b } = probe.gust,
+    chosen = s.deck[a];
+  // During the reveal the player taps slot a: the card there is the one they mean.
+  stepMemory(s, 1 / HZ, click(LEVELS[20].layout.cards[a]), noSound);
+  assert.deepEqual(s.queue, [a]);
+  untilMode(s, 'gust');
+  assert.deepEqual(s.queue, [b]);
+  for (let i = 0; i < 4 * HZ && !s.flipped.length; i++) stepMemory(s, 1 / HZ, idle(), noSound);
+  assert.deepEqual(s.flipped, [b]);
+  assert.equal(s.deck[b], chosen);
+});
 test('wind is the same at every frame rate, never touches older clearings and is not leaked', () => {
   const play = (hz) => {
     const s = createLevelState(25, seeded(8));

@@ -96,11 +96,12 @@ export function createGame(env) {
     menu = null;
   }
   function record() {
-    const reached = Math.min(LEVEL_COUNT, s.level + 1);
+    // The store keeps LEVEL_COUNT + 1 once the last clearing is done, so a later expansion opens
+    // its first new clearing; reading clamps it back into range.
     if (savedFor === s.level) return;
     savedFor = s.level;
-    unlocked = Math.max(unlocked, reached);
-    if (env.progress) saveUnlocked(env.progress, reached);
+    unlocked = Math.max(unlocked, Math.min(LEVEL_COUNT, s.level + 1));
+    if (env.progress) saveUnlocked(env.progress, s.level + 1);
   }
   return {
     update(dt, input) {
