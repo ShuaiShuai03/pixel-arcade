@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Press Space to record a short walk, press Space again to stop, then press X to send your translucent echo to repeat exactly those key presses. The echo is solid, obeys the same walls and closed doors as you, and can hold pressure plates while you slip past. Hold doors stay open only while a plate is pressed, timed doors stay open for a while after it, and some doors need two plates at once. Z clears the recording, then returns you to your checkpoint, then (once more than one room is unlocked) opens the vault list; until then it restarts the room. Reach the exit of all 22 vault rooms; your progress is saved.',
-    zh: '按空格键录下一小段行走，再按空格键停止，然后按 X 让半透明的幻影重复完全相同的按键。幻影是实体，和你一样会被墙壁和关闭的门挡住，还能替你压住踏板。常开门只在踏板被压住时开启，限时门在松开后会再开一阵，有些门需要两块踏板同时被压住。Z 先清除录制，再回到检查点，（解锁多于一间后）再打开宝库列表；在此之前则重新开始本间。走到全部 22 间宝库的出口，进度会被保存。',
+    en: 'Press Space to record a short walk, press Space again to stop, then press X to send your translucent echo to repeat exactly those key presses. The echo is solid, obeys the same walls and closed doors as you, and can hold pressure plates while you slip past. Hold doors stay open only while a plate is pressed, timed doors stay open for a while after it, and some doors need two plates at once. Z clears the recording, then returns you to your checkpoint, then (once more than one room is unlocked) opens the vault list; until then it restarts the room. From room 23, shimmering veils stop you but not your echo: walk up to a veil and keep pushing, and the echo you record walks on through it to plates you can never reach yourself (a dashed outline shows where it will be). Reach the exit of all 32 vault rooms; your progress is saved.',
+    zh: '按空格键录下一小段行走，再按空格键停止，然后按 X 让半透明的幻影重复完全相同的按键。幻影是实体，和你一样会被墙壁和关闭的门挡住，还能替你压住踏板。常开门只在踏板被压住时开启，限时门在松开后会再开一阵，有些门需要两块踏板同时被压住。Z 先清除录制，再回到检查点，（解锁多于一间后）再打开宝库列表；在此之前则重新开始本间。从第 23 间起，闪烁的薄幕会挡住你，却挡不住幻影：走到薄幕前继续按方向键，录下的幻影就会穿过薄幕，走到你永远够不着的踏板上（虚线框显示它将到达的位置）。走到全部 32 间宝库的出口，进度会被保存。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'WASD / Arrows' },
@@ -106,6 +106,8 @@ const TXT = {
   exit: ['Head for the glowing exit (Arrows)', '前往发光的出口（方向键）'],
   checkpoint: ['Move to the next marker (Arrows)', '前往下一个标记（方向键）'],
   bad: ['Missed the plate: press Z to clear it', '没踩到踏板：按 Z 清除录制'],
+  edge: ['Walk up to the veil marker (Arrows)', '走到薄幕旁的标记（方向键）'],
+  push: ['Keep pushing into the veil (Arrows)', '朝薄幕继续按方向键'],
   missed: ['The echo missed the plate: press Z', '幻影没踩到踏板：按 Z 清除'],
   stall: ['Nothing is moving: press Z to clear', '毫无进展：按 Z 清除幻影'],
   menu: ['Pick a vault: Left / Right, then Space', '选择宝库：左 / 右，然后按空格'],
@@ -165,6 +167,14 @@ function compose({ start, stages, tight }) {
     g[r][c] = id;
     return id;
   };
+  // A veil shaft: a one-tile corridor (the edge, where you stand) that a veil closes, with the
+  // plate at the far end against the outer wall. Only the echo can walk down it.
+  const putShaft = (c, dir) => {
+    const rows = dir === 'down' ? [6, 7, 8, 9] : [4, 3, 2, 1];
+    for (const r of rows) g[r][c - 1] = g[r][c + 1] = '#';
+    g[rows[1]][c] = g[rows[2]][c] = '~';
+    return { id: putPlate(c, rows[3]), at: [c, rows[3]], edge: [c, rows[0]] };
+  };
   const putDoor = (col, row, needs, hold) => {
     const id = String.fromCharCode(65 + Object.keys(doors).length);
     doors[id] = { needs, hold };
@@ -176,9 +186,15 @@ function compose({ start, stages, tight }) {
     for (const [dc, r0, r1] of st.bars || []) for (let r = r0; r <= r1; r++) g[r][x + dc] = '#';
     if (st.k === 'L') {
       const route = [];
+      let veil = null;
       st.zones.forEach((z, i) => {
-        const at = [x + z.p[0], z.p[1]];
-        const id = putPlate(...at);
+        let at = [x + z.p[0], z.p[1]];
+        let id;
+        if (z.v) {
+          const shaft = putShaft(at[0], z.v);
+          ({ id, at } = shaft);
+          veil = [shaft.edge];
+        } else id = putPlate(...at);
         route.push(at);
         putDoor(
           x + z.w,
@@ -189,19 +205,27 @@ function compose({ start, stages, tight }) {
         x += z.w + 1;
         tail = [x, z.d];
       });
-      legs.push({ route, after: [{ at: route.at(-1), wait: 'home' }, { at: tail }] });
+      // Behind a veil you wait for the echo at the edge, the nearest spot you can stand on.
+      const home = veil ? veil[0] : route.at(-1);
+      legs.push({ route, veil, after: [{ at: home, wait: 'home' }, { at: tail }] });
     } else if (st.k === 'T') {
-      const b = [x + st.b[0], st.b[1]];
+      let b = [x + st.b[0], st.b[1]];
       const a = [x + st.a[0], st.a[1]];
-      const ids = [putPlate(...a), putPlate(...b)];
+      const shaft = st.v ? putShaft(b[0], st.v) : null;
+      if (shaft) b = shaft.at;
+      const ids = [putPlate(...a), shaft ? shaft.id : putPlate(...b)];
       putDoor(x + st.w, st.d, ids, hold(PAIR_HOLD, a, [x + st.w, st.d]));
       x += st.w + 1;
       tail = [x, st.d];
-      legs.push({ route: [b], after: [{ at: a, wait: 'open' }, { at: tail }] });
+      const veil = shaft ? [shaft.edge] : null;
+      legs.push({ route: [b], veil, after: [{ at: a, wait: 'open' }, { at: tail }] });
     } else {
       const p = [x + st.p[0], st.p[1]];
-      const q = [x + st.q[0], st.q[1]];
-      const ids = [putPlate(...p), putPlate(...q)];
+      let q = [x + st.q[0], st.q[1]];
+      const pid = putPlate(...p);
+      const shaft = st.v ? putShaft(q[0], st.v) : null;
+      if (shaft) q = shaft.at;
+      const ids = [pid, shaft ? shaft.id : putPlate(...q)];
       const wa = x + st.w;
       const wb = wa + 1 + st.tw;
       putDoor(wa, st.dA, [ids[0]], hold(PATROL_HOLD, p, [wa, st.dA]));
@@ -210,6 +234,7 @@ function compose({ start, stages, tight }) {
       tail = [x, st.dB];
       legs.push({
         route: [p, q],
+        veil: shaft ? [shaft.edge] : null,
         after: [
           { at: [wa - 1, st.dA], wait: 'open' },
           { at: [wb - 1, st.dB], wait: 'open' },
@@ -230,6 +255,22 @@ const z = (w, p, d) => ({ w, p, d });
 const T2 = (w, b, a, d, bars) => ({ k: 'T', w, b, a, d, bars });
 const P2 = (w, p, q, dA, tw, dB, bars) => ({ k: 'P', w, p, q, dA, tw, dB, bars });
 const withBars = (stage, bars) => ({ ...stage, bars });
+// Veil variants: the echo's plate sits at the end of a veil shaft in column `c` (offset), running
+// 'down' to row 9 or 'up' to row 1.
+const shaftRow = (v) => (v === 'down' ? 9 : 1);
+const vz = (w, c, v, d) => ({ w, p: [c, shaftRow(v)], d, v });
+const T2v = (w, c, v, a, d, bars) => ({ k: 'T', w, b: [c, shaftRow(v)], a, d, v, bars });
+const P2v = (w, p, c, v, dA, tw, dB, bars) => ({
+  k: 'P',
+  w,
+  p,
+  q: [c, shaftRow(v)],
+  dA,
+  tw,
+  dB,
+  v,
+  bars,
+});
 
 const ROOM_DEFS = [
   {
@@ -433,6 +474,116 @@ const ROOM_DEFS = [
     start: [2, 5],
     stages: [L(z(3, [1, 2], 7), z(3, [1, 8], 3)), T2(4, [1, 1], [2, 9], 5), L(z(3, [1, 8], 5))],
   },
+  // Rooms 23-32: veils (~). A veil stops you but not your echo: walk up to it, keep pushing, and the
+  // recording carries the echo on through it to a plate you can never reach yourself.
+  {
+    name: ['Through the Veil', '穿过薄幕'],
+    tip: ['Only your echo can walk through a veil', '只有幻影能穿过薄幕'],
+    start: [2, 3],
+    stages: [L(vz(8, 4, 'down', 3))],
+  },
+  {
+    name: ['Veil Above', '头顶薄幕'],
+    tip: ['Push into the veil: the echo walks on', '朝薄幕推进：幻影会继续走'],
+    start: [2, 8],
+    stages: [withBars(L(vz(9, 6, 'up', 7)), [[3, 3, 9]])],
+  },
+  {
+    name: ['Veil Pair', '薄幕双踏板'],
+    tip: ['The echo holds a plate you cannot reach', '幻影替你压住够不着的踏板'],
+    start: [2, 5],
+    stages: [T2v(9, 3, 'up', [6, 8], 5)],
+  },
+  {
+    name: ['Veil Patrol', '薄幕巡逻'],
+    tip: ['Step on the timed plate, then push the veil', '先踩限时踏板，再推薄幕'],
+    start: [2, 5],
+    stages: [P2v(6, [1, 2], 3, 'down', 3, 5, 7)],
+  },
+  {
+    name: ['Long Way Round', '远路'],
+    cap: 5,
+    tip: ['The long way is too long: use the veil', '远路太远：走薄幕捷径'],
+    map: [
+      '####################',
+      '#......##..........#',
+      '#.###.#.#..........#',
+      '#.#.a.#.#..........#',
+      '#.#...#.#..........#',
+      '#.##~##.A..........#',
+      '#.##.##.#..........#',
+      '#.....S.#......X...#',
+      '#.......#..........#',
+      '#.......#..........#',
+      '####################',
+    ],
+    doors: { A: { needs: ['a'], hold: 0 } },
+    legs: [
+      {
+        route: [[4, 3]],
+        veil: [[4, 6]],
+        after: [{ at: [4, 6], wait: 'home' }, { at: [15, 7] }],
+      },
+    ],
+  },
+  {
+    name: ['Twin Veils', '双重薄幕'],
+    tip: ['Two veils, two recordings', '两道薄幕，两次录制'],
+    start: [2, 2],
+    stages: [L(vz(6, 2, 'down', 3)), T2v(7, 3, 'up', [1, 8], 5)],
+  },
+  {
+    name: ['Veil Chain', '薄幕连锁'],
+    tip: ['Push down, then right: the echo turns', '先推下，再推右：幻影会转弯'],
+    map: [
+      '####################',
+      '#......#.....#.....#',
+      '#......A.....B.....#',
+      '#..S...#.....#.....#',
+      '#......#.....#..X..#',
+      '#......#.....#.....#',
+      '##.#####.....#.....#',
+      '##~#####.....#.....#',
+      '##~#####.....#.....#',
+      '##a~~~b#.....#.....#',
+      '####################',
+    ],
+    doors: { A: { needs: ['a'], hold: 6 }, B: { needs: ['b'], hold: 0 } },
+    legs: [
+      {
+        route: [
+          [2, 9],
+          [6, 9],
+        ],
+        veil: [[2, 6]],
+        after: [{ at: [6, 2], wait: 'open' }, { at: [12, 2], wait: 'open' }, { at: [16, 4] }],
+      },
+    ],
+  },
+  {
+    name: ['Veil Relay', '薄幕接力'],
+    cap: 7,
+    tight: true,
+    tip: ['Patrol through the veil, then pair', '穿过薄幕巡逻，再配对'],
+    start: [2, 5],
+    stages: [P2v(5, [1, 2], 3, 'down', 3, 3, 7), T2(5, [1, 2], [1, 8], 5)],
+  },
+  {
+    name: ['Veil Gauntlet', '薄幕考验'],
+    cap: 7,
+    tight: true,
+    tip: ['Hold beyond the veil, then race the clock', '先在薄幕后撑门，再和时间赛跑'],
+    start: [2, 5],
+    stages: [L(vz(5, 2, 'up', 5)), P2v(5, [1, 8], 2, 'up', 6, 3, 4)],
+  },
+  {
+    name: ['The Veiled Vault', '薄幕宝库'],
+    cap: 7,
+    tight: true,
+    tip: ['Veils, pairs and timers: use them all', '薄幕、配对、限时：全部用上'],
+    start: [2, 3],
+    stages: [L(vz(4, 2, 'down', 3)), T2(4, [1, 1], [2, 9], 5), P2v(3, [0, 2], 1, 'down', 3, 2, 5)],
+  },
 ];
 
 const isDoor = (ch) => ch >= 'A' && ch <= 'E';
@@ -457,7 +608,7 @@ function buildRoom(def) {
         if (ch === 'X') room.exit = [c, r];
         if (isPlate(ch)) room.plates.push({ id: ch, c, r });
         if (isDoor(ch)) (room.cells[ch] ||= []).push({ c, r });
-        return ch === '#' || isDoor(ch) ? ch : '.';
+        return ch === '#' || ch === '~' || isDoor(ch) ? ch : '.';
       }),
     );
   });
@@ -474,6 +625,7 @@ export const LEVELS = ROOMS.map((r) => ({
   exit: [...r.exit],
   legs: r.legs.map((l) => ({
     route: l.route.map((p) => [...p]),
+    ...(l.veil ? { veil: l.veil.map((p) => [...p]) } : {}),
     after: l.after.map((a) => ({ ...a, at: [...a.at] })),
   })),
 }));
@@ -571,7 +723,7 @@ function updateLine(s) {
 
 // --- Physics shared by the player and the echo ---
 
-function solidAt(s, x, y) {
+function solidAt(s, x, y, veil = false) {
   const grid = ROOMS[s.room].grid;
   const c0 = Math.floor((x - HALF) / T);
   const c1 = Math.floor((x + HALF - 1e-6) / T);
@@ -581,6 +733,7 @@ function solidAt(s, x, y) {
     for (let c = c0; c <= c1; c++) {
       const ch = grid[r]?.[c] ?? '#';
       if (ch === '#') return 'wall';
+      if (veil && ch === '~') return 'veil';
       if (isDoor(ch) && !s.doors[ch].open) return 'door';
     }
   return null;
@@ -594,8 +747,9 @@ function moveActor(s, a, mask, blocker) {
   a.vx = dx * RULES.speed * k;
   a.vy = dy * RULES.speed * k;
   let hitDoor = false;
+  // Veils stop only the player's body: the echo (and the recording's preview of it) walks through.
   const blockedBy = (x, y) => {
-    const why = solidAt(s, x, y);
+    const why = solidAt(s, x, y, a === s.P);
     if (why) return why;
     // Entering the echo's body is blocked; already overlapping it never traps the player.
     return blocker && overlaps({ x, y }, blocker) && !overlaps(a, blocker) ? 'echo' : null;
@@ -655,7 +809,7 @@ const passable = (s, c, r) => {
   const ch = ROOMS[s.room].grid[r]?.[c];
   const echo = echoTile(s);
   if (echo && echo[0] === c && echo[1] === r) return false;
-  return ch !== undefined && ch !== '#' && (!isDoor(ch) || s.doors[ch].open);
+  return ch !== undefined && ch !== '#' && ch !== '~' && (!isDoor(ch) || s.doors[ch].open);
 };
 
 function distances(s, goal) {
@@ -725,10 +879,16 @@ function promptFor(s) {
     if (!blockedByEcho && reach(s, s.P, goal)) return { id, goal };
     return s.H?.playing ? { id: 'wait', goal: null } : { id: 'stuck', goal: null };
   };
-  if (s.cur)
-    return s.routeIdx < leg.route.length
-      ? go('plate', leg.route[s.routeIdx])
-      : { id: 'stop', goal: null };
+  if (s.cur) {
+    if (s.routeIdx >= leg.route.length) return { id: 'stop', goal: null };
+    const target = leg.route[s.routeIdx];
+    // A plate behind a veil: walk up to the veil, then keep pushing; the echo will walk on to it.
+    if (leg.veil && (s.routeIdx === leg.route.length - 1 || !reach(s, s.P, target)))
+      return leg.veil.some((e) => inTile(s.P, e))
+        ? { id: 'push', goal: target, direct: true }
+        : go('edge', leg.veil[0]);
+    return go('plate', target);
+  }
   const rec = s.rec;
   if (!rec || rec.leg !== s.leg) {
     const start = legStart(room, s.leg);
@@ -764,7 +924,9 @@ function trackProgress(s) {
   const room = ROOMS[s.room];
   const leg = room.legs[s.leg];
   if (s.cur) {
-    while (s.routeIdx < leg.route.length && inTile(s.P, leg.route[s.routeIdx])) s.routeIdx++;
+    // The route counts where the echo will be, which differs from the player only past a veil.
+    const echo = s.cur.shadow;
+    while (s.routeIdx < leg.route.length && inTile(echo, leg.route[s.routeIdx])) s.routeIdx++;
     return;
   }
   if (!s.rec || s.rec.leg !== s.leg || !s.H || s.H.id !== s.rec.id) return;
@@ -808,6 +970,11 @@ function refreshMarker(s) {
     return;
   }
   const key = goal.join();
+  if (s.shown.direct) {
+    // Behind a veil there is no walking route: the marker stands on the plate itself.
+    s.marker = { key, x: px(goal[0]), y: py(goal[1]) };
+    return;
+  }
   const m = s.marker;
   if (m && m.key === key && Math.hypot(s.P.x - m.x, s.P.y - m.y) > RULES.markerReach) {
     // Keep the corner only while a straight, clear, shortest walk still leads to it.
@@ -852,7 +1019,7 @@ function stopRecording(s, emit, auto) {
     leg: s.leg,
     inputs: cur.inputs,
     start: cur.start,
-    ok: inTile(s.P, perchOf(leg)),
+    ok: inTile(cur.shadow, perchOf(leg)),
   };
   const secs = (cur.inputs.length * STEP).toFixed(1);
   if (auto) say(s, `Recording full (${secs} s) and saved`, `录制已满（${secs} 秒）并保存`);
@@ -889,7 +1056,11 @@ function act(s, input, emit) {
   if (input.pressed('Space')) {
     if (s.cur) stopRecording(s, emit, false);
     else {
-      s.cur = { inputs: [], start: { x: s.P.x, y: s.P.y } };
+      s.cur = {
+        inputs: [],
+        start: { x: s.P.x, y: s.P.y },
+        shadow: { x: s.P.x, y: s.P.y, vx: 0, vy: 0 },
+      };
       s.routeIdx = 0;
       s.recsUsed++;
       s.stats.recordings++;
@@ -935,7 +1106,8 @@ function clearRoom(s, emit) {
   s.roomBest[s.room] = Math.max(s.roomBest[s.room], gain);
   s.score = s.roomBest.reduce((a, b) => a + b, 0);
   s.reached = Math.max(s.reached, s.room + 2);
-  saveUnlocked(s.progress, Math.min(ROOM_COUNT, s.room + 2));
+  // The last room stores one past the catalog, so a later expansion opens its first new room.
+  saveUnlocked(s.progress, s.room + 2);
   if (s.room === ROOM_COUNT - 1) {
     s.phase = 'won';
     return;
@@ -954,6 +1126,8 @@ function tick(s, mask, emit) {
   }
   moveActor(s, s.P, mask, s.H);
   if (s.cur) {
+    // Where the echo will be: the same inputs and physics, except that veils let it through.
+    moveActor(s, s.cur.shadow, mask, s.H);
     s.cur.inputs.push(mask);
     if (s.cur.inputs.length >= Math.round(ROOMS[s.room].cap / STEP)) stopRecording(s, emit, true);
   }
@@ -1072,6 +1246,11 @@ export function snapshotOf(s) {
     row.flatMap((ch, c) => (ch === '#' ? [Object.freeze(cellRect({ c, r }))] : [])),
   );
   room.wallRects = Object.freeze(room.wallRects);
+  room.veilRects ||= Object.freeze(
+    room.grid.flatMap((row, r) =>
+      row.flatMap((ch, c) => (ch === '~' ? [Object.freeze(cellRect({ c, r }))] : [])),
+    ),
+  );
   const walls = room.wallRects;
   const line = s.line || prompt;
   const label = (lang) =>
@@ -1127,6 +1306,8 @@ export function snapshotOf(s) {
       cells: room.cells[id].map(cellRect),
     })),
     walls,
+    veils: room.veilRects,
+    shadow: s.cur ? { x: s.cur.shadow.x, y: s.cur.shadow.y } : null,
     exit: cellRect({ c: room.exit[0], r: room.exit[1] }),
     start: { x: px(legStart(room, s.leg)[0]), y: py(legStart(room, s.leg)[1]) },
     hint: marker,
@@ -1185,6 +1366,16 @@ function drawRoom(ctx, s, room) {
         continue;
       }
       box(ctx, (c + r) % 2 ? '#262c3e' : '#2c3347', x, y, T, T);
+      if (room.grid[r][c] === '~') {
+        // A veil: shimmering vertical threads the echo walks through (shape, not only colour).
+        const shift = Math.floor(s.ticks / 15 + c + r) % 4;
+        box(ctx, '#1d3c52', x, y, T, T);
+        for (let k = shift; k < T; k += 4)
+          box(ctx, k % 8 < 4 ? '#7be8ff' : '#3f8fb0', x + k, y, 1, T);
+        box(ctx, '#b8f4ff', x, y, T, 1);
+        box(ctx, '#b8f4ff', x, y + T - 1, T, 1);
+        continue;
+      }
       if ((c * 7 + r * 13) % 5 === 0) box(ctx, '#3d4663', x + 4, y + 6, 9, 2);
       if ((c * 5 + r * 3) % 7 === 0) box(ctx, '#3d4663', x + 12, y + 15, 2, 6);
     }
@@ -1252,6 +1443,15 @@ function drawActors(ctx, s) {
     box(ctx, ring, s.P.x + HALF, s.P.y - HALF - 2, 2, RULES.actor + 4);
   }
   pixelSprite(ctx, PLAYER, s.P.x - HALF, s.P.y - HALF - lift, 2, PLAYER_COLORS);
+  // Past a veil, the recording shows where its echo will be: a dashed outline.
+  const sh = s.cur?.shadow;
+  if (sh && Math.hypot(sh.x - s.P.x, sh.y - s.P.y) > 2)
+    for (let k = 0; k < RULES.actor; k += 4) {
+      box(ctx, '#7be8ff', sh.x - HALF + k, sh.y - HALF, 2, 1);
+      box(ctx, '#7be8ff', sh.x - HALF + k, sh.y + HALF - 1, 2, 1);
+      box(ctx, '#7be8ff', sh.x - HALF, sh.y - HALF + k, 1, 2);
+      box(ctx, '#7be8ff', sh.x + HALF - 1, sh.y - HALF + k, 1, 2);
+    }
 }
 
 function drawMarkers(ctx, s, room) {
@@ -1317,7 +1517,7 @@ function drawMenu(ctx, s, env) {
   const { sel, unlocked } = s.menu;
   for (let i = 1; i <= ROOM_COUNT; i++) {
     const x = 20 + ((i - 1) % MENU_COLS) * 40;
-    const y = 60 + Math.floor((i - 1) / MENU_COLS) * 44;
+    const y = 40 + Math.floor((i - 1) / MENU_COLS) * 40;
     const open = i <= unlocked;
     box(ctx, i === sel ? '#ffe066' : '#3a4258', x - 2, y - 2, 36, 36);
     box(ctx, open ? '#262c3e' : '#14171f', x, y, 32, 32);
@@ -1327,8 +1527,8 @@ function drawMenu(ctx, s, env) {
   if (unlocked < ROOM_COUNT)
     text(ctx, env.t('Padlock = locked', '锁 = 未解锁'), 240, 240, '#8d9ac4', 14, 'center');
   const name = ROOMS[sel - 1].name;
-  text(ctx, `${sel}/${ROOM_COUNT}  ${env.t(name.en, name.zh)}`, 240, 170, '#ffffff', 16, 'center');
-  text(ctx, env.t(...ROOMS[sel - 1].tip), 240, 200, '#8d9ac4', 14, 'center');
+  text(ctx, `${sel}/${ROOM_COUNT}  ${env.t(name.en, name.zh)}`, 240, 176, '#ffffff', 16, 'center');
+  text(ctx, env.t(...ROOMS[sel - 1].tip), 240, 204, '#8d9ac4', 14, 'center');
   text(ctx, env.t(...TXT.menu), 240, 270, '#cfd6ea', 14, 'center');
 }
 
