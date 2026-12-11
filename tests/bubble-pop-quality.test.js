@@ -180,7 +180,8 @@ const cellsOf = (level, ch) =>
 test('there are at least 20 data-driven levels on a teaching, combination and mastery curve', () => {
   assert(COUNT >= 20);
   const tiers = LEVELS.map((l) => l.tier);
-  assert.deepEqual([...new Set(tiers)], ['teach', 'combo', 'master']);
+  assert.deepEqual([...new Set(tiers)], ['teach', 'combo', 'master', 'puffer']);
+  assert(tiers.filter((t) => t === 'puffer').length >= 10);
   assert(tiers.filter((t) => t === 'teach').length >= 6);
   assert(tiers.filter((t) => t === 'master').length >= 5);
   assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, COUNT);
@@ -213,7 +214,7 @@ test('every level has valid rows, a legal opening and fits the canvas in both la
     const tag = `level ${i + 1}`;
     assert(level.rows.length >= 4 && level.rows.length + level.drop <= 9, `${tag} height`);
     level.rows.forEach((row, r) => {
-      assert(row.length <= slots(r) && /^[0-3.#a]+$/.test(row), `${tag} row ${r}`);
+      assert(row.length <= slots(r) && /^[0-3.#ap]+$/.test(row), `${tag} row ${r}`);
     });
     assert(/^[0-3]/.test(level.rows[0]) && !level.rows[0].includes('a'), `${tag} top row`);
     for (const part of [level.name, level.tip]) {
@@ -266,6 +267,8 @@ test('every tip names only what its level really does, in both languages', () =>
     [/two rows down/i, (l) => l.drop === 2],
     [/eight rows/i, (l) => l.rows.length === 8],
     [/swap/i, (l) => symbols(l).size === 4],
+    [/puffer/i, (l) => count(l, 'p') > 0],
+    [/side by side/i, (l) => cellsOf(l, 'p').some(([r, c]) => l.rows[r][c + 1] === 'p')],
   ];
   for (const [i, level] of LEVELS.entries()) {
     const tip = level.tip.en;
@@ -277,6 +280,8 @@ test('every tip names only what its level really does, in both languages', () =>
     assert.equal(/螃蟹/.test(level.tip.zh), level.goal === 'free');
     assert.equal(/有限/.test(level.tip.zh), level.shots > 0);
     assert.equal(/固定栓/.test(level.tip.zh), count(level, '#') > 0);
+    assert.equal(/puffer/i.test(tip), count(level, 'p') > 0, `level ${i + 1} puffer mention`);
+    assert.equal(/河豚/.test(level.tip.zh), count(level, 'p') > 0);
   }
   // The hanging-group lesson really has a shot that drops bubbles it did not match.
   const { g } = openLevel(2);
@@ -419,7 +424,7 @@ test('the same decisions give the same game at 30, 60 and 120 Hz', () => {
     assert.deepEqual(b, c);
   }
 });
-test('all twenty caverns clear in one continuous run that unlocks each level in turn', () => {
+test('all caverns clear in one continuous run that unlocks each level in turn', () => {
   const { store, progress } = memoryStore(1);
   const h = harness({ seed: 9 });
   h.env.progress = progress;
@@ -746,7 +751,7 @@ test('a capsule that finds no legal socket loses with a clear message instead of
 // Drawing: every state fits the canvas in both languages and shows the aim guide
 test('every level draws in EN and ZH inside the canvas through a whole game', () => {
   for (const lang of ['en', 'zh'])
-    for (const level of [1, 3, 8, 14, 16, 19, 20]) {
+    for (const level of [1, 3, 8, 14, 16, 19, 20, 22, 28, 30]) {
       const run = openLevel(level, { lang, seed: 6 });
       const { g } = run;
       let idle = 0;

@@ -9,6 +9,7 @@ import {
   bubblePoint,
 } from '../src/games/bubble-pop.js';
 import { LEVELS } from '../src/games/bubble-pop-levels.js';
+import { drawBubble } from '../src/games/bubble-pop-draw.js';
 import { harness, input, mockContext } from './harness.js';
 test('Bubble cluster removes three plus disconnected bubbles', () => {
   const { env } = harness();
@@ -488,4 +489,74 @@ test('Bubble pusher travel is continuous and frame-rate invariant, and controls 
     return s.ceiling;
   });
   assert(states.every((c) => Math.abs(c - Math.sqrt(3) * 12) < 1e-7));
+});
+
+// Puffers (caverns 21-30).
+const PUFFER = 5;
+function emptyBoard() {
+  const { env } = harness();
+  const s = createBubbleState(env);
+  s.board = Array.from({ length: 12 }, () => Array(12).fill(-1));
+  s.obstacles = [];
+  s.score = 0;
+  return { s, env };
+}
+test('Bubble puffer touched by a match bursts and pops the whole ring around it', () => {
+  const { s, env } = emptyBoard();
+  s.board[0] = [0, 0, 1, 2, 3, 1, 2, -1, -1, 3, -1, -1];
+  s.board[1][1] = PUFFER;
+  s.board[1][2] = 3;
+  s.board[2][1] = 2;
+  s.board[2][2] = 1;
+  resolveBubble(s, 1, 0, 0, env);
+  assert.equal(s.board[1][1], -1, 'the puffer burst');
+  for (const [r, c] of neighbors(1, 1)) assert.equal(s.board[r][c], -1, `ring ${r},${c} popped`);
+  assert.equal(s.board[0][9], 3, 'an unrelated anchored bubble stays');
+  assert.ok(s.popped.some((p) => p.kind === 'blast' && p.color === PUFFER));
+});
+test('Bubble puffers side by side burst in a chain, free crabs and never break bolts', () => {
+  const { s, env } = emptyBoard();
+  s.board[0] = [1, 1, 2, 2, 3, 3, 0, 0, 1, 1, 2, 2];
+  s.board[1][1] = PUFFER;
+  s.board[1][2] = PUFFER;
+  s.board[1][3] = PUFFER;
+  s.board[2][4] = 4;
+  s.obstacles = [{ row: 2, col: 3 }];
+  resolveBubble(s, 1, 0, 1, env);
+  for (const c of [1, 2, 3]) assert.equal(s.board[1][c], -1, `puffer ${c} chained`);
+  assert.equal(s.board[2][4], -1, 'the crab by the last puffer is free');
+  assert.equal(s.freed, 1);
+  assert.deepEqual(s.obstacles, [{ row: 2, col: 3 }], 'bolts survive every burst');
+});
+test('Bubble puffers never join a match, never enter the capsule bag and swim off once alone', () => {
+  const { s, env } = emptyBoard();
+  s.board[0] = [0, 0, PUFFER, PUFFER, -1, -1, -1, -1, -1, -1, -1, -1];
+  resolveBubble(s, 0, 4, 1, env);
+  assert.equal(s.board[0][2], PUFFER, 'a mismatch leaves puffers alone');
+  assert.ok(
+    !s.board
+      .flat()
+      .filter((v) => v >= 0 && v < 4)
+      .includes(PUFFER),
+  );
+  const { s: far, env: e2 } = emptyBoard();
+  far.board[0] = [0, 0, -1, -1, -1, -1, -1, -1, -1, PUFFER, -1, -1];
+  resolveBubble(far, 0, 2, 0, e2);
+  assert.equal(far.board.flat().filter((v) => v >= 0).length, 0, 'the last puffer leaves');
+  assert.ok(far.score > 60);
+});
+test('Bubble puffer caverns open in order and draw their puffers', () => {
+  assert.equal(LEVELS.length, 30);
+  assert.ok(LEVELS.slice(20).every((l) => l.tier === 'puffer' && l.rows.join('').includes('p')));
+  const h = harness();
+  h.env.progress = { unlocked: () => 20, unlock() {} };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 20, 'an old save resumes at its cavern');
+  const s = createBubbleState(h.env, 21);
+  assert.ok(s.board.flat().includes(PUFFER));
+  let fills = 0;
+  const ctx = mockContext();
+  ctx.fillRect = () => fills++;
+  drawBubble(ctx, s, h.env);
+  assert.ok(fills > 0);
 });
