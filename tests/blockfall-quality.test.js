@@ -197,12 +197,12 @@ function runBot({
 }
 
 // ---- Level data
-test('Blockfall ships 20 frozen, bilingual, data-driven levels with a rising curve', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('Blockfall ships 30 frozen, bilingual, data-driven levels with a rising curve', () => {
+  assert.equal(LEVEL_COUNT, 30);
   const kinds = new Set(LEVELS.map((l) => l.goal.kind)),
     names = new Set(LEVELS.map((l) => l.name.en));
   assert.deepEqual([...kinds].sort(), ['burst', 'lines', 'rubble']);
-  assert.equal(names.size, 20);
+  assert.equal(names.size, LEVEL_COUNT);
   assert.ok(LEVELS.some((l) => l.queue));
   assert.ok(LEVELS[19].interval < LEVELS[0].interval);
   LEVELS.forEach((level, i) => {
@@ -219,7 +219,29 @@ test('Blockfall ships 20 frozen, bilingual, data-driven levels with a rising cur
     if (level.queue) assert.match(level.queue, /^[IOTSZJL]{6,}$/);
     if (level.goal.kind === 'rubble')
       assert.ok(level.rows.join('').includes('x'), 'a rubble goal needs marked rubble');
+    if (level.rise) {
+      assert.ok(Object.isFrozen(level.rise));
+      assert.ok(Number.isInteger(level.rise.every) && level.rise.every >= 3);
+      assert.match(level.rise.gaps, /^[0-9]+$/);
+    }
   });
+  // The rising floor arrives at district 21, is taught slowly, then is remixed with every goal.
+  const risen = LEVELS.flatMap((l, i) => (l.rise ? [i + 1] : []));
+  assert.deepEqual(
+    risen,
+    Array.from({ length: 10 }, (_, i) => i + 21),
+  );
+  assert.ok(LEVELS[20].rise.every >= 6 && !LEVELS[20].rows.length && !LEVELS[20].queue);
+  for (const kind of ['lines', 'burst', 'rubble'])
+    assert.ok(
+      LEVELS.slice(21).some((l) => l.goal.kind === kind),
+      `rise with a ${kind} goal`,
+    );
+  assert.ok(
+    LEVELS.slice(21).some((l) => l.queue),
+    'rise with a fixed supply',
+  );
+  assert.ok(LEVELS[29].interval <= Math.min(...LEVELS.slice(20, 29).map((l) => l.interval)));
 });
 test('Blockfall tips state facts that match each level definition', () => {
   const rows = (i) => LEVELS[i - 1].rows,
@@ -254,6 +276,15 @@ test('Blockfall tips state facts that match each level definition', () => {
       17: [/Six lines/, /六行/, LEVELS[16].goal.n === 6],
       19: [/Ten lines/, /十行/, LEVELS[18].goal.n === 10],
       20: [/eight-row wall/, /八行高墙/, rows(20).length === 8 && LEVELS[19].goal.kind === 'burst'],
+      21: [/Every six pieces.*six lines/, /每放六块.*六行/, LEVELS[20].rise.every === 6],
+      22: [/right column.*eight lines/, /最右列.*八行/, /^9+$/.test(LEVELS[21].rise.gaps)],
+      23: [/right shaft.*four rows/, /右侧竖井.*四行/, LEVELS[22].goal.n === 4],
+      25: [/Sixteen pieces.*five lines/, /十六个.*五行/, LEVELS[24].queue.length === 16],
+      26: [/every five pieces.*eight lines/, /每五块.*八行/, LEVELS[25].rise.every === 5],
+      27: [/Five marked rows/, /五个标记行/, rows(27).length === 5],
+      28: [/left shaft.*four rows/, /左侧竖井.*四行/, /^0+$/.test(LEVELS[27].rise.gaps)],
+      29: [/Ten lines.*every six pieces/, /每六块.*十行/, LEVELS[28].rise.every === 6],
+      30: [/six marked rows/, /六个标记行/, rows(30).length === 6 && LEVELS[29].rise],
     };
   for (const [n, [en, zh, data]] of Object.entries(facts)) {
     assert.match(LEVELS[n - 1].tip.en, en, `level ${n}`);
@@ -305,7 +336,7 @@ for (const [hz, delay] of [
   [120, 0.35],
   [30, 0.25],
 ])
-  test(`Blockfall a reaction-limited bot clears all 20 levels (${hz} Hz, ${delay}s delay)`, () => {
+  test(`Blockfall a reaction-limited bot clears every level (${hz} Hz, ${delay}s delay)`, () => {
     for (let level = 1; level <= LEVEL_COUNT; level++) {
       const r = runBot({ level, seed: level, hz, delay });
       assert.ok(
@@ -464,7 +495,7 @@ test('Blockfall a limited supply counts down, uses the held piece last and then 
 test('Blockfall the level select opens at the saved level, clamps junk and starts the chosen level', () => {
   const { game, sounds: heard } = open(5, { enter: false });
   let st = game.getState();
-  assert.deepEqual([st.menu.cursor, st.menu.total, st.unlocked], [5, 20, 5]);
+  assert.deepEqual([st.menu.cursor, st.menu.total, st.unlocked], [5, LEVEL_COUNT, 5]);
   assert.match(st.status.en, /Choose a district/);
   assert.match(st.status.zh, /选择城区/);
   game.update(1 / 60, input([], ['ArrowRight']));
@@ -503,7 +534,7 @@ test('Blockfall progress reads junk stores safely and a clear unlocks the next l
     [null, 1],
     [undefined, 1],
     [Infinity, 1],
-    [99, 20],
+    [99, LEVEL_COUNT],
     [{}, 1],
     [[], 1],
     ['abc', 1],
@@ -621,13 +652,16 @@ test('Blockfall reports a roof loss, a supply loss and a win exactly once in Eng
     assert.ok(supply.sounds.includes('lose'));
   }
   const calls = [];
-  const win = open(20, { lang: 'zh', progress: store(20, (n) => calls.push(n)) });
-  assert.ok(runBot({ level: 20, game: win.game, delay: 0.25 }).won);
+  const win = open(LEVEL_COUNT, {
+    lang: 'zh',
+    progress: store(LEVEL_COUNT, (n) => calls.push(n)),
+  });
+  assert.ok(runBot({ level: LEVEL_COUNT, game: win.game, delay: 0.25 }).won);
   const final = win.game.getState();
   assert.equal(final.phase, 'won');
   assert.equal(win.ends.length, 1);
   assert.equal(win.ends[0].won, true);
-  assert.match(win.ends[0].message, /20个城区全部供电/);
+  assert.match(win.ends[0].message, /30个城区全部供电/);
   assert.deepEqual(calls, []);
   for (let n = 0; n < 20; n++)
     win.game.update(1 / 60, input(['ArrowDown'], ['Space', 'KeyX', 'KeyC']));
