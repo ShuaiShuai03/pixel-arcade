@@ -6,7 +6,10 @@ import {
   createCourierState,
   stepCourier,
   drawCourier,
+  courierField,
+  courierLanding,
 } from '../src/games/gravity-courier.js';
+import { statusText } from '../src/games/gravity-courier-text.js';
 import { COURIER_ROOMS, LEVEL_COUNT, clampLevel } from '../src/games/gravity-courier-rooms.js';
 import { MENU_COLUMNS, menuCell } from '../src/games/gravity-courier-menu.js';
 import { harness, input, mockContext, seeded } from './harness.js';
@@ -16,7 +19,8 @@ const DELAYS = [0.25, 0.35];
 const LEVELS = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1);
 const BLIND_LEVELS = LEVELS.filter((n) => n >= 3);
 const TEACHING = LEVELS.slice(0, 6);
-const MASTERY = LEVELS.slice(14);
+const MASTERY = LEVELS.slice(14, 20);
+const STILL = LEVELS.slice(20);
 const CJK = /[一-鿿]/;
 const CLEAR_LIMIT = 120;
 const BLIND_HORIZON = 40;
@@ -119,14 +123,92 @@ function replay(seen, player, commands, hz) {
     for (let i = 0; i < SUBSTEPS; i++) {
       const zone = seen.zones.find((q) => x >= q.from && x < q.to) || seen.zones.at(-1),
         supported = (y >= 263.99 && c.gravity > 0) || (y <= 64.01 && c.gravity < 0);
+      const inside = (px, py) =>
+        seen.walls.some(
+          (w) => px + 10 > w.x && px - 10 < w.x + w.w && py + 12 > w.y && py - 12 < w.y + w.h,
+        );
       vx += ((c.axis * 360 - (supported ? 6 : 3) * vx) / m) * dt;
+      if (inside(x + vx * dt, y)) vx = 0;
       x += vx * dt;
       vy += c.gravity * zone.g * dt;
+      if (inside(x, y + vy * dt)) vy = 0;
       y += vy * dt;
       if ((y > 264 && vy > 0) || (y < 64 && vy < 0)) vy = 0;
       y = clampTo(y, 64, 264);
     }
   return { x, y, vx, vy };
+}
+// Still air (g 0) cannot change vertical speed. Near a still band on the way to the pad, the
+// pilot picks the straight drift line across the band that keeps the most room from walls and
+// hull (flatter lines preferred). It waits short of the band until it sits on that line at the
+// line's vertical speed, then crosses; if it drifts off the line inside, it backs out and retries.
+const DRIFT_LOOK = 120;
+const driftLines = new Map();
+function bestDrift(seen, z, dir) {
+  const key = JSON.stringify([seen.level, z.from, z.to, dir]);
+  if (driftLines.has(key)) return driftLines.get(key);
+  const entry = dir > 0 ? z.from - 12 : z.to + 12,
+    span = z.to - z.from + 24,
+    room = (y0, slope) => {
+      let least = Infinity;
+      for (let u = 0; u <= span; u += 4) {
+        const x = entry + dir * u,
+          y = y0 + slope * u;
+        least = Math.min(least, y - 64, 264 - y);
+        for (const w of seen.walls) {
+          const gx = Math.max(w.x - (x + 10), x - 10 - (w.x + w.w)),
+            gy = Math.max(w.y - (y + 12), y - 12 - (w.y + w.h));
+          least = Math.min(least, Math.max(gx, gy));
+        }
+      }
+      return least - Math.abs(slope) * 6;
+    };
+  let best = null;
+  for (let y0 = 72; y0 <= 256; y0 += 4)
+    for (let slope = -1; slope <= 1.0001; slope += 0.05) {
+      const clear = room(y0, slope);
+      if (!best || clear > best.clear) best = { y0, slope, clear, entry, dir };
+    }
+  driftLines.set(key, best);
+  return best;
+}
+function driftLine(seen, p, pad) {
+  const z = seen.zones.find((q) => {
+    if (q.g !== 0) return false;
+    const dir = Math.sign(pad.x - (q.from + q.to) / 2);
+    return dir > 0
+      ? p.x <= q.to + 4 && q.from - p.x < DRIFT_LOOK && pad.x > q.to
+      : p.x >= q.from - 4 && p.x - q.to < DRIFT_LOOK && pad.x < q.from;
+  });
+  if (!z) return null;
+  const line = bestDrift(seen, z, Math.sign(pad.x - (z.from + z.to) / 2)),
+    u = line.dir * (p.x - line.entry),
+    blocked = (a, b) =>
+      seen.walls.some((w) => w.x < Math.max(a, b) + 10 && w.x + w.w > Math.min(a, b) - 10);
+  // A wall still between the pilot and the band: follow the route round it first.
+  if (u < 0 && blocked(p.x, line.entry)) return null;
+  // Wait up to 30 px short of the band, as far back as the walls allow, to settle on the line.
+  let hold = line.entry;
+  for (let back = 30; back > 0; back -= 2)
+    if (!blocked(line.entry - line.dir * back, line.entry)) {
+      hold = line.entry - line.dir * back;
+      break;
+    }
+  return {
+    ...line,
+    u,
+    hold,
+    // Can it back out at its present height? Only walls level with the hull count.
+    behind: seen.walls.some(
+      (w) =>
+        w.x < Math.max(p.x, hold) + 10 &&
+        w.x + w.w > Math.min(p.x, hold) - 10 &&
+        w.y < p.y + 12 &&
+        w.y + w.h > p.y - 12,
+    ),
+    y: line.y0 + line.slope * u,
+    inside: p.x >= z.from && p.x <= z.to,
+  };
 }
 function makePilot(hz, delay, { noise = 0, lead = false, seed = 7 } = {}) {
   const lag = Math.round(delay * hz),
@@ -135,6 +217,7 @@ function makePilot(hz, delay, { noise = 0, lead = false, seed = 7 } = {}) {
     history = [],
     sent = [];
   let commanded = null,
+    crossing = false,
     lastFlip = -9,
     lastHandoff = -9,
     plan = { key: '', route: [] };
@@ -197,12 +280,36 @@ function makePilot(hz, delay, { noise = 0, lead = false, seed = 7 } = {}) {
       final = ahead >= route.length - 1,
       tx = target.x,
       ty = final ? pad.y + pad.side * 30 : target.y,
-      horizontalCap = Math.min(110, parcel.safeSpeed * 0.8),
       verticalCap = parcel.safeSpeed * 0.7,
-      dx = Math.abs(tx - p.x) < 4 ? 0 : clampTo(tx - p.x, -horizontalCap, horizontalCap),
+      drift = lead ? null : driftLine(seen, p, pad),
+      horizontalCap = Math.min(
+        110,
+        parcel.safeSpeed * 0.8,
+        drift ? verticalCap / Math.max(0.2, Math.abs(drift.slope)) : Infinity,
+      ),
+      driftSpeed = drift ? horizontalCap / 1.5 : 0,
+      // Off the line inside the band: back out to retry, unless a wall now blocks the way back.
+      lost = drift?.inside && Math.abs(drift.y - p.y) > 24 && !drift.behind;
+    if (!drift || lost) crossing = false;
+    else if (drift.inside && drift.behind) crossing = true;
+    else if (
+      Math.abs(drift.y - p.y) < 10 &&
+      Math.abs(p.vy - drift.slope * drift.dir * p.vx) < 20 &&
+      drift.dir * p.vx > -5
+    )
+      crossing = true;
+    // Inside still air only horizontal thrust works: keep moving towards the far side.
+    const dx = drift
+        ? crossing
+          ? drift.dir * driftSpeed
+          : clampTo(drift.hold - p.x, -60, 60)
+        : Math.abs(tx - p.x) < 4
+          ? 0
+          : clampTo(tx - p.x, -horizontalCap, horizontalCap),
       ey = ty - p.y,
-      dy =
-        Math.abs(ey) < 6
+      dy = drift
+        ? clampTo(drift.slope * drift.dir * p.vx + 2 * (drift.y - p.y), -verticalCap, verticalCap)
+        : Math.abs(ey) < 6
           ? 0
           : clampTo(Math.sign(ey) * Math.max(45, Math.abs(1.2 * ey)), -verticalCap, verticalCap),
       band = lead ? 20 : 10,
@@ -301,9 +408,10 @@ const featuresOf = (room) => ({
   window: windowsOf(room).length > 0,
   topSource: room.source.side < 0,
   oneHit: room.integrity === 1,
+  still: room.zones.some((z) => z.g === 0),
 });
-test('there are twenty distinct data-driven chambers, each with a name and a bilingual tip', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('there are thirty distinct data-driven chambers, each with a name and a bilingual tip', () => {
+  assert.equal(LEVEL_COUNT, 30);
   const layouts = COURIER_ROOMS.map((r) =>
     JSON.stringify([r.walls, r.zones, r.source, r.destination, r.integrity, r.safeSpeed, r.mass]),
   );
@@ -363,6 +471,7 @@ test('the curve teaches one idea at a time, then combines, then masters', () => 
     glass: 10,
     window: 11,
     oneHit: 17,
+    still: 21,
   });
   const weight = (r) => r.walls.length + r.zones.length + Number(r.mass > 0.65) + (3 - r.integrity);
   const mean = (list) =>
@@ -371,6 +480,48 @@ test('the curve teaches one idea at a time, then combines, then masters', () => 
     mean(TEACHING) < mean(LEVELS.slice(6, 14)) && mean(LEVELS.slice(6, 14)) < mean(MASTERY),
   );
   for (const n of MASTERY) assert.ok(COURIER_ROOMS[n - 1].walls.length >= 3, `mastery ${n}`);
+  // Still air arrives alone in chamber 21, then is remixed with each older idea in turn.
+  const still = STILL.map((n) => featuresOf(COURIER_ROOMS[n - 1]));
+  assert.ok(still.every((f) => f.still));
+  assert.deepEqual(
+    Object.entries(still[0])
+      .filter(([, on]) => on)
+      .map(([key]) => key),
+    ['zones', 'still'],
+  );
+  for (const key of ['walls', 'window', 'glass', 'heavy', 'oneHit'])
+    assert.ok(
+      still.some((f) => f[key]),
+      `still air never meets ${key}`,
+    );
+  const finale = COURIER_ROOMS[LEVEL_COUNT - 1];
+  assert.ok(finale.walls.length >= 4 && windowsOf(finale).length && hangsOf(finale).length);
+  assert.ok(postsOf(finale).length && finale.integrity < 3 && finale.mass > 0.65);
+  assert.ok(new Set(finale.zones.map((z) => z.g)).size >= 4 && finale.source.side < 0);
+});
+test('still air never strands the courier: from any rest inside a band one side is open', () => {
+  const hits = (x, y, w) =>
+    x + 10 > w.x && x - 10 < w.x + w.w && y + 12 > w.y && y - 12 < w.y + w.h;
+  for (const [i, r] of COURIER_ROOMS.entries())
+    for (const z of r.zones.filter((q) => q.g === 0)) {
+      const walls = r.walls.filter((w) => w.x < z.to + 10 && w.x + w.w > z.from - 10);
+      // With no field, vertical speed only stops at a contact: hull floor, ceiling, wall faces.
+      const rests = [64, 264, ...walls.flatMap((w) => [w.y - 12, w.y + w.h + 12])].filter(
+        (y) => y >= 64 && y <= 264,
+      );
+      for (const y of rests)
+        for (let x = z.from; x <= z.to; x += 2) {
+          if (walls.some((w) => hits(x, y, w))) continue;
+          const open = (dir) => {
+            for (let at = x; dir > 0 ? at <= z.to + 10 : at >= z.from - 10; at += dir)
+              if (walls.some((w) => hits(at, y, w))) return false;
+            return true;
+          };
+          assert.ok(open(1) || open(-1), `chamber ${i + 1} strands at ${x},${y}`);
+        }
+      for (const pad of [r.source, r.destination])
+        assert.ok(pad.x + 24 <= z.from || pad.x - 24 >= z.to, `chamber ${i + 1} pad in still air`);
+    }
 });
 test('every tip names only what its chamber really contains', () => {
   const words = { three: 3, four: 4 };
@@ -407,6 +558,12 @@ test('every tip names only what its chamber really contains', () => {
       );
     if (/Three field strengths/i.test(en)) assert.equal(new Set(r.zones.map((z) => z.g)).size, 3);
     if (/Alternate low and high/i.test(en)) assert.ok(hangsOf(r).length && postsOf(r).length, id);
+    const stillBands = r.zones.filter((z) => z.g === 0).length;
+    if (/still/i.test(en)) {
+      assert.ok(stillBands, id);
+      assert.match(zh, /静止气流|静气/);
+    } else assert.equal(stillBands, 0, id);
+    if (/Two still bands/i.test(en)) assert.equal(stillBands, 2, id);
   }
 });
 
@@ -515,7 +672,7 @@ test('the chamber select offers saved progress and starts the chosen chamber', (
   g.update(1 / 60, input([], ['ArrowLeft']));
   assert.equal(g.getState().menu.cursor, 8);
   g.update(1 / 60, input([], ['ArrowUp']));
-  assert.equal(g.getState().menu.cursor, 3);
+  assert.equal(g.getState().menu.cursor, 8 - MENU_COLUMNS);
   g.update(1 / 60, input([], ['ArrowDown']));
   assert.equal(g.getState().menu.cursor, 8);
   g.update(1 / 60, input([], ['ArrowRight']));
@@ -698,7 +855,7 @@ function crashOut(lang) {
 }
 test('a won run ends once with an EN or ZH message and then stays frozen', () => {
   for (const lang of ['en', 'zh']) {
-    const run = fly(20, 60, 0, { lang });
+    const run = fly(LEVEL_COUNT, 60, 0, { lang });
     assert.equal(run.end.phase, 'won');
     assert.equal(run.h.ends.length, 1);
     assert.equal(run.h.ends[0].won, true);
@@ -842,4 +999,51 @@ test('a second flip pressed just after a flip is kept at every delay up to the c
       for (let i = 0; i < 0.6 * hz; i++) stepCourier(s, 1 / hz, input(), h.env);
       assert.equal(s.flips, 2, `${hz} Hz, ${k} frames after the first flip`);
     }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Still air.
+// ---------------------------------------------------------------------------------------------
+test('still air has no field: vertical speed is kept, a flip changes nothing there, the forecast agrees', () => {
+  const s = createCourierState(21),
+    band = COURIER_ROOMS[20].zones.find((z) => z.g === 0),
+    h = harness();
+  Object.assign(s.player, { x: band.from + 20, y: 160, vx: 40, vy: -30 });
+  s.parcel.status = 'carried';
+  assert.equal(courierField(s), 0);
+  const landing = courierLanding(s);
+  for (let k = 0; k < 30; k++) stepCourier(s, 1 / 60, input(), h.env);
+  assert.ok(Math.abs(s.player.vy + 30) < 1e-9, 'no field: vertical speed never changes');
+  const before = s.player.vy;
+  stepCourier(s, 1 / 60, input([], ['Space']), h.env);
+  assert.equal(s.flips, 1);
+  assert.ok(Math.abs(s.player.vy - before) < 1e-9);
+  assert.match(statusText(s).en, /STILL AIR/);
+  assert.match(statusText(s).zh, /静止气流/);
+  // Leaving the band on the far side brings the field back.
+  const out = createCourierState(21);
+  Object.assign(out.player, { x: band.to - 4, y: 160, vx: 80, vy: 0 });
+  for (let k = 0; k < 30; k++) stepCourier(out, 1 / 60, input(['ArrowRight']), h.env);
+  assert.ok(out.player.x > band.to && Math.abs(out.player.vy) > 1);
+  // The coast forecast follows the straight drift to the contact it predicts.
+  const coast = createCourierState(21);
+  Object.assign(coast.player, { x: band.from + 10, y: 200, vx: 0, vy: -50 });
+  const forecast = courierLanding(coast);
+  for (let k = 0; k < 600 && coast.player.y > 64 + 1e-6; k++)
+    stepCourier(coast, 1 / 120, input(), h.env);
+  assert.equal(forecast.kind, 'contact');
+  assert.ok(Math.abs(forecast.y - 64) < 1e-6 && Math.abs(coast.player.y - 64) < 1e-6);
+  assert.ok(landing.path.length > 1);
+});
+test('an old save at chamber 20 continues into the still-air chambers', () => {
+  const store = memoryStore(20),
+    { g } = open(20, { progress: store });
+  assert.equal(g.getState().level, 20);
+  const pilot = makePilot(60, 0);
+  for (let k = 0; k < 60 * 60 && g.getState().level === 20; k++)
+    g.update(1 / 60, pilot(g.getState()));
+  assert.equal(g.getState().level, 21);
+  assert.equal(g.getState().phase, 'playing');
+  assert.equal(store.value, 21);
+  assert.equal(g.getState().unlocked, 21);
 });

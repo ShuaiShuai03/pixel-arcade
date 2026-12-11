@@ -2,14 +2,14 @@
 import { clamp } from '../shared/utils.js';
 import { LEVEL_COUNT } from './gravity-courier-rooms.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 84, h: 44, gap: 8, x: 14, y: 44 };
+export const MENU_COLUMNS = 6;
+const CELL = { w: 68, h: 34, gap: 8, x: 16, y: 38 };
 
 export const menuCell = (n) => {
   const i = n - 1;
   return {
     x: CELL.x + (i % MENU_COLUMNS) * (CELL.w + CELL.gap),
-    y: CELL.y + Math.floor(i / MENU_COLUMNS) * (CELL.h + CELL.gap),
+    y: CELL.y + Math.floor(i / MENU_COLUMNS) * (CELL.h + CELL.gap - 2),
     w: CELL.w,
     h: CELL.h,
   };
