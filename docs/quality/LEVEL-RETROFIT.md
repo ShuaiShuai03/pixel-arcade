@@ -12,36 +12,36 @@ Every level-based game now gains at least 10 levels and a new mechanic; see [the
 
 Effort: S = level data only, M = data plus some mechanics or tests, L = structural rework.
 
-| Game             | Current levels | Data             | Effort | Status                       |
-| ---------------- | -------------: | ---------------- | :----: | ---------------------------- |
-| crate-keeper     |             30 | `LEVELS`, solver |   S    | expanded (expansion batch 6) |
-| wallrunner-relay |             30 | `COURSES`        |   S    | expanded (expansion batch 8) |
-| clockwork-bridge |             30 | `LEVELS`         |   S    | expanded (expansion batch 8) |
-| glider-ridge     |             30 | `COURSES`        |   S    | expanded (expansion batch 9) |
-| burrow-rescue    |             30 | `LEVELS`         |   S    | expanded (expansion batch 9) |
-| raft-rush        |             30 | `LEVELS`         |   S    | expanded (expansion batch 9) |
-| shield-sentinel  |             20 | `LEVELS`         |   S    | done (final review)          |
-| dash-duelist     |             20 | `LEVELS`         |   S    | done (final review)          |
-| tether-twins     |             20 | `ROOMS`          |   S    | done (final review)          |
-| vine-warden      |             20 | `LEVELS`         |   S    | done (final review)          |
-| river-hop        |             30 | `LEVELS`         |   S    | expanded (expansion batch 5) |
-| snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)              |
-| starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1) |
-| meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2) |
-| ember-knights    |             30 | `STAGES`         |   M    | expanded (expansion batch 3) |
-| bomb-garden      |             32 | `GARDENS`        |   M    | expanded (expansion batch 3) |
-| sky-raiders      |             34 | `SECTORS`        |   M    | expanded (expansion batch 4) |
-| iron-bastion     |             34 | `FIELDS`         |   M    | expanded (expansion batch 4) |
-| orbit-invaders   |             30 | `LEVELS`         |   M    | expanded (expansion batch 4) |
-| bubble-pop       |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
-| blockfall        |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
-| gem-match        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
-| minefield        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
-| memory-grove     |             30 | `LEVELS`         |   M    | expanded (expansion batch 7) |
-| gravity-courier  |             30 | `COURIER_ROOMS`  |   M    | expanded (expansion batch 7) |
-| grapnel-gorge    |             30 | `LEVELS`         |   M    | expanded (expansion batch 8) |
-| dungeon-dash     |             30 | `LEVELS`         |   L    | expanded (expansion batch 3) |
-| neon-snake       |             30 | `LEVELS`         |   L    | expanded (expansion batch 1) |
+| Game             | Current levels | Data             | Effort | Status                        |
+| ---------------- | -------------: | ---------------- | :----: | ----------------------------- |
+| crate-keeper     |             30 | `LEVELS`, solver |   S    | expanded (expansion batch 6)  |
+| wallrunner-relay |             30 | `COURSES`        |   S    | expanded (expansion batch 8)  |
+| clockwork-bridge |             30 | `LEVELS`         |   S    | expanded (expansion batch 8)  |
+| glider-ridge     |             30 | `COURSES`        |   S    | expanded (expansion batch 9)  |
+| burrow-rescue    |             30 | `LEVELS`         |   S    | expanded (expansion batch 9)  |
+| raft-rush        |             30 | `LEVELS`         |   S    | expanded (expansion batch 9)  |
+| shield-sentinel  |             30 | `LEVELS`         |   S    | expanded (expansion batch 10) |
+| dash-duelist     |             30 | `LEVELS`         |   S    | expanded (expansion batch 10) |
+| tether-twins     |             30 | `ROOMS`          |   S    | expanded (expansion batch 10) |
+| vine-warden      |             20 | `LEVELS`         |   S    | done (final review)           |
+| river-hop        |             30 | `LEVELS`         |   S    | expanded (expansion batch 5)  |
+| snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)               |
+| starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1)  |
+| meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2)  |
+| ember-knights    |             30 | `STAGES`         |   M    | expanded (expansion batch 3)  |
+| bomb-garden      |             32 | `GARDENS`        |   M    | expanded (expansion batch 3)  |
+| sky-raiders      |             34 | `SECTORS`        |   M    | expanded (expansion batch 4)  |
+| iron-bastion     |             34 | `FIELDS`         |   M    | expanded (expansion batch 4)  |
+| orbit-invaders   |             30 | `LEVELS`         |   M    | expanded (expansion batch 4)  |
+| bubble-pop       |             30 | `LEVELS`         |   M    | expanded (expansion batch 5)  |
+| blockfall        |             30 | `LEVELS`         |   M    | expanded (expansion batch 5)  |
+| gem-match        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6)  |
+| minefield        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6)  |
+| memory-grove     |             30 | `LEVELS`         |   M    | expanded (expansion batch 7)  |
+| gravity-courier  |             30 | `COURIER_ROOMS`  |   M    | expanded (expansion batch 7)  |
+| grapnel-gorge    |             30 | `LEVELS`         |   M    | expanded (expansion batch 8)  |
+| dungeon-dash     |             30 | `LEVELS`         |   L    | expanded (expansion batch 3)  |
+| neon-snake       |             30 | `LEVELS`         |   L    | expanded (expansion batch 1)  |
 
 Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower; expansion batch 7 added ascent chains, embers and summit medals). Pixel Parkour is a separate project.
 

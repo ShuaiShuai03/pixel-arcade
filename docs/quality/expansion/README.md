@@ -16,58 +16,58 @@ This file is the resume point for a fresh session. Update it after every batch.
 
 Legend: done = merged into this branch with tests, review and browser evidence; next = the upcoming batch.
 
-| #   | Game              | Kind      | Levels before → after | New mechanic / fun upgrade                                                  | Status         |
-| --- | ----------------- | --------- | --------------------- | --------------------------------------------------------------------------- | -------------- |
-| 1   | Starbreaker       | levels    | 20 → 30               | Steel and drifting steel shutters; aim guide; dry-spell catch refill; juice | done (batch 1) |
-| 2   | Neon Snake        | levels    | 20 → 30               | Portal pads (also doors in walls); warp rings                               | done (batch 1) |
-| 3   | Pinball Pocket    | non-level | one table             | Missions → ramp jackpot, combos, extra balls (max 3), ball save, juice      | done (batch 1) |
-| 4   | Paddle Duel       | non-level | single match          | Four CPU tiers with edge aim, rally heat, ion targets, sparks and shake     | done (batch 2) |
-| 5   | Meteor Drift      | levels    | 22 → 32               | Gravity wells with solid cores that pull ship, rocks and shots              | done (batch 2) |
-| 6   | Pixel Rally       | non-level | one course            | Slipstream, clean-pass combos, medals with a gold pace ghost, splits        | done (batch 2) |
-| 7   | Ember Knights     | levels    | 20 → 30               | Fire grates that glow, then flare under both fighters                       | done (batch 3) |
-| 8   | Bomb Garden       | levels    | 22 → 32               | Hedges that burn and grow back, never boxing anyone in                      | done (batch 3) |
-| 9   | Dungeon Dash      | levels    | 20 → 30               | Powder kegs (sword or arrow lit, chain) and cracked walls                   | done (batch 3) |
-| 10  | Sky Raiders       | levels    | 24 → 34               | Sky mines that blast rounds and raiders and chain; ramming one hurts        | done (batch 4) |
-| 11  | Iron Bastion      | levels    | 24 → 34               | Ricochet plates that bounce every shell, banked shots and own rebounds      | done (batch 4) |
-| 12  | Orbit Invaders    | levels    | 20 → 30               | Shield projectors that screen nearby ships until shot down                  | done (batch 4) |
-| 13  | River Hop         | levels    | 20 → 30               | Stepping stones that sink under a standing frog, then rise again            | done (batch 5) |
-| 14  | Bubble Pop        | levels    | 20 → 30               | Puffers that burst when a match touches them and pop the ring around them   | done (batch 5) |
-| 15  | Blockfall         | levels    | 20 → 30               | A rising floor that pushes up a gapped rubble row every few pieces          | done (batch 5) |
-| 16  | Gem Match         | levels    | 20 → 30               | Seed pods: never match, swap with any gem, harvested on the bottom row      | done (batch 6) |
-| 17  | Minefield         | levels    | 20 → 30               | Cross sensors that count two tiles straight out in four directions          | done (batch 6) |
-| 18  | Crate Keeper      | levels    | 20 → 30               | Pits that stop the worker and swallow one crate to become floor             | done (batch 6) |
-| 19  | Memory Grove      | levels    | 20 → 30               | Wind gusts that swap two hidden unmatched cards every few turns             | done (batch 7) |
-| 20  | Lantern Climber   | non-level | one tower             | Ascent chains up to ×4, embers above the climb, gold/silver/bronze medals   | done (batch 7) |
-| 21  | Gravity Courier   | levels    | 20 → 30               | Still-air bands with no field: the courier drifts on carried speed          | done (batch 7) |
-| 22  | Grapnel Gorge     | levels    | 20 → 30               | Cracked anchors that crumble a set time after the hook; momentum carries on | done (batch 8) |
-| 23  | Wallrunner Relay  | levels    | 20 → 30               | Springboards: a jump from the coil launches about twice as high             | done (batch 8) |
-| 24  | Clockwork Bridge  | levels    | 20 → 30               | Weight plates driven by the player or a dropped key that pins them down     | done (batch 8) |
-| 25  | Glider Ridge      | levels    | 20 → 30               | Rain cells: downdraft columns that sink the glider; the cue steers round    | done (batch 9) |
-| 26  | Burrow Rescue     | levels    | 20 → 30               | Blasting charges that open rock in a plus after a fuse; back off two tiles  | done (batch 9) |
-| 27  | Raft Rush         | levels    | 20 → 30               | Rope ferries shuttling bank to bank; bumps judged on closing speed          | done (batch 9) |
-| 28  | Shield Sentinel   | levels    | 20                    |                                                                             | remaining      |
-| 29  | Dash Duelist      | levels    | 20                    |                                                                             | remaining      |
-| 30  | Tether Twins      | levels    | 20                    |                                                                             | remaining      |
-| 31  | Vine Warden       | levels    | 20                    |                                                                             | remaining      |
-| 32  | Magnet Marauder   | levels    | 25                    |                                                                             | remaining      |
-| 33  | Echo Hunter       | levels    | 20                    |                                                                             | remaining      |
-| 34  | Frost Forge       | levels    | 22                    |                                                                             | remaining      |
-| 35  | Mimic Vault       | levels    | 22                    |                                                                             | remaining      |
-| 36  | Orbit Gardener    | levels    | 24                    |                                                                             | remaining      |
-| 37  | Comet Catcher     | levels    | 22                    |                                                                             | remaining      |
-| 38  | Conveyor Chef     | levels    | 22                    |                                                                             | remaining      |
-| 39  | Firefly Trail     | levels    | 24                    |                                                                             | remaining      |
-| 40  | Rail Switch       | levels    | 20                    |                                                                             | remaining      |
-| 41  | Tilt Lab          | levels    | 22                    |                                                                             | remaining      |
-| 42  | Snowball Siege    | levels    | 30 floors             |                                                                             | remaining      |
-| 43  | Stacksmith        | levels    | 22                    |                                                                             | remaining      |
-| 44  | Traffic Conductor | levels    | 20                    |                                                                             | remaining      |
-| 45  | Mirror Lab        | levels    | 22                    |                                                                             | remaining      |
-| 46  | Circuit Weaver    | levels    | 24                    |                                                                             | remaining      |
-| 47  | Tide Lock         | levels    | 22                    |                                                                             | remaining      |
-| 48  | Phase Tiles       | levels    | 26                    |                                                                             | remaining      |
-| 49  | Weightworks       | levels    | 24                    |                                                                             | remaining      |
-| 50  | Pixel Parkour     | Rust/WASM | endless run           | Stability, feel and touch; rebuild per docs/PARKOUR.md                      | remaining      |
+| #   | Game              | Kind      | Levels before → after | New mechanic / fun upgrade                                                  | Status          |
+| --- | ----------------- | --------- | --------------------- | --------------------------------------------------------------------------- | --------------- |
+| 1   | Starbreaker       | levels    | 20 → 30               | Steel and drifting steel shutters; aim guide; dry-spell catch refill; juice | done (batch 1)  |
+| 2   | Neon Snake        | levels    | 20 → 30               | Portal pads (also doors in walls); warp rings                               | done (batch 1)  |
+| 3   | Pinball Pocket    | non-level | one table             | Missions → ramp jackpot, combos, extra balls (max 3), ball save, juice      | done (batch 1)  |
+| 4   | Paddle Duel       | non-level | single match          | Four CPU tiers with edge aim, rally heat, ion targets, sparks and shake     | done (batch 2)  |
+| 5   | Meteor Drift      | levels    | 22 → 32               | Gravity wells with solid cores that pull ship, rocks and shots              | done (batch 2)  |
+| 6   | Pixel Rally       | non-level | one course            | Slipstream, clean-pass combos, medals with a gold pace ghost, splits        | done (batch 2)  |
+| 7   | Ember Knights     | levels    | 20 → 30               | Fire grates that glow, then flare under both fighters                       | done (batch 3)  |
+| 8   | Bomb Garden       | levels    | 22 → 32               | Hedges that burn and grow back, never boxing anyone in                      | done (batch 3)  |
+| 9   | Dungeon Dash      | levels    | 20 → 30               | Powder kegs (sword or arrow lit, chain) and cracked walls                   | done (batch 3)  |
+| 10  | Sky Raiders       | levels    | 24 → 34               | Sky mines that blast rounds and raiders and chain; ramming one hurts        | done (batch 4)  |
+| 11  | Iron Bastion      | levels    | 24 → 34               | Ricochet plates that bounce every shell, banked shots and own rebounds      | done (batch 4)  |
+| 12  | Orbit Invaders    | levels    | 20 → 30               | Shield projectors that screen nearby ships until shot down                  | done (batch 4)  |
+| 13  | River Hop         | levels    | 20 → 30               | Stepping stones that sink under a standing frog, then rise again            | done (batch 5)  |
+| 14  | Bubble Pop        | levels    | 20 → 30               | Puffers that burst when a match touches them and pop the ring around them   | done (batch 5)  |
+| 15  | Blockfall         | levels    | 20 → 30               | A rising floor that pushes up a gapped rubble row every few pieces          | done (batch 5)  |
+| 16  | Gem Match         | levels    | 20 → 30               | Seed pods: never match, swap with any gem, harvested on the bottom row      | done (batch 6)  |
+| 17  | Minefield         | levels    | 20 → 30               | Cross sensors that count two tiles straight out in four directions          | done (batch 6)  |
+| 18  | Crate Keeper      | levels    | 20 → 30               | Pits that stop the worker and swallow one crate to become floor             | done (batch 6)  |
+| 19  | Memory Grove      | levels    | 20 → 30               | Wind gusts that swap two hidden unmatched cards every few turns             | done (batch 7)  |
+| 20  | Lantern Climber   | non-level | one tower             | Ascent chains up to ×4, embers above the climb, gold/silver/bronze medals   | done (batch 7)  |
+| 21  | Gravity Courier   | levels    | 20 → 30               | Still-air bands with no field: the courier drifts on carried speed          | done (batch 7)  |
+| 22  | Grapnel Gorge     | levels    | 20 → 30               | Cracked anchors that crumble a set time after the hook; momentum carries on | done (batch 8)  |
+| 23  | Wallrunner Relay  | levels    | 20 → 30               | Springboards: a jump from the coil launches about twice as high             | done (batch 8)  |
+| 24  | Clockwork Bridge  | levels    | 20 → 30               | Weight plates driven by the player or a dropped key that pins them down     | done (batch 8)  |
+| 25  | Glider Ridge      | levels    | 20 → 30               | Rain cells: downdraft columns that sink the glider; the cue steers round    | done (batch 9)  |
+| 26  | Burrow Rescue     | levels    | 20 → 30               | Blasting charges that open rock in a plus after a fuse; back off two tiles  | done (batch 9)  |
+| 27  | Raft Rush         | levels    | 20 → 30               | Rope ferries shuttling bank to bank; bumps judged on closing speed          | done (batch 9)  |
+| 28  | Shield Sentinel   | levels    | 20 → 30               | Ward crystals that make linked foes immune until bashed                     | done (batch 10) |
+| 29  | Dash Duelist      | levels    | 20 → 30               | Stone pillars that block attacks and steps; halls with fewer dash charges   | done (batch 10) |
+| 30  | Tether Twins      | levels    | 20 → 30               | One-way flaps: robots pass only along the arrow, the cable slips under      | done (batch 10) |
+| 31  | Vine Warden       | levels    | 20                    |                                                                             | remaining       |
+| 32  | Magnet Marauder   | levels    | 25                    |                                                                             | remaining       |
+| 33  | Echo Hunter       | levels    | 20                    |                                                                             | remaining       |
+| 34  | Frost Forge       | levels    | 22                    |                                                                             | remaining       |
+| 35  | Mimic Vault       | levels    | 22                    |                                                                             | remaining       |
+| 36  | Orbit Gardener    | levels    | 24                    |                                                                             | remaining       |
+| 37  | Comet Catcher     | levels    | 22                    |                                                                             | remaining       |
+| 38  | Conveyor Chef     | levels    | 22                    |                                                                             | remaining       |
+| 39  | Firefly Trail     | levels    | 24                    |                                                                             | remaining       |
+| 40  | Rail Switch       | levels    | 20                    |                                                                             | remaining       |
+| 41  | Tilt Lab          | levels    | 22                    |                                                                             | remaining       |
+| 42  | Snowball Siege    | levels    | 30 floors             |                                                                             | remaining       |
+| 43  | Stacksmith        | levels    | 22                    |                                                                             | remaining       |
+| 44  | Traffic Conductor | levels    | 20                    |                                                                             | remaining       |
+| 45  | Mirror Lab        | levels    | 22                    |                                                                             | remaining       |
+| 46  | Circuit Weaver    | levels    | 24                    |                                                                             | remaining       |
+| 47  | Tide Lock         | levels    | 22                    |                                                                             | remaining       |
+| 48  | Phase Tiles       | levels    | 26                    |                                                                             | remaining       |
+| 49  | Weightworks       | levels    | 24                    |                                                                             | remaining       |
+| 50  | Pixel Parkour     | Rust/WASM | endless run           | Stability, feel and touch; rebuild per docs/PARKOUR.md                      | remaining       |
 
 Level counts marked "before" come from the final-review records and must be re-checked against the source when a game's batch starts.
 

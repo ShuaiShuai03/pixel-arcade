@@ -400,4 +400,48 @@ export const POLICIES = {
       await io.hold(pick(['ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']), 500);
     },
   },
+  'shield-sentinel': {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    // The finale is a guardian level, so its status leads with the guardian's HP.
+    lastLevelPattern: /Guardian \d+\/\d+ · HP 5/,
+    async step(io, session) {
+      // Level 21 (the first ward crystal) opens from the saved progress. Blind turning and
+      // bashing never breaks the crystal, and the shots wear the sentinel down.
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 3 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space']), 400);
+    },
+  },
+  'dash-duelist': {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Level 30\/30 · HP 5 · Dash 2/,
+    async step(io, session) {
+      // Level 21 (the first pillar hall) opens from the saved progress. Blind swings and dashes
+      // walk into the telegraphs until the duelist falls.
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['Space', 'Space', 'KeyX']));
+      await io.hold(pick(['ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft']), 350);
+    },
+  },
+  'tether-twins': {
+    // Room 21 (the first flaps) has no live strip, so blind play can never lose a cell there:
+    // the session plays it blind for a fixed time and must stay error-free.
+    seconds: 90,
+    endless: true,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Room 30\/30 · Active: Red/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 4 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'KeyF', 'KeyG']), 500);
+    },
+  },
 };
