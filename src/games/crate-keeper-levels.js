@@ -321,8 +321,8 @@ export const LESSONS = Object.freeze(
       '地坑会挡路：把箱子推进去填平，再走过去。',
     ],
     [
-      'Spare crates exist to fill pits. Only the docks must be full.',
-      '多出的箱子用来填坑，只要货位全满就算完成。',
+      'Fill every pit and cover every dock to finish the room.',
+      '填平所有地坑并放满所有货位才算完成。',
     ],
     ['Choose which crate fills the pit before you push.', '推之前先选好用哪只箱子填坑。'],
     [

@@ -14,7 +14,7 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 
 | Game             | Current levels | Data             | Effort | Status                       |
 | ---------------- | -------------: | ---------------- | :----: | ---------------------------- |
-| crate-keeper     |             20 | `LEVELS`, solver |   S    | done (final review)          |
+| crate-keeper     |             30 | `LEVELS`, solver |   S    | expanded (expansion batch 6) |
 | wallrunner-relay |             20 | `COURSES`        |   S    | done (final review)          |
 | clockwork-bridge |             20 | `LEVELS`         |   S    | done (final review)          |
 | glider-ridge     |             20 | `COURSES`        |   S    | done (final review)          |
@@ -35,8 +35,8 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | orbit-invaders   |             30 | `LEVELS`         |   M    | expanded (expansion batch 4) |
 | bubble-pop       |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
 | blockfall        |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
-| gem-match        |             20 | `LEVELS`         |   M    | done (final review)          |
-| minefield        |             20 | `LEVELS`         |   M    | done (final review)          |
+| gem-match        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
+| minefield        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
 | memory-grove     |             20 | `LEVELS`         |   M    | done (final review)          |
 | gravity-courier  |             20 | `COURIER_ROOMS`  |   M    | done (final review)          |
 | grapnel-gorge    |             20 | `LEVELS`         |   M    | done (final review)          |

@@ -64,6 +64,19 @@ export function legalSwaps(board) {
   return result;
 }
 
+/** Swaps that make a match. A board without one is dead even if pods can still be shuffled. */
+export const matchingSwaps = (board) =>
+  legalSwaps(board).filter((m) => findMatches(applySwap(board, m.a, m.b)).length > 0);
+
+/** The swap a hint shows: a match first, otherwise a pod walking down towards the harvest row. */
+export function hintSwap(board) {
+  const match = matchingSwaps(board)[0];
+  if (match) return match;
+  return legalSwaps(board).find(
+    (m) => m.a.x === m.b.x && board[m.a.y][m.a.x] === POD && m.b.y === m.a.y + 1,
+  );
+}
+
 /**
  * Writes a gem into (x, y) that completes no match, scanning from a random start kind. A refill cell
  * boxed in by matching pairs on every kind keeps the start kind and simply cascades.

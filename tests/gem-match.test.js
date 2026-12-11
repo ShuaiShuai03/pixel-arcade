@@ -675,3 +675,33 @@ test('an old save that finished all twenty gardens opens the select on garden 21
   assert.equal(g.getState().level, 21);
   assert.equal(g.getState().menu, null);
 });
+
+test('the hint prefers a match, then a pod step down, and pod-only boards still remix for free', async () => {
+  const { hintSwap, matchingSwaps } = await import('../src/games/gem-match-rules.js');
+  for (const level of [22, 27, 30])
+    for (let seed = 1; seed <= 10; seed++) {
+      const h = harness({ seed }),
+        s = createGemState(h.env, level);
+      stepGem(s, 1 / 60, input([], ['KeyH']), h.env);
+      const { a, b } = s.hint;
+      assert.ok(findMatches(applySwap(s.board, a, b)).length > 0, `garden ${level} seed ${seed}`);
+    }
+  // A board whose only legal swaps move pods: the hint walks a pod down, and it counts as dead.
+  const board = Array.from({ length: 7 }, (_, y) =>
+    Array.from({ length: 7 }, (_, x) => [0, 1, 2, 3][(x + 2 * (y % 2) + (y >> 1)) % 4]),
+  );
+  board[2][3] = POD;
+  assert.equal(matchingSwaps(board).length, 0);
+  assert.deepEqual(hintSwap(board), { a: { x: 3, y: 2 }, b: { x: 3, y: 3 } });
+  const h = harness({ seed: 2 }),
+    s = createGemState(h.env, 21);
+  s.board = board.map((row) => row.slice());
+  s.mode = 'fall';
+  s.fall = { particles: [], target: s.board, time: 0, duration: 0 };
+  stepGem(s, 1 / 60, input(), h.env);
+  assert.equal(s.mode, 'mix-lift', 'a board with only pod swaps remixes for free');
+  settle(s, h.env);
+  assert.equal(s.mode, 'ready');
+  assert.ok(matchingSwaps(s.board).length);
+  assert.deepEqual(podsOf(s.board), ['3,2']);
+});

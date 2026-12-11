@@ -248,12 +248,12 @@ export const LEVELS = Object.freeze([
   garden(
     'Twin Pods',
     '双生种荚',
-    24,
+    26,
     4,
     NO_BEDS,
     [harvest(5)],
-    'Two pods ripen at once, and a new pod drops in after each harvest. Harvest 5 in 24 moves.',
-    '两个种荚同时成熟，每收获一个就会落下新种荚。24步内收获5个种荚。',
+    'Two pods ripen at once, and a new pod drops in after each harvest. Harvest 5 in 26 moves.',
+    '两个种荚同时成熟，每收获一个就会落下新种荚。26步内收获5个种荚。',
     [
       [1, 1],
       [5, 1],
@@ -344,12 +344,12 @@ export const LEVELS = Object.freeze([
   garden(
     'Pod Rush',
     '种荚冲刺',
-    26,
+    25,
     4,
     NO_BEDS,
     [harvest(8), score(5000)],
-    'Harvest 8 pods and score 5000 points in 26 moves.',
-    '26步内收获8个种荚并得到5000分。',
+    'Harvest 8 pods and score 5000 points in 25 moves.',
+    '25步内收获8个种荚并得到5000分。',
     [
       [1, 1],
       [3, 0],
@@ -359,12 +359,12 @@ export const LEVELS = Object.freeze([
   garden(
     'Seed Conservatory',
     '种子温室',
-    20,
+    19,
     4,
     ['.......', '.......', '.......', '.......', '.31313.', '.02020.', '.......'],
     [harvest(5), soil(9), collect(ROSE, 20)],
-    'Finale: harvest 5 pods, clear 9 beds and gather 20 roses in 20 moves.',
-    '终章：20步内收获5个种荚、清除9块土壤并收集20朵玫瑰。',
+    'Finale: harvest 5 pods, clear 9 beds and gather 20 roses in 19 moves.',
+    '终章：19步内收获5个种荚、清除9块土壤并收集20朵玫瑰。',
     [
       [1, 0],
       [3, 1],

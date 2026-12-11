@@ -21,9 +21,9 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | River Hop      | Hop 30 crossings of traffic, turtles, a ferry and sinking stones         | 1       |
 | Meteor Drift   | Blast through thirty-two asteroid sectors, some bent by gravity wells    | 1       |
 | Blockfall      | Build lines, dig rubble and outpace a rising floor in 30 districts       | 1       |
-| Gem Match      | Match shapes, collect specimens, and restore garden soil                 | 1       |
-| Crate Keeper   | Plan eight warehouses with animated pushes, undo, and optional hints     | 1       |
-| Minefield      | Deduce safe ground across a camp, split quarry, and ridge sectors        | 1       |
+| Gem Match      | Match shapes, restore soil and harvest seed pods in 30 gardens           | 1       |
+| Crate Keeper   | Push crates through 30 warehouses, filling pits, with undo and hints     | 1       |
+| Minefield      | Deduce safe ground in 30 fields of sectors, rubble and cross sensors     | 1       |
 | Memory Grove   | Remember free pairs, ordered pairs, and triples in three clearings       | 1       |
 | Pixel Rally    | Draft and pass through traffic and race a gold pace ghost for medals     | 1       |
 | Paddle Duel    | Win a seven-point match against a friend or a four-tier computer         | 1 or 2  |

@@ -203,8 +203,8 @@ export function inspectAction(s) {
     clue = s.field.numbers[s.cursor];
   notice(
     s,
-    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? ' cross' : ''}: clue ${clue}, ${flags} flagged, ${hidden} unmarked. ${flags > clue ? 'Too many flags.' : flags === clue ? 'C can open the unmarked neighbors.' : 'Compare nearby clues.'}`,
-    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? '十字' : ''}：线索${clue}，${flags}面旗，${hidden}未标记。${flags > clue ? '旗帜过多。' : flags === clue ? 'C可展开未标记邻格。' : '请比较附近线索。'}`,
+    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? ' cross' : ''}: clue ${clue}, ${flags} flagged, ${hidden} unmarked. ${flags > clue ? 'Too many flags.' : flags === clue ? (s.cross[s.cursor] ? 'C can open the rest of its cross.' : 'C can open the unmarked neighbors.') : 'Compare nearby clues.'}`,
+    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? '十字' : ''}：线索${clue}，${flags}面旗，${hidden}未标记。${flags > clue ? '旗帜过多。' : flags === clue ? (s.cross[s.cursor] ? 'C可展开十字范围内其余格。' : 'C可展开未标记邻格。') : '请比较附近线索。'}`,
   );
 }
 

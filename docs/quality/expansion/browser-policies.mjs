@@ -1,6 +1,16 @@
 // Per-game input policies for browser-check.mjs. Each step uses only real input (keys on
 // desktop, touch buttons or canvas taps on a phone) and must eventually reach a win or loss.
+import { LEVELS as CRATE_ROOMS } from '../../../src/games/crate-keeper-levels.js';
+import { solveLevel } from '../../../src/games/crate-keeper-solver.js';
+
 let tick = 0;
+/** A fixed pseudo-random key stream, so blind policies replay identically. */
+let seed = 7;
+const pick = (keys) => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return keys[seed % keys.length];
+};
+const crateQueues = new Map();
 export const POLICIES = {
   starbreaker: {
     seconds: 300,
@@ -182,6 +192,66 @@ export const POLICIES = {
       // Hard-drop every piece where it spawns: the stack and the rising floor reach the roof.
       await io.press('Space');
       await io.wait(250);
+    },
+  },
+  'gem-match': {
+    seconds: 400,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Seed Conservatory 30\/30/,
+    async step(io) {
+      // Blind swaps: move the cursor, select, then swap toward a random neighbour. Landed swaps
+      // spend moves until the garden runs out.
+      const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'];
+      await io.press(pick(arrows));
+      await io.press('Space');
+      await io.press(pick(arrows));
+      await io.press('Space');
+      await io.wait(1100);
+    },
+  },
+  minefield: {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Cross Summit 30\/30/,
+    async step(io) {
+      // Blind reveals around the board: the safe opening, then guesses until a mine goes off.
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']));
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']));
+      await io.press('Space');
+      await io.wait(150);
+    },
+  },
+  'crate-keeper': {
+    seconds: 500,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Warehouse 30\/30/,
+    selectKey: 'Enter',
+    async step(io, session) {
+      // Plays the proven push path of each pit room in turn, then Next, through room 30.
+      const status = (await io.status()) ?? '',
+        room = Number(/(?:Warehouse|仓库) (\d+)\/30/.exec(status)?.[1]);
+      let q = crateQueues.get(session.name);
+      // The saved progress opens the select on room 21: the first step starts it.
+      if (!q) {
+        crateQueues.set(session.name, { room: 0, keys: [] });
+        await io.press('Enter');
+        return io.wait(400);
+      }
+      if (/Complete|已完成/.test(status)) {
+        crateQueues.set(session.name, { room: 0, keys: [] });
+        await io.press('Enter');
+        return io.wait(400);
+      }
+      if (q.room !== room) {
+        q = { room, keys: solveLevel(CRATE_ROOMS[room - 1]) };
+        crateQueues.set(session.name, q);
+      }
+      const key = q.keys.shift();
+      if (key) await io.press(key);
+      await io.wait(170);
     },
   },
 };

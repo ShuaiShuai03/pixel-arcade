@@ -9,6 +9,7 @@ import {
   searchLevel,
   solveLevel,
   walkPath,
+  roomDone,
 } from './crate-keeper-solver.js';
 import { LEVELS, LEVEL_COUNT, LESSONS, PAR_PUSHES, roomScore } from './crate-keeper-levels.js';
 import { MENU_COLUMNS, drawMenu, menuTarget } from './crate-keeper-menu.js';
@@ -125,7 +126,7 @@ export function createGame(env) {
     facing = { dx: 0, dy: 1 },
     dead = deadSquares(state);
 
-  const done = () => state.goals.every((g) => state.crates.includes(g));
+  const done = () => roomDone(state);
   const trapped = () => state.crates.filter((c) => dead.includes(c));
   const clearQueue = () => {
     pending = null;

@@ -38,6 +38,9 @@ export function adjacent(s, index, dx, dy) {
 export const cellPoint = (s, index) => ({ x: index % s.w, y: Math.floor(index / s.w) });
 
 const pitsOf = (s) => s.pits ?? [];
+/** A room is done when every dock holds a crate and every pit is filled. Each crate must end on a
+ *  dock or in a pit, which is what makes the dead-square pruning below sound. */
+export const roomDone = (s) => pitsOf(s).length === 0 && s.goals.every((g) => s.crates.includes(g));
 /** A crate pushed into an open pit fills it: both are gone and the square becomes floor. */
 function pushed(state, crate, to) {
   if (!pitsOf(state).includes(to))
@@ -112,7 +115,7 @@ export function searchLevel(level, maxNodes = 80000) {
   for (; head < queue.length && head < maxNodes; head++) {
     const node = queue[head],
       { state } = node;
-    if (state.goals.every((g) => state.crates.includes(g)))
+    if (roomDone(state))
       return { status: 'solved', path: keysOf(node), pushes: node.pushes, nodes: head + 1 };
     if (state.crates.some((c) => dead.has(c))) continue;
     const paths = reach(state),

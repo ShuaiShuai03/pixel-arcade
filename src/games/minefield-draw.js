@@ -54,9 +54,9 @@ export const noticeFits = (message, lang) => {
 
 /** A cross sensor wears a plus: centred while covered or blank, in the corner beside its number. */
 function crossMark(ctx, x, y, c, corner, open) {
-  const cx = corner ? x + 7 : x + c / 2,
-    cy = corner ? y + 7 : y + c / 2,
-    arm = corner ? 3 : 5;
+  const cx = corner ? x + 4 : x + c / 2,
+    cy = corner ? y + 4 : y + c / 2,
+    arm = corner ? 2 : 5;
   ctx.fillStyle = open ? '#e6c56f' : '#5b5a3c';
   ctx.fillRect(cx - arm, cy - 1, arm * 2, 2);
   ctx.fillRect(cx - 1, cy - arm, 2, arm * 2);
@@ -291,7 +291,7 @@ export function drawMenu(ctx, env, menu) {
       ctx,
       env.t('Locked fields open as you clear them', '通关后解锁更多勘探地'),
       240,
-      218,
+      220,
       '#8aa09a',
       9,
       'center',

@@ -12,7 +12,13 @@ import {
   meta,
 } from '../src/games/crate-keeper.js';
 import { LEVEL_COUNT, PAR_PUSHES, TITLES, LESSONS } from '../src/games/crate-keeper-levels.js';
-import { reach, walkPath } from '../src/games/crate-keeper-solver.js';
+import {
+  reach,
+  walkPath,
+  adjacent,
+  roomDone,
+  DIRECTIONS,
+} from '../src/games/crate-keeper-solver.js';
 import { roomScore } from '../src/games/crate-keeper-levels.js';
 import { MENU_COLUMNS, menuCell } from '../src/games/crate-keeper-menu.js';
 import { harness, input, mockContext } from './harness.js';
@@ -717,11 +723,8 @@ test('Crate Keeper pits stop the worker, swallow a pushed crate and become floor
   assert.ok(!deadSquares(s).includes(10), 'a pit is a place a crate may go');
   const result = searchLevel(room);
   assert.equal(result.status, 'solved');
-  assert.equal(
-    result.pushes,
-    3,
-    'only the docks must be full: here the spare crate docks and the pit stays',
-  );
+  assert.equal(result.pushes, 4, 'the pit must be filled as well as the dock');
+  assert.equal(roomDone({ ...s, crates: [12, 17] }), false, 'a covered dock beside an open pit');
 });
 
 test('Crate Keeper a crate sinks into a pit with one push, draws while sinking and undo lifts it out', () => {
@@ -761,4 +764,47 @@ test('Crate Keeper an old save that cleared all twenty rooms opens the select on
   tap(g, 'Enter');
   assert.equal(g.getState().level, 21);
   assert.ok(g.getState().pits.length > 0);
+});
+
+test('Crate Keeper pit-room pars match a search with no dead-square pruning', () => {
+  for (let i = 20; i < LEVEL_COUNT; i++) {
+    let frontier = [parseLevel(LEVELS[i])],
+      depth = 0,
+      found = null;
+    const seen = new Set();
+    while (frontier.length && found === null) {
+      const next = [];
+      for (const st of frontier) {
+        if (roomDone(st)) {
+          found = depth;
+          break;
+        }
+        const paths = reach(st),
+          sig = `${st.crates}|${st.pits}|${Math.min(...paths.keys())}`;
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        for (const c of st.crates)
+          for (const [, dx, dy] of DIRECTIONS) {
+            const behind = adjacent(st, c, -dx, -dy),
+              to = adjacent(st, c, dx, dy);
+            if (to < 0 || !paths.has(behind) || st.walls.includes(to) || st.crates.includes(to))
+              continue;
+            const pit = st.pits.includes(to);
+            next.push({
+              ...st,
+              player: c,
+              crates: pit
+                ? st.crates.filter((x) => x !== c)
+                : st.crates.map((x) => (x === c ? to : x)).sort((a, b) => a - b),
+              pits: pit ? st.pits.filter((p) => p !== to) : st.pits,
+            });
+          }
+      }
+      if (found === null) {
+        frontier = next;
+        depth++;
+      }
+    }
+    assert.equal(found, PAR_PUSHES[i], `room ${i + 1}`);
+  }
 });

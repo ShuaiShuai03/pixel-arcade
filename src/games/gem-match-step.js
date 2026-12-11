@@ -6,7 +6,8 @@ import {
   validCell,
   findMatches,
   applySwap,
-  legalSwaps,
+  matchingSwaps,
+  hintSwap,
   chooseColor,
   makeBoard,
   POD,
@@ -37,7 +38,7 @@ function podBoard(random, kinds, cells) {
   for (let attempt = 0; attempt < 24; attempt++) {
     board = makeBoard(random, kinds);
     for (const [x, y] of cells) board[y][x] = POD;
-    if (!cells.length || legalSwaps(board).length) break;
+    if (!cells.length || matchingSwaps(board).length) break;
   }
   return board;
 }
@@ -122,7 +123,7 @@ function stable(s, env) {
     return;
   }
   if (s.moves <= 0) return end(s, env, false);
-  if (legalSwaps(s.board).length) s.mode = 'ready';
+  if (matchingSwaps(s.board).length) s.mode = 'ready';
   else startMix(s, env);
 }
 export function saveUnlocked(progress, level) {
@@ -300,8 +301,7 @@ function handleInput(s, input, env) {
   }
   if (s.mode !== 'ready') return;
   if (input.pressed('KeyH')) {
-    const choices = legalSwaps(s.board);
-    s.hint = choices[0];
+    s.hint = hintSwap(s.board) ?? null;
     s.hintTime = HINT_SECONDS;
     return feedback(s, 'hint', env);
   }
