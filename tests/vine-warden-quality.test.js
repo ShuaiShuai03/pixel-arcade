@@ -38,7 +38,7 @@ function openLevel(level, { seed = 1, lang = 'en' } = {}) {
 // its own last action to finish before looking again.
 function wants(s) {
   const open = (c, r) =>
-    !'#h'.includes(s.tiles[r]?.[c] ?? '#') && !s.plants.some((p) => p.c === c && p.r === r);
+    !'#hL'.includes(s.tiles[r]?.[c] ?? '#') && !s.plants.some((p) => p.c === c && p.r === r);
   const covered = new Set();
   s.plants
     .filter((p) => !p.spent)
@@ -46,11 +46,43 @@ function wants(s) {
   const bench = s.plants
     .filter((p) => p.spent && !p.busy)
     .map((p) => ({ kind: 'harvest', c: p.c, r: p.r, bonus: 5 }));
+  // the prompt says when the lane lever would send pests past live roots
+  if (s.prompt.key === 'lever')
+    bench.push({ kind: 'lever', c: s.lever.c, r: s.lever.r, bonus: 12 });
   if (s.seeds === 0) {
     s.plants
       .filter((p) => p.stage === 3 && !p.busy && !p.spent)
       .forEach((p) => bench.push({ kind: 'harvest', c: p.c, r: p.r, bonus: 0 }));
     return { bench, open };
+  }
+  // with a lane lever, only road on a shortest gate-to-bloom walk counts triple (a shut lane
+  // gate '=' blocks pests; the shut lane is a dead end seen from the bloom)
+  const reach = new Set();
+  const flood = (c0, r0) => {
+    const dist = new Map([[`${c0},${r0}`, 0]]);
+    const queue = [[c0, r0]];
+    for (let i = 0; i < queue.length; i++) {
+      const [c, r] = queue[i];
+      for (const [dx, dy] of DIR4) {
+        const k = `${c + dx},${r + dy}`;
+        if (dist.has(k) || !'.Gh'.includes(s.tiles[r + dy]?.[c + dx] ?? '#')) continue;
+        dist.set(k, dist.get(`${c},${r}`) + 1);
+        queue.push([c + dx, r + dy]);
+      }
+    }
+    return dist;
+  };
+  const ends = [];
+  s.tiles.forEach((row, r) =>
+    [...row].forEach((ch, c) => 'Gh'.includes(ch) && ends.push([c, r, ch])),
+  );
+  const [hc, hr] = ends.find((e) => e[2] === 'h');
+  const toBloom = flood(hc, hr);
+  for (const [gc, gr, ch] of ends) {
+    if (ch !== 'G') continue;
+    const fromGate = flood(gc, gr);
+    const total = fromGate.get(`${hc},${hr}`);
+    for (const [k, d] of fromGate) if (d + (toBloom.get(k) ?? Infinity) === total) reach.add(k);
   }
   for (let r = 0; r < s.tiles.length; r++) {
     for (let c = 0; c < s.tiles[r].length; c++) {
@@ -58,10 +90,11 @@ function wants(s) {
       const zone = [];
       for (let dr = -1; dr <= 1; dr++)
         for (let dc = -1; dc <= 1; dc++)
-          if ('.G'.includes(s.tiles[r + dr]?.[c + dc] ?? '#')) zone.push(`${c + dc},${r + dr}`);
+          if ('.G='.includes(s.tiles[r + dr]?.[c + dc] ?? '#')) zone.push(`${c + dc},${r + dr}`);
       if (zone.length) {
-        const bare = zone.filter((k) => !covered.has(k)).length;
-        bench.push({ kind: 'plant', c, r, bonus: bare * 3 });
+        const bare = zone.filter((k) => !covered.has(k));
+        const live = s.lever ? bare.filter((k) => reach.has(k)).length : bare.length;
+        bench.push({ kind: 'plant', c, r, bonus: live * 3 + (bare.length - live) });
       }
     }
   }
@@ -173,6 +206,8 @@ function promptWants(s) {
   if (key === 'harvestSpent') return { bench: harvest(grown.filter((p) => p.spent)), open };
   if (key === 'harvestIdle') return { bench: harvest(grown.filter((p) => p.idle)), open };
   if (key === 'harvestNone' || key === 'harvestFull') return { bench: harvest(grown), open };
+  if (key === 'lever')
+    return { bench: [{ kind: 'lever', c: s.lever.c, r: s.lever.r, bonus: 0 }], open };
   if (!['plant', 'bare', 'tip'].includes(key)) return { bench: [], open };
   const ahead = new Set(
     s.pests.filter((v) => v.bare).flatMap((v) => v.route.map((t) => `${t.c},${t.r}`)),
@@ -253,11 +288,18 @@ const textWidth = (text, size) =>
   [...text].reduce((sum, ch) => sum + (CJK.test(ch) ? size : size * 0.62), 0);
 
 test('quality: there are 20 data-driven levels on a teaching, combination and mastery curve', () => {
-  assert.equal(LEVEL_COUNT, 20);
+  assert.equal(LEVEL_COUNT, 30);
   assert.equal(LEVELS.length, LEVEL_COUNT);
   assert.deepEqual(
     LEVELS.map((l) => l.tier),
-    [...Array(7).fill('teach'), ...Array(7).fill('combo'), ...Array(6).fill('master')],
+    [
+      ...Array(7).fill('teach'),
+      ...Array(7).fill('combo'),
+      ...Array(6).fill('master'),
+      ...Array(2).fill('teach'),
+      ...Array(5).fill('combo'),
+      ...Array(3).fill('master'),
+    ],
   );
   assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, LEVEL_COUNT);
   assert.equal(new Set(LEVELS.map((l) => l.map.join(''))).size, LEVEL_COUNT);
@@ -273,7 +315,8 @@ test('quality: there are 20 data-driven levels on a teaching, combination and ma
   assert.ok(mean('master', gap) < mean('combo', gap) && mean('combo', gap) < mean('teach', gap));
   assert.ok(mean('master', gateCount) > mean('combo', gateCount));
   assert.ok(LEVELS.slice(0, 3).every((l) => kindsOf(l).size === 1));
-  assert.ok(LEVELS.slice(14).every((l) => kindsOf(l).size >= 2));
+  assert.ok(LEVELS.slice(14, 20).every((l) => kindsOf(l).size >= 2));
+  assert.ok(LEVELS.slice(22).every((l) => kindsOf(l).size >= 2));
   assert.ok(LEVELS.every((l) => l.spawns.length >= 8 && l.seeds >= 2 && l.health >= 4));
 });
 
@@ -314,7 +357,7 @@ test('quality: every map is legal, every gate reaches the bloom and every soil t
     const tag = `level ${i + 1}`;
     assert.equal(level.map.length, 11, tag);
     assert.ok(
-      level.map.every((row) => row.length === 20 && /^[#wsGh.]+$/.test(row)),
+      level.map.every((row) => row.length === 20 && /^[#wsGh.abL]+$/.test(row)),
       tag,
     );
     assert.ok(
@@ -331,9 +374,11 @@ test('quality: every map is legal, every gate reaches the bloom and every soil t
     assert.ok(gates.length >= 1 && level.spawns.every((e) => gates[e[1]]), tag);
     for (const g of gates) {
       assert.ok(g.c === 0 || g.c === 19, `${tag}: gates sit on the garden edge`);
-      assert.ok(reach(level, g, (ch) => '.Gh'.includes(ch)).has(`${heart.c},${heart.r}`), tag);
+      // a lane lever opens lane A or lane B: the bloom must be reachable either way
+      for (const walk of level.map.join('').includes('L') ? ['.Gha', '.Ghb'] : ['.Gh'])
+        assert.ok(reach(level, g, (ch) => walk.includes(ch)).has(`${heart.c},${heart.r}`), tag);
     }
-    const walkable = reach(level, level.start, (ch) => !'#h'.includes(ch));
+    const walkable = reach(level, level.start, (ch) => !'#hL'.includes(ch));
     assert.ok(
       'ws'.includes(level.map[level.start.r][level.start.c]),
       `${tag}: starts on a walkway`,
@@ -347,7 +392,7 @@ test('quality: every map is legal, every gate reaches the bloom and every soil t
       [...row].filter((ch, c) => {
         if (ch !== 's') return false;
         return [-1, 0, 1].some((dr) =>
-          [-1, 0, 1].some((dc) => '.G'.includes(level.map[r + dr]?.[c + dc] ?? '#')),
+          [-1, 0, 1].some((dc) => '.Gab'.includes(level.map[r + dr]?.[c + dc] ?? '#')),
         );
       }),
     );
@@ -424,6 +469,26 @@ test('quality: tips only name what the level really contains, and each pest is t
   assert.ok(/dense stream/.test(tip(12)) && gap(level(12)) <= 3);
   assert.ok(/Little soil/.test(tip(10)) && level(10).seeds === 2);
   assert.ok(/6s/.test(tip(1)) && /6 seconds/.test(meta.description.en));
+  // levels 21-30: the lane lever
+  const lever = (n) => level(n).map.join('').includes('L');
+  assert.ok(
+    LEVELS.slice(20).every((l, i) => lever(i + 21)) &&
+      !LEVELS.slice(0, 20).some((l, i) => lever(i + 1)),
+  );
+  assert.ok(/X at the lever/.test(tip(21)) && /lever/.test(meta.description.en));
+  assert.ok(/Roots spent\? Pull the lever/.test(tip(22)));
+  assert.ok(/Weevils/.test(tip(23)) && count(23, 'weevil') > 6);
+  assert.ok(/Hoppers/.test(tip(24)) && count(24, 'hopper') > level(24).spawns.length / 2);
+  assert.ok(/Two gates/.test(tip(25)) && gateCount(level(25)) === 2);
+  assert.ok(/Only 2 seeds and 4 health/.test(tip(26)) && level(26).seeds === 2);
+  assert.ok(/dense stream/.test(tip(27)) && gap(level(27)) <= 3);
+  assert.ok(/Three gates, one lever/.test(tip(28)) && gateCount(level(28)) === 3);
+  assert.ok(/both gates/.test(tip(29)) && gateCount(level(29)) === 2 && count(29, 'weevil') > 8);
+  assert.ok(
+    /three gates, three kinds, one lever/.test(tip(30)) &&
+      gateCount(level(30)) === 3 &&
+      kindsOf(level(30)).size === 3,
+  );
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -441,6 +506,7 @@ test('quality: a 0.25 s and a 0.35 s reaction-limited player clear every level a
         assert.ok(r.seconds < 140, `${tag} took ${r.seconds}s`);
         assert.equal(r.h.ends.length, level === LEVEL_COUNT ? 1 : 0, tag);
         if (hz === 60 && delay === 0.35) damage.set(level, r.state.healthMax - r.lowest);
+        if (level > 20) assert.ok(r.state.stats.flips >= 1, `${tag} pulled the lane lever`);
       }
     }
   }
@@ -449,6 +515,8 @@ test('quality: a 0.25 s and a 0.35 s reaction-limited player clear every level a
     (to - from + 1);
   assert.ok(mean(15, 20) > mean(8, 14), `mastery ${mean(15, 20)} vs combination ${mean(8, 14)}`);
   assert.ok(mean(8, 14) >= mean(1, 7), `combination ${mean(8, 14)} vs teaching ${mean(1, 7)}`);
+  assert.ok(mean(28, 30) > mean(23, 27), `lever mastery ${mean(28, 30)} vs ${mean(23, 27)}`);
+  assert.ok(mean(23, 27) > mean(21, 22), `lever combination ${mean(23, 27)} vs ${mean(21, 22)}`);
 });
 
 test('quality: a casual player who follows the prompts clears the teaching levels', () => {
@@ -645,8 +713,9 @@ test('quality: the level select lists the saved progress, starts the chosen leve
     [7.9, 7],
     [-4, 1],
     [0, 1],
-    [1e9, 21],
+    [1e9, 30],
     [21, 21],
+    [31, 30],
     ['9', 9],
     [NaN, 1],
     [undefined, 1],
@@ -658,11 +727,12 @@ test('quality: the level select lists the saved progress, starts the chosen leve
     h.env.progress = store(raw);
     const s = createGame(h.env).getState();
     assert.equal(s.unlocked, expected, String(raw));
+    assert.equal(s.completed, raw === 1e9 || raw === 31, String(raw));
     assert.equal(s.menu === null, expected === 1, String(raw));
     if (s.menu)
       assert.deepEqual(
         [s.menu.cursor, s.menu.total, s.menu.columns],
-        [Math.min(expected, 20), 20, MENU_COLUMNS],
+        [expected, LEVEL_COUNT, MENU_COLUMNS],
       );
   }
 
@@ -672,7 +742,7 @@ test('quality: the level select lists the saved progress, starts the chosen leve
   g.update(1 / 60, press('ArrowLeft'));
   assert.equal(g.getState().menu.cursor, 11);
   g.update(1 / 60, press('ArrowUp'));
-  assert.equal(g.getState().menu.cursor, 6);
+  assert.equal(g.getState().menu.cursor, 5);
   g.update(1 / 60, press('KeyD'));
   g.update(1 / 60, press('ArrowDown'));
   assert.equal(g.getState().menu.cursor, 12, 'the cursor cannot pass the unlocked level');
@@ -834,7 +904,7 @@ test('quality: the final level ends the game exactly once with an EN or ZH win, 
     drive(g, h, { stop: () => false });
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
-    assert.match(h.ends[0].message, lang === 'zh' ? CJK : /^All twenty gardens are safe/);
+    assert.match(h.ends[0].message, lang === 'zh' ? CJK : /^All thirty gardens are safe/);
     assert.ok(h.sounds.includes('win'));
     const done = structuredClone(g.getState());
     assert.equal(done.phase, 'won');
@@ -912,17 +982,17 @@ test('quality: every action has a keyboard and a touch route, and no reserved ke
   ]) {
     assert.doesNotThrow(() => g.update(1 / 60, input(held, pressed)));
   }
-  assert.match(meta.description.en, /20 levels/);
-  assert.match(meta.description.zh, /20个关卡/);
+  assert.match(meta.description.en, /30 levels/);
+  assert.match(meta.description.zh, /30个关卡/);
 });
 
-test('quality: after the last level is cleared the select shows every cell, level 20 included, as cleared', () => {
+test('quality: after the last level is cleared the select shows every cell, the last level included, as cleared', () => {
   const saved = [];
   const { g, h } = openLevel(LEVEL_COUNT);
   h.env.progress.unlock = (n) => saved.push(n);
   drive(g, h, { stop: () => false });
   assert.equal(g.getState().phase, 'won');
-  assert.deepEqual(saved, [21]);
+  assert.deepEqual(saved, [LEVEL_COUNT + 1]);
   for (const lang of ['en', 'zh']) {
     const done = harness({ lang });
     done.env.progress = store(LEVEL_COUNT + 1);
@@ -933,9 +1003,12 @@ test('quality: after the last level is cleared the select shows every cell, leve
     const menu = createGame(done.env);
     menu.draw(ctx);
     assert.equal(menu.getState().menu.cursor, LEVEL_COUNT);
-    assert.equal(texts.filter((x) => x === (lang === 'zh' ? '已通关' : 'CLEARED')).length, 20);
+    assert.equal(
+      texts.filter((x) => x === (lang === 'zh' ? '已通关' : 'CLEARED')).length,
+      LEVEL_COUNT,
+    );
     menu.update(1 / 60, press('Space'));
-    assert.equal(menu.getState().level, LEVEL_COUNT, 'level 20 can be replayed');
+    assert.equal(menu.getState().level, LEVEL_COUNT, 'the last level can be replayed');
   }
 });
 
@@ -965,4 +1038,35 @@ test('quality: Space pressed in the same frame as a direction tap acts on the ne
   assert.deepEqual(after.player.facing, { dx: 0, dy: -1 });
   assert.equal(after.stats.planted, 1);
   assert.equal(after.seeds, before.seeds - 1);
+});
+
+test('quality: an old save from the twenty-level garden opens the first lever level', () => {
+  const h = harness();
+  h.env.progress = store(21);
+  const g = createGame(h.env);
+  const s = g.getState();
+  assert.equal(s.menu.cursor, 21);
+  assert.equal(s.completed, false);
+  g.update(1 / 60, press('Space'));
+  assert.equal(g.getState().level, 21);
+  assert.ok(g.getState().lever, 'level 21 has the lane lever');
+});
+
+test('quality: the lane lever is needed: a planter who never pulls it loses the bare-lane levels', () => {
+  const noLever = (s) => {
+    const w = wants(s);
+    return { ...w, bench: w.bench.filter((t) => t.kind !== 'lever') };
+  };
+  for (const level of [21, 23, 24, 26, 27, 28, 29, 30]) {
+    const r = playLevel(level, { hz: 60, delay: 0.25, pick: noLever });
+    assert.equal(r.cleared, false, `level ${level} without the lever`);
+  }
+});
+
+test('quality: every level-select cell fits the canvas above the info panel', () => {
+  for (const n of LEVEL_NUMBERS) {
+    const q = menuCell(n);
+    assert.ok(q.x >= 2 && q.x + q.w + 2 <= 480 && q.y >= 26 && q.y + q.h + 2 <= 214, `cell ${n}`);
+    assert.ok(q.w >= 44 && q.h >= 30, `cell ${n} is tappable`);
+  }
 });

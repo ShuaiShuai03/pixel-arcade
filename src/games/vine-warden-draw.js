@@ -33,6 +33,8 @@ import {
   drawFloor,
   drawGate,
   drawHeart,
+  drawLever,
+  drawTrellis,
   drawWall,
   hash,
   leaf,
@@ -40,6 +42,7 @@ import {
 } from './vine-warden-art.js';
 import { pestRoute, isBare } from './vine-warden-route.js';
 import { promptText } from './vine-warden-prompts.js';
+import { LANE_SHUT } from './vine-warden-lanes.js';
 import { LEVELS } from './vine-warden-levels.js';
 
 function drawRootTiles(ctx, s, plant, stage) {
@@ -151,6 +154,7 @@ export function targetKind(s) {
   const plant = plantAt(s, c, r);
   if (plant) return stageOf(plant) === 3 && plant.grip === null ? 'harvest' : 'busy';
   if (tileAt(s, c, r) === 's') return s.seeds > 0 ? 'plant' : 'busy';
+  if (tileAt(s, c, r) === 'L') return 'lever';
   return 'none';
 }
 
@@ -177,9 +181,13 @@ function drawBareRoutes(ctx, s) {
 function drawCursor(ctx, s) {
   const { c, r } = facingOf(s.player);
   if (!inGrid(c, r)) return;
-  const color = { plant: '#7cff8a', harvest: '#ffd24a', busy: '#ff9a5a', none: '#c0c8d0' }[
-    targetKind(s)
-  ];
+  const color = {
+    plant: '#7cff8a',
+    harvest: '#ffd24a',
+    busy: '#ff9a5a',
+    lever: '#7ad0ff',
+    none: '#c0c8d0',
+  }[targetKind(s)];
   const x = c * TILE;
   const y = TOP + r * TILE;
   ctx.fillStyle = color;
@@ -214,15 +222,15 @@ function drawHud(ctx, s, env, prompt) {
   ctx.fillRect(0, 0, 480, TOP);
   ctx.fillRect(0, FIELD_BOTTOM, 480, 320 - FIELD_BOTTOM);
   text(ctx, `${env.t('Level', '关卡')} ${s.level}/${LEVELS.length}`, 6, 6, '#ffe36a', 14);
-  text(ctx, `${env.t('Seeds', '种子')} ${s.seeds}`, 100, 6, '#c8e87a', 14);
-  text(ctx, env.t('Health', '生命'), 172, 6, '#ff9ab8', 14);
+  text(ctx, `${env.t('Seeds', '种子')} ${s.seeds}`, 108, 6, '#c8e87a', 14);
+  text(ctx, env.t('Health', '生命'), 176, 6, '#ff9ab8', 14);
   const maxHealth = s.def.health;
   for (let i = 0; i < maxHealth; i++) {
     ctx.fillStyle = i < s.health ? '#ff4d6d' : '#3a2a30';
-    ctx.fillRect(224 + i * 12, 8, 9, 9);
+    ctx.fillRect(230 + i * 12, 8, 9, 9);
   }
   const left = s.def.spawns.length - s.resolved;
-  text(ctx, `${env.t('Pests', '害虫')} ${left}`, 292, 6, '#d19cf5', 14);
+  text(ctx, `${env.t('Pests', '害虫')} ${left}`, 298, 6, '#d19cf5', 14);
   const due = s.def.spawns[s.spawned];
   const next =
     s.clear > 0
@@ -250,8 +258,15 @@ export function render(ctx, s, env) {
       const x = c * TILE;
       const y = TOP + r * TILE;
       if (ch === '#') drawWall(ctx, c, r, x, y);
-      else {
+      else if (ch === 'L') {
+        drawFloor(ctx, 'w', c, r, x, y);
+        drawLever(ctx, x, y, s.openLane);
+      } else if (ch === LANE_SHUT) {
+        drawFloor(ctx, '.', c, r, x, y);
+        drawTrellis(ctx, x, y, false);
+      } else {
         drawFloor(ctx, ch === 'G' || ch === 'h' ? '.' : ch, c, r, x, y);
+        if (s.lanes[s.openLane].some((t) => t.c === c && t.r === r)) drawTrellis(ctx, x, y, true);
         if (ch === 'G') drawGate(ctx, x, y);
         if (ch === 'h') drawHeart(ctx, x, y, s.heartFlash > 0, s.ticks);
       }
