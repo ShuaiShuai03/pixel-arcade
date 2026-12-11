@@ -7,6 +7,7 @@ import {
   STEP,
   COLS,
   ROWS,
+  blastable,
   centerOf,
   drainRate,
   findSpans,
@@ -15,6 +16,7 @@ import {
   inGrid,
   levelOf,
   onLift,
+  playerInBlast,
   route,
   waitingBy,
   walkable,
@@ -43,6 +45,8 @@ function loadLevel(s, index) {
     lift,
     oxygen: 100,
     beams: level.beams,
+    charges: level.charges ?? 0,
+    blasts: [],
     lives: RULES.lives,
     crack: {},
     fx: [],
@@ -82,7 +86,17 @@ export function newState(index = 0) {
     cleared: 0,
     ticks: 0,
     acc: 0,
-    stats: { digs: 0, braces: 0, calls: 0, rescued: 0, collapses: 0, hits: 0, tanks: 0 },
+    stats: {
+      digs: 0,
+      braces: 0,
+      calls: 0,
+      rescued: 0,
+      collapses: 0,
+      hits: 0,
+      tanks: 0,
+      charges: 0,
+      blasts: 0,
+    },
   };
   loadLevel(s, index);
   return s;
@@ -121,11 +135,12 @@ function hurt(s, cause, emit) {
     s.phase = 'lost';
     return;
   }
-  setMessage(
-    s,
-    cause === 'air' ? 'Out of air! Hauled up' : 'Cave-in! Back at the lift',
-    cause === 'air' ? '氧气耗尽！被拉回地面' : '塌方！已回到升降梯',
-  );
+  const says = {
+    air: ['Out of air! Hauled up', '氧气耗尽！被拉回地面'],
+    cave: ['Cave-in! Back at the lift', '塌方！已回到升降梯'],
+    blast: ['Caught in the blast! Back at the lift', '被炸到了！已回到升降梯'],
+  }[cause];
+  setMessage(s, ...says);
 }
 
 function wakeMiner(s, emit) {
@@ -162,7 +177,7 @@ function digAction(s, emit) {
   const tc = p.c + p.facing.dx;
   const tr = p.r + p.facing.dy;
   const ch = inGrid(tc, tr) ? s.grid[tr][tc] : ' ';
-  if (ch === 'R') return setMessage(s, 'Solid rock: dig around it', '岩石挖不动：绕过它');
+  if (ch === 'R') return lightCharge(s, tc, tr, emit);
   if (!DIGGABLE.includes(ch)) return;
   s.grid[tr][tc] = ch === 'W' ? 'V' : 'D';
   s.oxygen = Math.max(0, s.oxygen - levelOf(s).digCost);
@@ -170,6 +185,50 @@ function digAction(s, emit) {
   s.stats.digs++;
   emit('move');
   addFx(s, centerOf(tc, tr).x, centerOf(tc, tr).y, '#8a6a4a', 7);
+}
+
+// Space at rock with a charge in hand sets a lit charge in it; without one the rock stays.
+function lightCharge(s, c, r, emit) {
+  if (s.blasts.some((b) => b.c === c && b.r === r))
+    return setMessage(s, 'The charge is lit: back off!', '炸药已点燃：快后退！');
+  if (!blastable(s, c, r) || s.charges <= 0) {
+    if (levelOf(s).charges && blastable(s, c, r))
+      return setMessage(s, 'No charges: restock at the lift', '没有炸药：去升降梯补充');
+    return setMessage(s, 'Solid rock: dig around it', '岩石挖不动：绕过它');
+  }
+  s.charges--;
+  s.blasts.push({ c, r, t: RULES.blastTicks });
+  s.stats.charges++;
+  s.player.dig = RULES.digTicks;
+  emit('move');
+  setMessage(s, 'Charge lit! Get two tiles away', '炸药已点燃！离开两格远');
+}
+// A charge going off shatters its rock tile and any rock or rubble beside it (never the bedrock
+// floor or the surface; soft earth only shakes), and throws anyone within one tile to the lift.
+function detonate(s, b, emit) {
+  for (const [dc, dr] of [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
+    const c = b.c + dc,
+      r = b.r + dr;
+    if (!inGrid(c, r) || r === 0 || r === ROWS - 1 || !'RB'.includes(s.grid[r][c])) continue;
+    s.grid[r][c] = 'D';
+    addFx(s, centerOf(c, r).x, centerOf(c, r).y, dc || dr ? '#8a7a6a' : '#ffb347', 3, 60);
+  }
+  s.stats.blasts++;
+  if (playerInBlast(s, b)) hurt(s, 'blast', emit);
+  else emit('hit');
+}
+function updateBlasts(s, emit) {
+  if (!s.blasts.length) return;
+  for (const b of s.blasts) b.t--;
+  const due = s.blasts.filter((b) => b.t <= 0);
+  s.blasts = s.blasts.filter((b) => b.t > 0);
+  for (const b of due) if (s.phase === 'playing') detonate(s, b, emit);
 }
 
 function movePlayer(s, dir, emit) {
@@ -222,6 +281,10 @@ function tileEffects(s, emit) {
   if (onLift(s) && s.beams < levelOf(s).beams) {
     s.beams = levelOf(s).beams;
     if (!s.message) setMessage(s, 'Beams restocked', '支架已补充');
+  }
+  if (onLift(s) && s.charges < (levelOf(s).charges ?? 0)) {
+    s.charges = levelOf(s).charges;
+    if (!s.message) setMessage(s, 'Charges restocked', '炸药已补充');
   }
 }
 
@@ -341,6 +404,7 @@ function tick(s, dir, emit) {
   s.latch.use = Math.max(0, s.latch.use - 1);
   movePlayer(s, dir, emit);
   tileEffects(s, emit);
+  updateBlasts(s, emit);
   updateCeilings(s, emit);
   if (s.phase === 'playing') updateOxygen(s, emit);
   if (s.phase === 'playing') updateMiners(s, emit);
