@@ -16,7 +16,7 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Iron Bastion   | Defend a beacon against three waves of enemy tanks                      | 1       |
 | Sky Raiders    | Dodge incoming fire and defeat the carrier fleet                        | 1       |
 | Neon Snake     | Preserve your growing body through three gardens, gates and underpasses | 1       |
-| Starbreaker    | Break through three orbital brick fields                                | 1       |
+| Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults      | 1       |
 | Orbit Invaders | Protect the moon colony through four formations                         | 1       |
 | River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry   | 1       |
 | Meteor Drift   | Thrust, turn, and blast through five asteroid sectors                   | 1       |
