@@ -11,6 +11,7 @@ import {
   LEVELS,
   LEVEL_COUNT,
 } from '../src/games/neon-snake.js';
+import { drawBoard } from '../src/games/neon-snake-draw.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const adjacent = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
@@ -591,13 +592,65 @@ test('Snake portal levels draw pads, warp rings and split body links without err
     g.draw(mockContext());
     assert.equal(g.getState().portals.length, level.portals.length);
   }
+  // A body split across a jump draws two separate strokes, never a line between the pads.
   const s = field(21),
     pad = s.portals[0];
   s.snake = [{ ...pad.b }, { x: pad.a.x - 1, y: pad.a.y }, { x: pad.a.x - 2, y: pad.a.y }];
   s.warpFlash = { from: pad.a, to: pad.b, life: 0.2 };
-  const h = harness();
-  const g = createGame(h.env);
-  assert.doesNotThrow(() => g.draw(mockContext()));
+  const lines = [];
+  let pen = null;
+  const ctx = mockContext();
+  ctx.moveTo = (x, y) => (pen = { x, y });
+  ctx.lineTo = (x, y) => {
+    lines.push([pen, { x, y }]);
+    pen = { x, y };
+  };
+  drawBoard(ctx, s, 0);
+  for (const [a, b] of lines)
+    if (a) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) <= 20.5, 'no stroke spans a jump');
+});
+test('Snake a pad its own body lies on is solid', () => {
+  const s = field(21),
+    pad = s.portals[0];
+  s.snake = [
+    { x: pad.a.x + 1, y: pad.a.y - 1 },
+    { x: pad.a.x + 1, y: pad.a.y },
+    { ...pad.a },
+    { x: pad.a.x - 1, y: pad.a.y },
+    { x: pad.a.x - 2, y: pad.a.y },
+  ];
+  s.direction = { x: -1, y: 0 };
+  s.food = { x: 12, y: 6 };
+  stepSnake(s, { x: 0, y: 1 }, seeded(1));
+  stepSnake(s, { x: -1, y: 0 }, seeded(1));
+  assert.equal(s.phase, 'lost');
+  assert.equal(s.crash.reason, 'body');
+});
+test('Snake every portal exit leaves a free cell straight ahead', () => {
+  const dirs = [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ];
+  for (const level of LEVELS.filter((l) => l.portals.length)) {
+    const solid = new Set([...level.rocks, ...level.gates].map((p) => `${p.x},${p.y}`));
+    const free = (p) => p.x >= 0 && p.y >= 0 && p.x < 24 && p.y < 14 && !solid.has(`${p.x},${p.y}`);
+    for (const portal of level.portals)
+      for (const [entry, exit] of [
+        [portal.a, portal.b],
+        [portal.b, portal.a],
+      ])
+        for (const d of dirs) {
+          const from = { x: entry.x - d.x, y: entry.y - d.y };
+          if (!free(from)) continue;
+          const after = { x: exit.x + d.x, y: exit.y + d.y };
+          assert.ok(
+            free(after),
+            `level ${level.n} pad ${entry.x},${entry.y} entered ${d.x},${d.y}`,
+          );
+        }
+  }
 });
 test('Snake progress from the 20-level release opens on level 20 and continues to 21', () => {
   let saved = 20;

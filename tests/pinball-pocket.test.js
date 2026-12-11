@@ -437,3 +437,16 @@ test('Pinball feedback stays bounded and draws in both languages', () => {
     assert.doesNotThrow(() => JSON.stringify(g.getState()));
   }
 });
+
+test('Pinball a combo bonus that crosses the extra-ball score still adds a ball', () => {
+  const { env } = harness();
+  const s = launched(env);
+  s.score = EXTRA_BALL_SCORE - 200;
+  s.combo = 2;
+  s.comboTimer = 2;
+  const bumper = s.bumpers[2];
+  s.ball = { x: bumper.x, y: bumper.y - 22, vx: 0, vy: 100 };
+  stepPinball(s, 0.02, input(), env);
+  assert.ok(s.score >= EXTRA_BALL_SCORE);
+  assert.equal(s.extraBalls, 1);
+});

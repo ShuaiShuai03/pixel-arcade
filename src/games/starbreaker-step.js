@@ -305,6 +305,8 @@ function bounceBricks(s, random) {
     resolveContact(s.ball, contact, brick.vx || 0, 1);
     // Steel is never removed, so make sure the ball cannot ping-pong flat between steel faces.
     if (isSteel(brick)) turnVertical(s.ball, MIN_VERTICAL_SPEED);
+    // Moving bricks can lend the ball a little speed; the launcher limit still holds.
+    if (brick.vx) capSpeed(s.ball);
     hitBrick(s, b, random);
     return;
   }

@@ -175,10 +175,14 @@ export function stepSnake(s, direction, random) {
     head = warp(s.portals, step),
     eating = s.food && same(head, s.food),
     body = eating ? s.snake : s.snake.slice(0, -1),
-    reason = crashReason(s, head) ?? (body.some((p) => same(p, head)) ? 'body' : null);
+    // A pad the body still lies on is solid: the head cannot slip into it and warp away.
+    padBlocked = head !== step && s.snake.slice(0, -1).some((p) => same(p, step)),
+    reason = padBlocked
+      ? 'body'
+      : (crashReason(s, head) ?? (body.some((p) => same(p, head)) ? 'body' : null));
   if (reason) {
     s.phase = 'lost';
-    s.crash = { ...head, reason };
+    s.crash = { ...(padBlocked ? step : head), reason };
     return;
   }
   s.steps++;

@@ -1349,8 +1349,8 @@ h3 {
   }
   .touch-controls button {
     font-size: 10px;
-    min-width: 41px;
-    min-height: 41px;
+    min-width: 44px;
+    min-height: 44px;
     padding: 6px;
   }
 }

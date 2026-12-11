@@ -112,7 +112,7 @@ function feature(s, kind, env, x, y) {
   s.bestCombo = Math.max(s.bestCombo, s.combo);
   if (s.combo >= 3 && s.combo % 3 === 0) {
     const bonus = 250 * s.combo * s.multiplier;
-    s.score += bonus;
+    award(s, bonus, env);
     popup(
       s,
       x,
@@ -265,8 +265,8 @@ function drain(s, env) {
       won: false,
       score: s.score,
       message: env.t(
-        'Three balls played. Can you beat that score?',
-        '三颗弹球已用完，再来挑战最高分！',
+        'Every ball played. Can you beat that score?',
+        '所有弹球已用完，再来挑战最高分！',
       ),
     });
   } else {

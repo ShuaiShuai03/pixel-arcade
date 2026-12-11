@@ -68,9 +68,18 @@ function route(s) {
     if (p.depth >= 140) break;
     for (let n = 0; n < 4; n++) {
       if ((n + 2) % 4 === p.dir || !onBoard(p.x + DIRS[n].x, p.y + DIRS[n].y)) continue;
-      const { x, y } = warp(s.portals, { x: p.x + DIRS[n].x, y: p.y + DIRS[n].y }),
+      const raw = { x: p.x + DIRS[n].x, y: p.y + DIRS[n].y },
+        { x, y } = warp(s.portals, raw),
         d = p.depth;
       if (rocks.has(cellId(x, y))) continue;
+      // A pad the body still lies on is solid, so it cannot be used to warp.
+      if (x !== raw.x || y !== raw.y) {
+        const lying = body.get(cellId(raw.x, raw.y));
+        let solid = lying !== undefined && lying <= length - 2 - d;
+        for (let t = p, k = d; t.parent && k >= d - length + 2 && !solid; t = t.parent, k--)
+          if (t.x === raw.x && t.y === raw.y) solid = true;
+        if (solid) continue;
+      }
       const eating = x === food.x && y === food.y,
         old = body.get(cellId(x, y));
       let blocked = old !== undefined && old <= length - (eating ? 1 : 2) - d,
@@ -115,8 +124,10 @@ function survive(s) {
   for (let n = 0; n < 4; n++) {
     if ((n + 2) % 4 === heading || !onBoard(s.snake[0].x + DIRS[n].x, s.snake[0].y + DIRS[n].y))
       continue;
-    const { x, y } = warp(s.portals, { x: s.snake[0].x + DIRS[n].x, y: s.snake[0].y + DIRS[n].y });
-    if (body.has(cellId(x, y)) || blocked.has(cellId(x, y))) continue;
+    const raw = { x: s.snake[0].x + DIRS[n].x, y: s.snake[0].y + DIRS[n].y },
+      { x, y } = warp(s.portals, raw);
+    if (body.has(cellId(x, y)) || blocked.has(cellId(x, y)) || body.has(cellId(raw.x, raw.y)))
+      continue;
     const seen = new Set([cellId(x, y)]),
       queue = [{ x, y }];
     for (const p of queue)
