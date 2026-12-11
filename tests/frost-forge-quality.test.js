@@ -663,7 +663,9 @@ test('quality: a visible-information policy that also conditions parts with the 
 
 test('quality: glass is a real rule: a policy that treats the lens like metal fails the lens workshops', () => {
   // The same visible-information policy, blind to the glass rule: it carries the lens straight to
-  // the furnace, where Space will not place it. Only 28 and 30 can be bridged with the torch in hand.
+  // the furnace, where Space will not place it. (Torching the lens in hand past the crack limit is
+  // a legal shortcut in every glass workshop, the same one metal parts have; this policy only
+  // torches what its metal rules ask for, so it clears 28 and 30 that way and no others.)
   const blind = (s) => smart({ ...s, comps: s.comps.map((c) => ({ ...c, brittle: false })) });
   for (const n of [23, 24, 25, 26, 27, 29, 31, 32])
     for (const hz of HZ) {

@@ -1625,11 +1625,11 @@ test('glass steps up through the warm plate, then the prompt sends it to the fur
   stand(s, 1, 1);
   settle(s);
   assert.equal(s.prompt.key, 'step');
-  assert.match(snapshot(s).prompt.en, /^Glass Lens \d+C: to the furnace once it is 45C/);
+  assert.match(snapshot(s).prompt.en, /^Glass Lens \d+C: to the furnace once it is 49C/);
   assert.match(snapshot(s).prompt.zh, /熔炉/);
-  for (let i = 0; i < 10 * 120 && lens.T < PADS.F.temp - RULES.shock; i++)
+  for (let i = 0; i < 10 * 120 && lens.T < PADS.F.temp - RULES.shock + 4; i++)
     advance(s, STEP, input([]));
-  assert.ok(lens.T >= PADS.F.temp - RULES.shock);
+  assert.ok(lens.T >= PADS.F.temp - RULES.shock + 4, 'a 4C margin for the carry');
   assert.equal(bestPad(s, lens).ch, 'F', 'now the furnace is safe');
   settle(s);
   assert.notEqual(s.prompt.key, 'step');
@@ -1654,4 +1654,59 @@ test('old saves keep working: a finished 22-workshop save opens the start screen
   assert.deepEqual([menu.cursor, menu.unlocked, menu.total], [22, 22, 32]);
   const done = progressEnv(STAGES.length + 1);
   assert.equal(createGame(done.env).getState().menu.cursor, 32, 'a finished save opens the finale');
+});
+
+test('a lens taken the moment the prompt sends it to the furnace still goes on (4C carry margin)', () => {
+  for (const name of ['Glass Lens', 'Glass Step']) {
+    const s = stage(index(name));
+    const lens = s.comps.find((c) => BRITTLE[c.kind]);
+    const pads = snapshot(s).pads;
+    const plate = pads.find((p) => p.ch === 'W');
+    const furnace = pads.find((p) => p.ch === 'F');
+    Object.assign(lens, { x: plate.x, y: plate.y, T: 12 });
+    for (const c of s.comps) if (c !== lens) c.done = true; // only the lens is left to fix
+    stand(s, plate.c, plate.r);
+    run(s, 0.7);
+    assert.equal(s.prompt.key, 'step');
+    for (let i = 0; i < 30 * 120 && s.prompt.key !== 'take' && s.prompt.key !== 'bring'; i++)
+      advance(s, STEP, input([]));
+    assert.ok(['take', 'bring'].includes(s.prompt.key), `${name}: ${s.prompt.key}`);
+    tap(s, 'Space');
+    assert.equal(lens.held, true);
+    // Carry it for two seconds (a slow walk) before setting it on the furnace.
+    run(s, 2);
+    Object.assign(s.player, { x: furnace.x, y: furnace.y });
+    tap(s, 'Space');
+    assert.deepEqual([lens.x, lens.y], [furnace.x, furnace.y], `${name}: T ${lens.T}`);
+  }
+});
+
+test('a lens already inside its window is never stepped back onto a pad that pulls it out', () => {
+  for (const name of ['Glass Pass', 'Glass Forge']) {
+    const s = stage(index(name));
+    const lens = s.comps.find((c) => BRITTLE[c.kind]);
+    const k = s.sockets.find((q) => q.kind === lens.kind);
+    lens.T = (k.lo + k.hi) / 2;
+    assert.equal(bestPad(s, lens), null, name);
+    const plate = snapshot(s).pads.find((p) => p.ch === 'W');
+    lens.held = true;
+    Object.assign(s.player, { x: plate.x, y: plate.y });
+    tap(s, 'Space');
+    assert.notDeepEqual([lens.x, lens.y], [plate.x, plate.y], `${name}: not on the warm plate`);
+  }
+});
+
+test('glass chilling on ice is told to move to dry floor, not to wait', () => {
+  const s = stage(index('Glass on Ice'));
+  const lens = s.comps.find((c) => BRITTLE[c.kind]);
+  const iceTile = s.tiles
+    .flatMap((row, r) => row.map((t, c) => ({ t, c, r })))
+    .find((q) => q.t <= RULES.iceBelow && !PADS[s.grid[q.r][q.c]]);
+  assert.ok(iceTile, 'the workshop has ice');
+  put(lens, iceTile.c, iceTile.r, -40);
+  for (const c of s.comps) if (c !== lens) c.done = true; // only the lens is left to fix
+  stand(s, 1, 1);
+  run(s, 0.7);
+  assert.equal(s.prompt.key, 'glassIce');
+  assert.match(snapshot(s).prompt.en, /^Glass Lens -\d+C on ice: Space, set on dry floor/);
 });

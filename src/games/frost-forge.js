@@ -492,7 +492,7 @@ export const STAGES = freeze([
   stage(
     'Glass Hall',
     '玻璃大厅',
-    0.0092,
+    0.0076,
     [5, 4],
     'W 2 4, F 2 7, C 2 1',
     '',
@@ -687,7 +687,11 @@ const occupant = (s, c, r, except = null) =>
 // A glass part only takes pads within RULES.shock of its temperature: if none of those reaches the
 // window, a safe pad that moves it toward the window is a step on the way (`step: true`).
 export const brittle = (comp) => !!BRITTLE[comp.kind];
-export function padChoices(s, comp, keep = false) {
+// Guidance leaves this much margin below the crack limit, so a lens still cooling on its way from
+// the warm plate (about 0.4C a second in hand) arrives safe. Once it is in hand, and for Space
+// itself, the full limit applies, so the advice never turns back on the way.
+const GLASS_MARGIN = 4;
+export function padChoices(s, comp, keep = false, margin = comp.held ? 0 : GLASS_MARGIN) {
   const k = socketOf(s, comp);
   const mid = (k.lo + k.hi) / 2;
   const reach = [];
@@ -697,11 +701,17 @@ export function padChoices(s, comp, keep = false) {
       const p = PADS[ch];
       if (!p) return;
       const pad = { ch, c, r, busy: !!occupant(s, c, r, comp), score: Math.abs(p.temp - mid) };
-      const safe = !brittle(comp) || Math.abs(p.temp - comp.T) <= RULES.shock;
+      const safe = !brittle(comp) || Math.abs(p.temp - comp.T) <= RULES.shock - margin;
       const inside = p.temp >= k.lo && p.temp <= k.hi;
+      const outside = comp.T < k.lo || comp.T > k.hi;
       if (comp.T < k.lo ? p.temp >= k.lo : comp.T > k.hi ? p.temp <= k.hi : keep && inside) {
         if (safe) reach.push(pad);
-      } else if (brittle(comp) && safe && (comp.T < k.lo ? p.temp > comp.T : p.temp < comp.T))
+      } else if (
+        brittle(comp) &&
+        outside &&
+        safe &&
+        (comp.T < k.lo ? p.temp > comp.T : p.temp < comp.T)
+      )
         step.push({ ...pad, step: true, score: Math.abs(p.temp - mid) });
     }),
   );
@@ -741,7 +751,8 @@ function glassNext(s, comp, any = false) {
       if (!p) return;
       const reaches = comp.T < k.lo ? p.temp >= k.lo : p.temp <= k.hi;
       if (!any && !reaches) return;
-      const at = p.temp > comp.T ? p.temp - RULES.shock : p.temp + RULES.shock;
+      const gap = RULES.shock - GLASS_MARGIN;
+      const at = p.temp > comp.T ? p.temp - gap : p.temp + gap;
       if (!best || Math.abs(at - comp.T) < Math.abs(best.at - comp.T)) best = { ch, at };
     }),
   );
@@ -829,7 +840,7 @@ function handle(s, emit) {
   const bare = floorEvens(held, socketOf(s, held));
   const free = bare
     ? []
-    : padChoices(s, held, true)
+    : padChoices(s, held, true, 0)
         .filter((q) => !q.busy)
         .map((q) => ({ x: cx(q.c), y: cy(q.r) }))
         .filter((q) => dist(q, p) <= RULES.padReach);
@@ -1191,6 +1202,10 @@ export const PROMPTS = freeze({
   wait: ['{p} on the {s}: {t}C, take it at {m}', '{p}在{s}上：{t}度，到{m}时拿起'],
   step: ['Glass {p} {t}C: to the {n} once it is {m}C', '玻璃{p}{t}度：到{m}度再放{n}'],
   glassFloor: ['Glass {p} {t}C would crack: bare floor, Space', '玻璃{p}{t}度会裂：放空地按空格'],
+  glassIce: [
+    'Glass {p} {t}C on ice: Space, set on dry floor',
+    '玻璃{p}{t}度在冰上：空格，放到干地面',
+  ],
   glassSettle: [
     'Glass {p} {t}C evening out: pads safe at {m}C',
     '玻璃{p}{t}度在回稳：{m}度后可上台',
@@ -1249,6 +1264,8 @@ function wantPrompt(s) {
   if (near) return ['settle', near.id]; // stay by a part that is about to be ready
   if (strays.length) return ['bring', choose(strays).id];
   const settling = pending.find((c) => loose(c));
+  if (settling && glassStuck(s, settling) && groundAt(s, settling.x, settling.y) !== 'dry')
+    return ['glassIce', settling.id]; // cold floor only chills it further: move it to dry floor
   if (settling) return [glassStuck(s, settling) ? 'glassSettle' : 'settle', settling.id];
   const waiting = pending.find((c) => onGoodPad(s, c)) ?? pending[0];
   return [glassStep(s, waiting) ? 'step' : 'wait', waiting.id];

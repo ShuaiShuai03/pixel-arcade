@@ -501,15 +501,15 @@ const ROOM_DEFS = [
     stages: [P2v(6, [1, 2], 3, 'down', 3, 5, 7)],
   },
   {
-    name: ['Long Way Round', '远路'],
+    name: ['Sealed Alcove', '封闭壁龛'],
     cap: 5,
-    tip: ['The long way is too long: use the veil', '远路太远：走薄幕捷径'],
+    tip: ['No way in for you: send the echo', '你进不去：派幻影去'],
     map: [
       '####################',
       '#......##..........#',
-      '#.###.#.#..........#',
-      '#.#.a.#.#..........#',
-      '#.#...#.#..........#',
+      '#.#####.#..........#',
+      '#.##a##.#..........#',
+      '#.##~##.#..........#',
       '#.##~##.A..........#',
       '#.##.##.#..........#',
       '#.....S.#......X...#',
@@ -883,7 +883,7 @@ function promptFor(s) {
     if (s.routeIdx >= leg.route.length) return { id: 'stop', goal: null };
     const target = leg.route[s.routeIdx];
     // A plate behind a veil: walk up to the veil, then keep pushing; the echo will walk on to it.
-    if (leg.veil && (s.routeIdx === leg.route.length - 1 || !reach(s, s.P, target)))
+    if (leg.veil && !reach(s, s.P, target))
       return leg.veil.some((e) => inTile(s.P, e))
         ? { id: 'push', goal: target, direct: true }
         : go('edge', leg.veil[0]);
@@ -1127,7 +1127,8 @@ function tick(s, mask, emit) {
   moveActor(s, s.P, mask, s.H);
   if (s.cur) {
     // Where the echo will be: the same inputs and physics, except that veils let it through.
-    moveActor(s, s.cur.shadow, mask, s.H);
+    // The replay replaces any parked echo and nothing blocks it, so nothing blocks the preview.
+    moveActor(s, s.cur.shadow, mask, null);
     s.cur.inputs.push(mask);
     if (s.cur.inputs.length >= Math.round(ROOMS[s.room].cap / STEP)) stopRecording(s, emit, true);
   }

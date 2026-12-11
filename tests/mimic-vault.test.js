@@ -1226,15 +1226,20 @@ test('rooms 23-32 add veils one idea at a time and end on a tight finale', () =>
     assert.ok(LEVELS[level - 1].cap <= 8, `room ${level} caps the recording`);
     assert.ok(Math.min(...windowSlacks(level)) >= 0.9, `room ${level} windows stay crossable`);
   }
-  // Room 27: walking round to the plate takes longer than the cap allows; the veil is the way.
-  const s = start(27).g.getState();
-  const round = { ...s, walls: [...s.walls, ...s.veils] };
-  const plate = LEVELS[26].legs[0].route[0];
-  assert.ok(walkSeconds(round, LEVELS[26].start, plate) > LEVELS[26].cap);
-  assert.ok(walkSeconds(s, LEVELS[26].start, plate) < LEVELS[26].cap / 2);
+  // A plate behind a veil can never be reached on foot, even with every door open: only an echo
+  // gets there, so a player cannot stand on it and record an echo in place.
+  for (const level of roomsIn(23, 32)) {
+    const s = start(level).g.getState();
+    const solid = { ...s, walls: [...s.walls, ...s.veils] };
+    for (const leg of LEVELS[level - 1].legs.filter((l) => l.veil)) {
+      const perch = leg.route.at(-1);
+      assert.equal(walkSeconds(solid, LEVELS[level - 1].start, perch), Infinity, `room ${level}`);
+      assert.ok(walkSeconds(s, leg.veil[0], perch) < 3, `room ${level}: the echo's way is short`);
+    }
+  }
   const takes = [];
   solveLevel(27, driver(start(27).g), takes);
-  assert.ok(takes[0] < LEVELS[26].cap);
+  assert.ok(takes[0] < LEVELS[26].cap, 'the sealed alcove fits its short cap');
 });
 
 test('old saves keep working: a finished 22-room save opens room 22, the last room stores 33', () => {
@@ -1249,4 +1254,26 @@ test('old saves keep working: a finished 22-room save opens room 22, the last ro
   const done = harness();
   done.env.progress = { unlocked: () => 33, unlock() {} };
   assert.equal(createGame(done.env).getState().menu.sel, 32);
+});
+
+test('re-recording over a parked echo still previews and replays through the veil', () => {
+  const { g } = start(23);
+  const d = driver(g);
+  const leg = LEVELS[22].legs[0];
+  solveLeg(d, 23, 0);
+  assert.equal(d.st().room, 24, 'room 23 cleared');
+  const again = driver(start(23).g);
+  again.press('Space');
+  again.walkTo(leg.veil[0]);
+  again.push(leg.route[0]);
+  again.press('Space');
+  again.press('KeyX');
+  again.until((st) => st.echo && !st.echo.playing);
+  // Record again without Z: the old echo sits on the plate, yet the new preview reaches it.
+  again.walkTo(LEVELS[22].start);
+  again.press('Space');
+  again.walkTo(leg.veil[0]);
+  again.push(leg.route[0]);
+  again.press('Space');
+  assert.equal(again.st().saved.ok, true);
 });
