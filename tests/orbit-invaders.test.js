@@ -612,3 +612,85 @@ test('orbit resources and public snapshots remain finite, bounded and detached d
     }
   }
 });
+
+// Shield projectors (encounters 21-30): screened ships shrug off rounds until the projector falls.
+test('invader projectors screen their neighbours until the projector itself is destroyed', () => {
+  const s = createInvaderState(21);
+  s.deploy = 0;
+  s.invulnerable = 99;
+  s.enemies = [
+    { id: 1, x: 240, y: 100, hp: 1, role: 'scout', type: 0 },
+    { id: 2, x: 285, y: 100, hp: 2, role: 'projector', type: 1 },
+  ];
+  s.enemyCooldown = 99;
+  s.shots = [{ x: 240, y: 118, vy: -390 }];
+  stepInvaders(s, 0.03, input(), seeded(1));
+  assert.equal(s.enemies.find((e) => e.id === 1)?.hp, 1, 'the screened scout is unhurt');
+  assert.equal(s.shots.length, 0, 'the round was stopped on the screen');
+  assert.equal(s.enemies.find((e) => e.id === 1).shielded, true);
+  s.shots = [{ x: 285, y: 118, vy: -390 }];
+  stepInvaders(s, 0.03, input(), seeded(1));
+  s.shots = [{ x: 285, y: 118, vy: -390 }];
+  stepInvaders(s, 0.03, input(), seeded(1));
+  assert.ok(!s.enemies.some((e) => e.id === 2), 'two hits destroy the projector');
+  stepInvaders(s, 0.01, input(), seeded(1));
+  assert.equal(s.enemies.find((e) => e.id === 1).shielded, false, 'the screen is gone');
+  s.shots = [{ x: 240, y: 118, vy: -390 }];
+  stepInvaders(s, 0.03, input(), seeded(1));
+  assert.ok(!s.enemies.some((e) => e.id === 1), 'now the scout falls to one round');
+});
+test('invader projectors never screen each other, and a ship out of reach is open', async () => {
+  const { SHIELD_REACH } = await import('../src/games/orbit-invaders-waves.js');
+  const s = createInvaderState(21);
+  s.enemyCooldown = 99;
+  s.enemies = [
+    { id: 1, x: 200, y: 100, hp: 2, role: 'projector', type: 0 },
+    { id: 2, x: 240, y: 100, hp: 2, role: 'projector', type: 0 },
+    { id: 3, x: 240 + SHIELD_REACH + 1, y: 100, hp: 1, role: 'scout', type: 0 },
+  ];
+  stepInvaders(s, 0.01, input(), seeded(1));
+  assert.deepEqual(
+    s.enemies.map((e) => e.shielded),
+    [false, false, false],
+  );
+});
+test('invader shield encounters: every projector can be reached and the frigates start screened', () => {
+  for (let n = 21; n <= LEVEL_COUNT; n++) {
+    const fleet = makeFleet(n),
+      projectors = fleet.filter((e) => e.role === 'projector');
+    assert.ok(projectors.length >= 2, `encounter ${n} has projectors`);
+    for (const p of projectors)
+      assert.ok(
+        !fleet.some((e) => e !== p && Math.abs(e.x - p.x) < 14 && e.y > p.y),
+        `encounter ${n}: a clear column under each projector`,
+      );
+    const s = createInvaderState(n);
+    assert.ok(
+      s.enemies.some((e) => e.shielded),
+      `encounter ${n} opens with screened ships`,
+    );
+  }
+  for (const n of [27, 30])
+    assert.equal(createInvaderState(n).enemies.find((e) => e.role === 'commander').shielded, true);
+  for (let n = 1; n <= 20; n++)
+    assert.ok(!makeFleet(n).some((e) => e.role === 'projector'), `encounter ${n} is unchanged`);
+});
+test('invader a returning player on encounter 20 continues into the shield encounters', () => {
+  let saved = 20;
+  const h = harness();
+  h.env.progress = { unlocked: () => saved, unlock: (n) => (saved = Math.max(saved, n)) };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 20);
+  assert.equal(g.getState().menu.total, 30);
+  g.update(1 / 60, input([], ['ArrowRight']));
+  assert.equal(g.getState().menu.cursor, 20, 'encounter 21 stays locked');
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().wave, 20);
+  const view = g.getState();
+  assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+  const s = createInvaderState(30);
+  const ctx = mockContext();
+  const zh = createGame(harness({ lang: 'zh' }).env);
+  zh.draw(ctx);
+  assert.ok(s.enemies.length > 0);
+});

@@ -109,8 +109,11 @@ function hazard(rounds, ship, direction) {
 }
 /** Pick the column to shoot from: a clear column under the best-placed enemy. */
 function chooseTarget(view, enemies, ship) {
-  const boss = enemies.find((e) => e.role === 'commander'),
-    pool = boss ? [boss] : enemies;
+  // Rounds on a shielded ship are wasted: aim at what can be hurt, projectors first.
+  const open = enemies.filter((e) => !e.shielded),
+    boss = open.find((e) => e.role === 'commander'),
+    projectors = open.filter((e) => e.role === 'projector'),
+    pool = boss ? [boss] : projectors.length ? projectors : open.length ? open : enemies;
   let best = { score: Infinity, goal: 240 };
   for (const e of pool) {
     let ex = e.x + e.vx * Math.max(0, (270 - e.y) / 390),
@@ -165,8 +168,10 @@ function pilot(view, live, delay) {
   if (choice.direction > 0) held.push('ArrowRight');
   const onTarget = enemies.some(
     (e) =>
+      !e.shielded &&
       Math.abs(ship.x - (e.x + e.vx * Math.max(0, (270 - e.y) / 390))) <
-        (e.role === 'commander' ? 30 : 10) && columnClear(view, ship.x, 268, e.y),
+        (e.role === 'commander' ? 30 : 10) &&
+      columnClear(view, ship.x, 268, e.y),
   );
   const cool = live.heat < FIRE_HEAT_LIMIT && !live.overheated;
   if (cool && (onTarget || choice.cost >= 1000)) held.push('Space');
@@ -244,7 +249,8 @@ test('there are at least 20 data-driven levels on a teaching, combination and ma
   assert(LEVEL_COUNT >= 20);
   assert.equal(LEVELS.length, LEVEL_COUNT);
   const tiers = LEVELS.map((l) => l.tier);
-  assert.deepEqual([...new Set(tiers)], ['teach', 'combo', 'master']);
+  assert.deepEqual([...new Set(tiers)], ['teach', 'combo', 'master', 'shield']);
+  assert(tiers.filter((t) => t === 'shield').length >= 10);
   assert(tiers.filter((t) => t === 'teach').length >= 6);
   assert(tiers.filter((t) => t === 'master').length >= 5);
   assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, LEVEL_COUNT);

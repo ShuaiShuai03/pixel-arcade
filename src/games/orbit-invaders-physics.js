@@ -2,7 +2,7 @@
 // the ship, resolved in time order so no round can tunnel through a target at any frame rate.
 import { clamp } from '../shared/utils.js';
 import { HULL, LINE, MASKS, body } from './orbit-invaders-sprites.js';
-import { ROLES } from './orbit-invaders-waves.js';
+import { ROLES, SHIELD_REACH } from './orbit-invaders-waves.js';
 
 export function plate(s) {
   const w = s.barrierWidth,
@@ -52,6 +52,14 @@ function spriteContactTime(p, rect, mask, dt) {
 }
 function sparks(s, x, y, color = '#ffda98') {
   s.particles.push({ x, y, life: 0.35, color });
+}
+/** Mark every ship a live projector shields this step: any non-projector within its reach. */
+export function projectShields(s) {
+  const projectors = s.enemies.filter((e) => e.role === 'projector' && e.hp > 0);
+  for (const e of s.enemies)
+    e.shielded =
+      e.role !== 'projector' &&
+      projectors.some((p) => Math.hypot(p.x - e.x, p.y - e.y) <= SHIELD_REACH);
 }
 export function projectilePhase(s, dt) {
   let clock = 0,
@@ -263,6 +271,12 @@ export function projectilePhase(s, dt) {
     for (const p of used) p.dead = true;
     for (const [block, damage] of coverDamage) block.hp = Math.max(0, block.hp - damage);
     for (const [e, damage] of enemyDamage) {
+      // A shielded ship stops the round on its screen and takes no damage.
+      if (e.shielded) {
+        e.shieldHit = 0.25;
+        sparks(s, e.x, e.y, '#8fe6ff');
+        continue;
+      }
       e.hp -= damage.n;
       e.flash = 0.2;
       if (e.hp <= 0 && damage.player) s.score += ROLES[e.role]?.score ?? ROLES.scout.score;
