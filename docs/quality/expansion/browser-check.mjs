@@ -53,7 +53,7 @@ const report = [];
 for (const id of ids) {
   const policy = POLICIES[id];
   if (!policy) throw Error(`no browser policy for ${id}`);
-  for (const session of SESSIONS) report.push(await play(id, policy, session));
+  for (const session of SESSIONS) report.push(await play(id, policy, { ...session }));
   if (policy.lastLevel) report.push(await levelSelect(id, policy));
 }
 await browser.close();

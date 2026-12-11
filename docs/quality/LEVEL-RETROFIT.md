@@ -17,9 +17,9 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | crate-keeper     |             30 | `LEVELS`, solver |   S    | expanded (expansion batch 6) |
 | wallrunner-relay |             30 | `COURSES`        |   S    | expanded (expansion batch 8) |
 | clockwork-bridge |             30 | `LEVELS`         |   S    | expanded (expansion batch 8) |
-| glider-ridge     |             20 | `COURSES`        |   S    | done (final review)          |
-| burrow-rescue    |             20 | `LEVELS`         |   S    | done (final review)          |
-| raft-rush        |             20 | `LEVELS`         |   S    | done (final review)          |
+| glider-ridge     |             30 | `COURSES`        |   S    | expanded (expansion batch 9) |
+| burrow-rescue    |             30 | `LEVELS`         |   S    | expanded (expansion batch 9) |
+| raft-rush        |             30 | `LEVELS`         |   S    | expanded (expansion batch 9) |
 | shield-sentinel  |             20 | `LEVELS`         |   S    | done (final review)          |
 | dash-duelist     |             20 | `LEVELS`         |   S    | done (final review)          |
 | tether-twins     |             20 | `ROOMS`          |   S    | done (final review)          |

@@ -42,9 +42,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 22  | Grapnel Gorge     | levels    | 20 → 30               | Cracked anchors that crumble a set time after the hook; momentum carries on | done (batch 8) |
 | 23  | Wallrunner Relay  | levels    | 20 → 30               | Springboards: a jump from the coil launches about twice as high             | done (batch 8) |
 | 24  | Clockwork Bridge  | levels    | 20 → 30               | Weight plates driven by the player or a dropped key that pins them down     | done (batch 8) |
-| 25  | Glider Ridge      | levels    | 20                    |                                                                             | remaining      |
-| 26  | Burrow Rescue     | levels    | 20                    |                                                                             | remaining      |
-| 27  | Raft Rush         | levels    | 20                    |                                                                             | remaining      |
+| 25  | Glider Ridge      | levels    | 20 → 30               | Rain cells: downdraft columns that sink the glider; the cue steers round    | done (batch 9) |
+| 26  | Burrow Rescue     | levels    | 20 → 30               | Blasting charges that open rock in a plus after a fuse; back off two tiles  | done (batch 9) |
+| 27  | Raft Rush         | levels    | 20 → 30               | Rope ferries shuttling bank to bank; bumps judged on closing speed          | done (batch 9) |
 | 28  | Shield Sentinel   | levels    | 20                    |                                                                             | remaining      |
 | 29  | Dash Duelist      | levels    | 20                    |                                                                             | remaining      |
 | 30  | Tether Twins      | levels    | 20                    |                                                                             | remaining      |

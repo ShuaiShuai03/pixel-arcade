@@ -11,12 +11,14 @@ const pick = (keys) => {
   return keys[(seed >>> 16) % keys.length];
 };
 const crateQueues = new Map();
-const gemStarted = new Set();
-const started = new Set();
+// Keyed by the session object, which browser-check makes fresh for every game, so one game's
+// start never counts for the next game played in the same run.
+const gemStarted = new WeakSet();
+const started = new WeakSet();
 /** The first step of a session presses `key` once: it starts the level the select opened on. */
 async function startOnce(io, session, key = 'Space') {
-  if (started.has(session.name)) return false;
-  started.add(session.name);
+  if (started.has(session)) return false;
+  started.add(session);
   await io.press(key);
   await io.wait(500);
   return true;
@@ -212,8 +214,8 @@ export const POLICIES = {
     async step(io, session) {
       // The saved progress opens the select on garden 21: the first step starts it. Then blind
       // swaps: move the cursor, select, swap toward a random neighbour until the moves run out.
-      if (!gemStarted.has(session.name)) {
-        gemStarted.add(session.name);
+      if (!gemStarted.has(session)) {
+        gemStarted.add(session);
         await io.press('Space');
         return io.wait(500);
       }
@@ -353,6 +355,49 @@ export const POLICIES = {
       tick++;
       await io.press(pick(['KeyZ', 'KeyX', 'Space']));
       await io.hold(pick(['ArrowRight', 'ArrowRight', 'ArrowLeft']), 400 + (tick % 3) * 200);
+    },
+  },
+  'burrow-rescue': {
+    seconds: 400,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Level 30\/30 · Miners 0\/4/,
+    async step(io, session) {
+      // Level 21 (the first charge) opens from the saved progress. Blind digging and lighting
+      // charges walks into the blasts and the cave-ins until the lives run out.
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press('Space');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowUp']), 300);
+    },
+  },
+  'raft-rush': {
+    // River 21 teaches the ferry and forgives every bump a single held key can make, so blind
+    // one-key play never breaks the raft there: the session plays it blind for a fixed time and
+    // must stay error-free. (Holding Right with Up or Down together breaks it in about 14 s.)
+    seconds: 120,
+    endless: true,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Level 30\/30 · Flags 0\/6/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 2) await io.press('Space');
+      await io.hold(pick(['ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyX']), 700);
+    },
+  },
+  'glider-ridge': {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Course 30\/30 · Gate 1\/5/,
+    async step(io, session) {
+      // Course 21 (the first rain cell) opens from the saved progress. Blind pitching and banking
+      // spends the three attempts on hard landings and outlandings.
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.hold(pick(['ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp']), 500);
     },
   },
 };
