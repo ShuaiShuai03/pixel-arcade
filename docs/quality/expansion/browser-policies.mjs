@@ -63,4 +63,47 @@ export const POLICIES = {
       await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowRight', 220);
     },
   },
+  // Batch 3 games start from saved progress on their first new level, so each session plays
+  // the new mechanic: the select opens there and the first Space (or J) starts it.
+  'dungeon-dash': {
+    seconds: 300,
+    progress: 22,
+    lastLevel: 30,
+    lastLevelPattern: /Powder Vault 30\/30/,
+    async step(io) {
+      tick++;
+      if (tick === 1) await io.press('Space');
+      // Head up and right into the guards and kegs, swinging, until the hearts run out.
+      await io.hold(tick % 2 ? 'ArrowRight' : 'ArrowUp', 450);
+      await io.press('Space');
+      await io.wait(250);
+    },
+  },
+  'ember-knights': {
+    seconds: 240,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /30\/30 Ember Sovereign/,
+    selectKey: 'KeyJ',
+    async step(io) {
+      tick++;
+      if (tick === 1) await io.press('KeyJ');
+      await io.hold('KeyD', 300);
+      await io.press(tick % 3 ? 'KeyJ' : 'KeyK');
+      await io.wait(200);
+    },
+  },
+  'bomb-garden': {
+    seconds: 300,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Garden 32\/32/,
+    async step(io) {
+      tick++;
+      if (tick === 1) await io.press('Space');
+      await io.hold(['KeyD', 'KeyS', 'KeyA', 'KeyW'][tick % 4], 400);
+      if (tick % 2) await io.press('Space');
+      await io.wait(300);
+    },
+  },
 };

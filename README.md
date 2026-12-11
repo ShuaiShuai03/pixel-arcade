@@ -8,29 +8,29 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 
 ## The collection
 
-| Game           | What you play                                                           | Players |
-| -------------- | ----------------------------------------------------------------------- | ------- |
-| Snowball Siege | Freeze, deliberately kick, and clear six frostbound chambers            | 1       |
-| Ember Knights  | Jump, strike, and block in a best-of-three castle duel                  | 1 or 2  |
-| Bomb Garden    | Plant bombs, clear crates, and escape the blast                         | 1 or 2  |
-| Iron Bastion   | Defend a beacon against three waves of enemy tanks                      | 1       |
-| Sky Raiders    | Dodge incoming fire and defeat the carrier fleet                        | 1       |
-| Neon Snake     | Steer through thirty gardens of gates, underpasses and portals          | 1       |
-| Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults      | 1       |
-| Orbit Invaders | Protect the moon colony through four formations                         | 1       |
-| River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry   | 1       |
-| Meteor Drift   | Blast through thirty-two asteroid sectors, some bent by gravity wells   | 1       |
-| Blockfall      | Build lines, excavate rubble, and power three city districts            | 1       |
-| Gem Match      | Match shapes, collect specimens, and restore garden soil                | 1       |
-| Crate Keeper   | Plan eight warehouses with animated pushes, undo, and optional hints    | 1       |
-| Minefield      | Deduce safe ground across a camp, split quarry, and ridge sectors       | 1       |
-| Memory Grove   | Remember free pairs, ordered pairs, and triples in three clearings      | 1       |
-| Pixel Rally    | Draft and pass through traffic and race a gold pace ghost for medals    | 1       |
-| Paddle Duel    | Win a seven-point match against a friend or a four-tier computer        | 1 or 2  |
-| Pinball Pocket | Work the flippers, finish missions, and shoot the ramp for jackpots     | 1       |
-| Dungeon Dash   | Clear five chambers, collect keys, and reach the vault                  | 1       |
-| Bubble Pop     | Bank capsules, match symbols and drain groups across three air tables   | 1       |
-| Pixel Parkour  | Run through a three-lane rail yard, upgrade gear, and complete missions | 1       |
+| Game           | What you play                                                            | Players |
+| -------------- | ------------------------------------------------------------------------ | ------- |
+| Snowball Siege | Freeze, deliberately kick, and clear six frostbound chambers             | 1       |
+| Ember Knights  | Duel thirty castle champions over fire grates, or a friend best of three | 1 or 2  |
+| Bomb Garden    | Bomb through thirty-two gardens of crates and regrowing hedges           | 1 or 2  |
+| Iron Bastion   | Defend a beacon against three waves of enemy tanks                       | 1       |
+| Sky Raiders    | Dodge incoming fire and defeat the carrier fleet                         | 1       |
+| Neon Snake     | Steer through thirty gardens of gates, underpasses and portals           | 1       |
+| Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults       | 1       |
+| Orbit Invaders | Protect the moon colony through four formations                          | 1       |
+| River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry    | 1       |
+| Meteor Drift   | Blast through thirty-two asteroid sectors, some bent by gravity wells    | 1       |
+| Blockfall      | Build lines, excavate rubble, and power three city districts             | 1       |
+| Gem Match      | Match shapes, collect specimens, and restore garden soil                 | 1       |
+| Crate Keeper   | Plan eight warehouses with animated pushes, undo, and optional hints     | 1       |
+| Minefield      | Deduce safe ground across a camp, split quarry, and ridge sectors        | 1       |
+| Memory Grove   | Remember free pairs, ordered pairs, and triples in three clearings       | 1       |
+| Pixel Rally    | Draft and pass through traffic and race a gold pace ghost for medals     | 1       |
+| Paddle Duel    | Win a seven-point match against a friend or a four-tier computer         | 1 or 2  |
+| Pinball Pocket | Work the flippers, finish missions, and shoot the ramp for jackpots      | 1       |
+| Dungeon Dash   | Clear thirty chambers, blast powder kegs, and reach the vault            | 1       |
+| Bubble Pop     | Bank capsules, match symbols and drain groups across three air tables    | 1       |
+| Pixel Parkour  | Run through a three-lane rail yard, upgrade gear, and complete missions  | 1       |
 
 The collection uses original code and artwork inspired by classic game mechanics. It does not include the assets or characters of commercial arcade games.
 

@@ -28,8 +28,8 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)              |
 | starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1) |
 | meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2) |
-| ember-knights    |             20 | `STAGES`         |   M    | done (final review)          |
-| bomb-garden      |             22 | `GARDENS`        |   M    | done (final review)          |
+| ember-knights    |             30 | `STAGES`         |   M    | expanded (expansion batch 3) |
+| bomb-garden      |             32 | `GARDENS`        |   M    | expanded (expansion batch 3) |
 | sky-raiders      |             24 | `SECTORS`        |   M    | done (final review)          |
 | iron-bastion     |             24 | `FIELDS`         |   M    | done (final review)          |
 | orbit-invaders   |             20 | `LEVELS`         |   M    | done (final review)          |
@@ -40,7 +40,7 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | memory-grove     |             20 | `LEVELS`         |   M    | done (final review)          |
 | gravity-courier  |             20 | `COURIER_ROOMS`  |   M    | done (final review)          |
 | grapnel-gorge    |             20 | `LEVELS`         |   M    | done (final review)          |
-| dungeon-dash     |             20 | `LEVELS`         |   L    | done (final review)          |
+| dungeon-dash     |             30 | `LEVELS`         |   L    | expanded (expansion batch 3) |
 | neon-snake       |             30 | `LEVELS`         |   L    | expanded (expansion batch 1) |
 
 Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower). Pixel Parkour is a separate project.
