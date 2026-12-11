@@ -1,4 +1,4 @@
-// The twenty chambers as data. Coordinates are grid cells (x 1..20, y 1..12) inside the outer wall.
+// The thirty chambers as data. Coordinates are grid cells (x 1..20, y 1..12) inside the outer wall.
 import { COLS, ROWS, SPIKE_PERIOD, pos } from './dungeon-dash-world.js';
 
 const freeze = (value) => {
@@ -557,6 +557,269 @@ export const LEVELS = freeze([
       exit: [19, 1],
     },
   ),
+  // Powder expansion: kegs and cracked walls, taught alone and then mixed with every idea.
+  level(
+    'Powder Store',
+    '火药库',
+    'Swing at the keg, then back off: its blast opens cracked walls.',
+    '挥剑点燃火药桶后退开，爆炸会炸开裂墙。',
+    {
+      walls: [
+        [12, 1, 12, 5],
+        [12, 8, 12, 12],
+      ],
+      cracks: [[12, 6, 12, 7]],
+      kegs: [[11, 6]],
+      key: [17, 6],
+      exit: [19, 2],
+      treasures: [
+        [16, 10],
+        [5, 3],
+      ],
+    },
+  ),
+  level(
+    'Blast the Guards',
+    '炸翻守卫',
+    'Light a keg as the guards come near, then run from the blast.',
+    '守卫靠近时点燃火药桶，再躲开爆炸。',
+    {
+      walls: [
+        [7, 3, 7, 9],
+        [15, 3, 15, 9],
+      ],
+      guards: [
+        [10, 6],
+        [12, 6],
+      ],
+      kegs: [
+        [11, 5],
+        [11, 7],
+      ],
+      key: [18, 6],
+      exit: [19, 2],
+      treasures: [[11, 11]],
+    },
+  ),
+  level(
+    'Hidden Cache',
+    '隐藏补给',
+    'Cracked walls hide a cache and the key. Light a keg, stand back.',
+    '裂墙后藏着补给和钥匙。点燃火药桶后站远些。',
+    {
+      walls: [
+        [15, 1, 15, 5],
+        [16, 5, 20, 5],
+        [5, 1, 5, 4],
+        [1, 4, 4, 4],
+        [8, 7, 11, 7],
+      ],
+      cracks: [
+        [15, 3, 15, 3],
+        [3, 4, 3, 4],
+      ],
+      kegs: [
+        [14, 3],
+        [3, 6],
+      ],
+      chests: [[2, 2]],
+      treasures: [[4, 2]],
+      guards: [[10, 10]],
+      key: [18, 2],
+      exit: [19, 11],
+    },
+  ),
+  level(
+    'Archer Fuse',
+    '弓手引线',
+    'Archer arrows light any keg they hit. Keep clear of the powder.',
+    '弓手的箭会点燃射中的火药桶。远离火药。',
+    {
+      walls: [
+        [10, 1, 10, 8],
+        [10, 11, 10, 12],
+      ],
+      cracks: [[10, 9, 10, 10]],
+      kegs: [[9, 9]],
+      archers: [[5, 3]],
+      guards: [[15, 5]],
+      key: [17, 9],
+      exit: [19, 2],
+      treasures: [[14, 2]],
+    },
+  ),
+  level(
+    'Chain Reaction',
+    '连锁爆炸',
+    'Kegs light each other. Start the chain at the near end.',
+    '火药桶会连锁引爆。从近端开始点燃。',
+    {
+      walls: [
+        [7, 5, 14, 5],
+        [7, 6, 7, 6],
+        [7, 7, 14, 7],
+        [15, 1, 15, 12],
+      ],
+      cracks: [[15, 8, 15, 8]],
+      kegs: [
+        [6, 6],
+        [8, 6],
+        [10, 6],
+        [12, 6],
+        [14, 6],
+      ],
+      guards: [[18, 10]],
+      key: [18, 6],
+      exit: [19, 11],
+      treasures: [[3, 3]],
+    },
+  ),
+  level(
+    'Spike Powder',
+    '尖刺火药',
+    'Cross the spikes on a safe beat, light the keg, then wait clear.',
+    '趁尖刺收起时通过，点燃火药桶，再躲远些。',
+    {
+      walls: [
+        [11, 1, 11, 12],
+        [8, 7, 10, 12],
+      ],
+      cracks: [[11, 3, 11, 4]],
+      spikes: [
+        [8, 1],
+        [8, 3],
+        [8, 5],
+      ],
+      spikesB: [
+        [8, 2],
+        [8, 4],
+        [8, 6],
+      ],
+      kegs: [[10, 3]],
+      guards: [[16, 9]],
+      key: [17, 4],
+      exit: [19, 11],
+      treasures: [[4, 2]],
+    },
+  ),
+  level(
+    'Gatehouse Blast',
+    '门楼爆破',
+    'Pull the lever to open the gate, then blast the cracked wall.',
+    '拉动拉杆打开闸门，再炸开裂墙。',
+    {
+      walls: [
+        [7, 1, 7, 12],
+        [14, 1, 14, 12],
+      ],
+      gates: [[7, 6]],
+      levers: [[3, 3]],
+      cracks: [[14, 9, 14, 10]],
+      kegs: [[13, 9]],
+      guards: [
+        [10, 3],
+        [11, 9],
+      ],
+      pace: 1.3,
+      key: [17, 5],
+      exit: [19, 11],
+      treasures: [[11, 11]],
+    },
+  ),
+  level(
+    'Armored Charge',
+    '重甲冲锋',
+    'Armoured guards block the sword, not a blast. Lure them to kegs.',
+    '重甲守卫不怕挥剑，却挡不住爆炸。把它们引到火药桶旁。',
+    {
+      walls: [
+        [17, 1, 17, 4],
+        [18, 4, 20, 4],
+        [6, 5, 6, 8],
+      ],
+      cracks: [[17, 2, 17, 2]],
+      kegs: [
+        [10, 6],
+        [14, 4],
+        [14, 8],
+        [16, 2],
+      ],
+      guards: [
+        [12, 4],
+        [12, 8],
+      ],
+      armor: true,
+      guardHp: 3,
+      pace: 1.4,
+      flasks: [[3, 3]],
+      key: [18, 10],
+      exit: [19, 2],
+    },
+  ),
+  level(
+    'Warden Powder',
+    '守卫长与火药',
+    'The warden is slow. Light the kegs as it lumbers past.',
+    '守卫长行动迟缓。趁它经过时点燃火药桶。',
+    {
+      walls: [
+        [6, 3, 6, 4],
+        [6, 8, 6, 9],
+      ],
+      wardens: [[14, 6]],
+      wardenHp: 8,
+      archers: [[18, 2]],
+      pace: 1.2,
+      kegs: [
+        [10, 4],
+        [10, 8],
+        [13, 3],
+        [13, 9],
+      ],
+      shrines: [[3, 3]],
+      startFlasks: 2,
+      key: [18, 6],
+      exit: [19, 11],
+    },
+  ),
+  level(
+    'Powder Vault',
+    '火药宝库',
+    'Finale: gate, spikes, archer and warden guard the powder vault.',
+    '终局：闸门、尖刺、弓手和守卫长守着火药宝库。',
+    {
+      walls: [
+        [8, 1, 8, 12],
+        [15, 1, 15, 12],
+      ],
+      gates: [[8, 10]],
+      levers: [[3, 3]],
+      cracks: [[15, 9, 15, 10]],
+      spikes: [
+        [11, 5],
+        [11, 7],
+      ],
+      spikesB: [[11, 6]],
+      kegs: [
+        [14, 9],
+        [17, 8],
+      ],
+      archers: [[13, 2]],
+      guards: [
+        [10, 3],
+        [12, 9],
+      ],
+      armor: true,
+      guardHp: 3,
+      pace: 1.4,
+      wardens: [[18, 5]],
+      wardenHp: 6,
+      shrines: [[12, 11]],
+      startFlasks: 2,
+      key: [18, 3],
+      exit: [19, 11],
+    },
+  ),
 ]);
 export const LEVEL_COUNT = LEVELS.length;
 export const clampLevel = (n) => {
@@ -613,6 +876,9 @@ export function buildLevel(n) {
     );
   for (const [x1, y1, x2, y2] of spec.walls)
     for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) tiles[y][x] = 1;
+  // Cracked walls (3) are solid until a powder keg's blast breaks them.
+  for (const [x1, y1, x2, y2] of spec.cracks ?? [])
+    for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) tiles[y][x] = 3;
   const gates = [];
   for (const [id, list] of [
     ['D', spec.gates],
@@ -644,5 +910,6 @@ export function buildLevel(n) {
     shrines: points(spec.shrines).map((p) => ({ ...p, used: false })),
     potions: points(spec.flasks),
     treasures: points(spec.treasures),
+    kegs: points(spec.kegs).map((p, i) => ({ ...p, id: i, fuse: null })),
   };
 }

@@ -10,6 +10,7 @@ import {
 } from '../src/games/dungeon-dash.js';
 import { LEVELS } from '../src/games/dungeon-dash-levels.js';
 import { WARNING_HALF_ARC } from '../src/games/dungeon-dash-foes.js';
+import { BLAST_RADIUS, CRACKED, FUSE, ignite } from '../src/games/dungeon-dash-kegs.js';
 import { harness, input, mockContext } from './harness.js';
 
 function foe(x, y, extra = {}) {
@@ -283,7 +284,7 @@ test('a legal idle loss freezes once and a new game starts fresh', () => {
   assert.match(fresh.status.en, /1 flask(?!s)/);
 });
 test('the last exit wins', () => {
-  const s = createDungeonState(20);
+  const s = createDungeonState(30);
   s.enemies = [];
   s.hasKey = true;
   s.player.x = s.exit.x;
@@ -397,4 +398,62 @@ test('the drawn guard warning arc covers every angle a static player can be hit 
     if (s.health < 5) widest = degrees;
   }
   assert.ok(widest > 0 && (widest * Math.PI) / 180 <= WARNING_HALF_ARC, `hit at ${widest} degrees`);
+});
+test('a sword lights a keg; its blast hurts everyone in reach and breaks cracked walls', () => {
+  const s = arena(21);
+  s.kegs = [{ x: 124, y: 150, id: 'k', fuse: null }];
+  s.tiles[5][6] = CRACKED; // cell centre (150, 140): inside the blast
+  s.tiles[5][12] = CRACKED; // far away: untouched
+  s.enemies = [foe(160, 160, { hp: 3 }), foe(300, 150, { hp: 3, id: 'far' })];
+  const health = s.health;
+  run(s, 1, [], ['Space']);
+  run(s, 40);
+  assert.equal(s.kegs[0].fuse > 0 && s.kegs[0].fuse <= FUSE.sword, true, 'the fuse is burning');
+  assert.equal(s.blasts, 0, 'nothing blows before the fuse runs out');
+  s.player.x = 30 + 3 * 20; // stay inside the blast on purpose
+  run(s, 200);
+  assert.equal(s.kegs.length, 0);
+  assert.equal(s.blasts, 1);
+  assert.equal(s.tiles[5][6], 0);
+  assert.equal(s.tiles[5][12], CRACKED);
+  assert.equal(s.wallsBroken, 1);
+  assert.ok(s.health < health, 'standing in the blast hurts the player');
+  assert.ok(s.enemies.find((e) => e.id === 'far')?.hp === 3, 'a far guard is untouched');
+  assert.ok(!s.enemies.some((e) => e.id !== 'far' && e.hp === 3), 'the near guard took the blast');
+});
+test('a player who backs out of reach is never hurt by a blast', () => {
+  const s = arena(21);
+  s.kegs = [{ x: 124, y: 150, id: 'k', fuse: 0.2 }];
+  s.player.x = 124 - BLAST_RADIUS - 12;
+  const health = s.health;
+  run(s, 60);
+  assert.equal(s.blasts, 1);
+  assert.equal(s.health, health);
+});
+test('an arrow lights the keg it flies into and is spent', () => {
+  const s = arena(24);
+  s.kegs = [{ x: 200, y: 150, id: 'k', fuse: null }];
+  s.projectiles = [{ x: 180, y: 150, vx: 200, vy: 0, life: 3, active: true }];
+  run(s, 20);
+  assert.ok(s.kegs[0].fuse !== null && s.kegs[0].fuse <= FUSE.arrow);
+  assert.equal(s.projectiles.length, 0);
+});
+test('a blast lights kegs within reach, which follow on a short fuse', () => {
+  const s = arena(25);
+  s.kegs = [
+    { x: 200, y: 150, id: 'a', fuse: 0.05 },
+    { x: 200 + BLAST_RADIUS - 6, y: 150, id: 'b', fuse: null },
+    { x: 200 + 2 * BLAST_RADIUS + 20, y: 150, id: 'c', fuse: null },
+  ];
+  run(s, 12);
+  assert.equal(s.blasts, 1);
+  assert.equal(s.kegs.find((k) => k.id === 'b').fuse <= FUSE.chain, true);
+  run(s, 60);
+  assert.equal(s.blasts, 2, 'b followed a');
+  assert.ok(s.kegs.find((k) => k.id === 'c')?.fuse === null, 'c lies out of reach of b too');
+  const t = arena(25);
+  t.kegs = [{ x: 200, y: 150, id: 'a', fuse: null }];
+  ignite(t.kegs[0], 1);
+  ignite(t.kegs[0], 3);
+  assert.equal(t.kegs[0].fuse, 1, 'relighting never lengthens a fuse');
 });

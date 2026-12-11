@@ -13,6 +13,7 @@ import {
   weaponSegment,
 } from './dungeon-dash-world.js';
 import { hurt, stepArrows, stepEnemy, wakeAll } from './dungeon-dash-foes.js';
+import { bladeLights, stepKegs } from './dungeon-dash-kegs.js';
 
 export const START_HEALTH = 5;
 export const MAX_FLASKS = 3;
@@ -66,6 +67,7 @@ export function enterLevel(s, level) {
     flasks: LEVELS[level - 1].startFlasks,
     healCooldown: 0,
     time: 0,
+    shake: 0,
     buffer: { swing: 0, dash: 0, heal: 0 },
   });
   toast(s, LEVELS[level - 1].tip.en, LEVELS[level - 1].tip.zh, TIP_TIME);
@@ -77,6 +79,8 @@ export function createDungeonState(level = 1) {
     kills: 0,
     pickups: 0,
     drank: 0,
+    blasts: 0,
+    wallsBroken: 0,
     dashDir: { x: 1, y: 0 },
     particles: [],
   };
@@ -91,9 +95,9 @@ function end(s, env, won) {
     score: s.score,
     message: env.t(
       won
-        ? 'All twenty chambers cleared. The vault is yours!'
+        ? 'All thirty chambers cleared. The vault is yours!'
         : 'The guardians caught you. Read their windups and use your healing flasks.',
-      won ? '二十座密室全部通过，宝库属于你！' : '你被守卫击败。观察蓄力，及时使用药水。',
+      won ? '三十座密室全部通过，宝库属于你！' : '你被守卫击败。观察蓄力，及时使用药水。',
     ),
   });
 }
@@ -206,6 +210,7 @@ function stepSwing(s, h, env) {
   s.attack = Math.max(0, 0.4 - s.swing.elapsed);
   if (s.swing.elapsed >= 0.07 && s.swing.elapsed < 0.23) {
     const blade = playerBlade(s);
+    bladeLights(s, blade);
     for (const e of s.enemies)
       if (
         !s.swing.hitIds.includes(e.id) &&
@@ -293,7 +298,7 @@ function cornerAssist(s, move) {
 function stepBody(s, h, move) {
   s.time += h;
   s.stamina = Math.min(100, s.stamina + 24 * h);
-  for (const name of ['dash', 'dashCooldown', 'healCooldown', 'invulnerable', 'cooldown'])
+  for (const name of ['dash', 'dashCooldown', 'healCooldown', 'invulnerable', 'cooldown', 'shake'])
     s[name] = Math.max(0, s[name] - h);
   s.toast.time = Math.max(0, s.toast.time - h);
   s.particles = s.particles.filter((p) => (p.life -= h) > 0);
@@ -355,6 +360,8 @@ export function stepDungeon(s, dt, i, env) {
     for (let a = 0; a < actors.length; a++)
       for (let b = a + 1; b < actors.length; b++) separate(s, actors[a], actors[b]);
     stepArrows(s, h, env);
+    stepKegs(s, h, env);
+    reapEnemies(s, env);
     stepHazards(s, env);
     collect(s, env);
     if (s.health <= 0) return end(s, env, false);
