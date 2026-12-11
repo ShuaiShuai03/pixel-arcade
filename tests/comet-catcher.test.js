@@ -11,6 +11,8 @@ import {
   judgeCatch,
   predictCrossing,
   guideTiltFor,
+  binAt,
+  meetBin,
   RULES,
   LEVELS,
   LEVEL_COUNT,
@@ -70,11 +72,15 @@ function playLevel(g, level, until, seconds = 120) {
   return g.getState();
 }
 function start(level, seed = 1) {
+  const { g, h } = startWithCalls(level, seed);
+  return { g, h };
+}
+function startWithCalls(level, seed = 1) {
   const h = harness({ seed });
-  progressEnv(level, h);
+  const { calls } = progressEnv(level, h);
   const g = createGame(h.env);
   if (level > 1) g.update(1 / 60, input([], ['Space']));
-  return { g, h };
+  return { g, h, calls };
 }
 
 test('meta follows the contract, is bilingual and the touch layout covers every key', () => {
@@ -91,9 +97,9 @@ test('meta follows the contract, is bilingual and the touch layout covers every 
   assert.ok(meta.touch);
 });
 
-test('there are 22 authored contracts that teach, combine and then master the ideas', () => {
-  assert.equal(LEVEL_COUNT, 22);
-  assert.equal(LEVELS.length, 22);
+test('there are 32 authored contracts that teach, combine and then master the ideas', () => {
+  assert.equal(LEVEL_COUNT, 32);
+  assert.equal(LEVELS.length, 32);
   const hot = (lv) => lv.sched.some((c) => c.heat > RULES.safeHeat);
   const slant = (lv) => lv.sched.some((c) => Math.abs(c.vxA) / c.vyA > 0.65);
   const colours = (lv) =>
@@ -117,7 +123,21 @@ test('there are 22 authored contracts that teach, combine and then master the id
   );
   // Combine and master.
   assert.ok(hot(LEVELS[13]) && colours(LEVELS[13]));
-  assert.ok(LEVELS.slice(16).every((lv) => lv.bins.length >= 2 || lv.sched.length >= 12));
+  assert.ok(LEVELS.slice(16, 22).every((lv) => lv.bins.length >= 2 || lv.sched.length >= 12));
+  // Contracts 23-32: shuttle bins, alone first, then remixed with every earlier idea.
+  const rails = (lv) => lv.bins.filter((b) => b.x2 !== undefined).length;
+  assert.ok(LEVELS.slice(0, 22).every((lv) => rails(lv) === 0));
+  assert.ok(LEVELS.slice(22).every((lv) => rails(lv) >= 1));
+  assert.ok(
+    LEVELS.slice(22, 24).every(
+      (lv) => lv.bins.length === 1 && !hot(lv) && lv.wind === 0 && lv.cone === RULES.cone,
+    ),
+  );
+  assert.ok(hot(LEVELS[24]) && colours(LEVELS[25]) && LEVELS[26].wind !== 0 && sizes(LEVELS[27]));
+  assert.ok(rails(LEVELS[28]) === 2 && rails(LEVELS[30]) === 2);
+  const last = LEVELS[LEVEL_COUNT - 1];
+  assert.ok(rails(last) === 2 && last.bins.length === 3 && hot(last) && last.wind !== 0);
+  assert.ok(last.sched.some((c) => c.size > 1) && colours(last) && slant(last));
   assert.ok(
     LEVELS[21].bins.length === 3 &&
       hot(LEVELS[21]) &&
@@ -622,9 +642,10 @@ test('the infeasible and timeout paths report different reasons', () => {
 });
 
 test('winning the last contract ends the game once with a win and freezes it; a new instance starts fresh', () => {
-  const { g, h } = start(22);
-  const st = playLevel(g, 22, (x) => x.phase !== 'playing', 200);
+  const { g, h, calls } = startWithCalls(LEVEL_COUNT);
+  const st = playLevel(g, LEVEL_COUNT, (x) => x.phase !== 'playing', 200);
   assert.equal(st.phase, 'won');
+  assert.deepEqual(calls, [LEVEL_COUNT + 1], 'a finished campaign stores one past the end');
   assert.equal(h.ends.length, 1);
   assert.equal(h.ends[0].won, true);
   assert.ok(h.ends[0].score >= 100 && typeof h.ends[0].message === 'string');
@@ -962,7 +983,7 @@ test('the wind pennant and streaks are drawn only where there is wind, and the c
     const en = drawAndCollect(g)
       .texts.map((t) => t.str)
       .join('|');
-    assert.match(en, new RegExp(`Contract ${level}/22`));
+    assert.match(en, new RegExp(`Contract ${level}/32`));
   }
   const hz = harness({ lang: 'zh' });
   const g = createGame(hz.env);
@@ -970,7 +991,7 @@ test('the wind pennant and streaks are drawn only where there is wind, and the c
     drawAndCollect(g)
       .texts.map((t) => t.str)
       .join('|'),
-    /合同 1\/22/,
+    /合同 1\/32/,
   );
 });
 
@@ -1131,7 +1152,7 @@ test('R6: a non-integer, non-finite or out-of-range unlocked value never throws'
     [undefined, 1],
     ['abc', 1],
     [Infinity, 1],
-    [99, 22],
+    [99, 32],
     ['5', 5],
     [null, 1],
   ]) {
@@ -1410,7 +1431,7 @@ test('presses during the contract-cleared freeze are kept and applied when it en
 test('mastery contracts demand more execution: tighter cones, denser comets and more fire', () => {
   const cones = LEVELS.map((lv) => lv.cone);
   assert.ok(cones.slice(0, 15).every((c) => c === RULES.cone));
-  const mastery = cones.slice(15);
+  const mastery = cones.slice(15, 22);
   assert.ok(mastery.every((c, i) => c < RULES.cone && (i === 0 || c <= mastery[i - 1])));
   assert.equal(mastery.at(-1), 16);
   const gap = (lv) => {
@@ -1419,9 +1440,9 @@ test('mastery contracts demand more execution: tighter cones, denser comets and 
   };
   const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
   const early = mean(LEVELS.slice(0, 15).map(gap));
-  assert.ok(mean(LEVELS.slice(15).map(gap)) <= early * 0.8, 'comets arrive closer together');
-  assert.ok(Math.min(...LEVELS.slice(15).map(gap)) <= 2, 'one contract is a dense rain');
-  const scorching = LEVELS.slice(15).filter((lv) =>
+  assert.ok(mean(LEVELS.slice(15, 22).map(gap)) <= early * 0.8, 'comets arrive closer together');
+  assert.ok(Math.min(...LEVELS.slice(15, 22).map(gap)) <= 2, 'one contract is a dense rain');
+  const scorching = LEVELS.slice(15, 22).filter((lv) =>
     lv.sched.some((c) => c.heat > RULES.scorchHeat),
   );
   assert.ok(scorching.length >= 4);
@@ -1651,4 +1672,134 @@ test('the guide keeps the comet it is about to catch until it crosses the mouth 
   deep.comets.push({ ...comet(250), y: RULES.netY + 60 });
   frames(deep, 0.05);
   assert.equal(deep.plan.guide.kind, 'idle');
+});
+
+// --- Shuttle bins (contracts 23-32) ---
+
+function shuttleState(level, clock, items = []) {
+  let unlocked = level;
+  const s = newState({ progress: { unlocked: () => unlocked, unlock: (n) => (unlocked = n) } });
+  advance(s, 1 / 60, input([], ['Space']), noop);
+  assert.equal(s.level, level - 1);
+  s.clock = clock;
+  s.net.items = items.map((it, k) => ({ id: 90 + k, size: 1, mass: 1, color: 0, heat: 20, ...it }));
+  return s;
+}
+
+test('a shuttle bin rests at each stop, rides between them at its stated speed and never jumps', () => {
+  const fixed = LEVELS[0].bins[0];
+  for (const t of [0, 3, 77.7]) assert.deepEqual(binAt(fixed, t).x, fixed.x);
+  for (const [i, lv] of LEVELS.entries())
+    for (const b of lv.bins) {
+      if (b.x2 === undefined) continue;
+      const run = Math.abs(b.x2 - b.x) / b.speed;
+      const period = 2 * (b.dwell + run);
+      assert.ok(b.dwell >= 3 && b.speed <= RULES.netSpeed / 2, `contract ${i + 1}`);
+      assert.equal(binAt(b, 0).x, b.x);
+      assert.equal(binAt(b, b.dwell - 0.01).moving, false);
+      assert.ok(Math.abs(binAt(b, b.dwell + run / 2).x - (b.x + b.x2) / 2) < 1e-9);
+      assert.equal(binAt(b, b.dwell + run + 0.01).x, b.x2);
+      assert.ok(Math.abs(binAt(b, period + 1).x - binAt(b, 1).x) < 1e-9, 'it repeats');
+      let prev = binAt(b, 0).x;
+      for (let t = STEP; t < period * 1.5; t += STEP) {
+        const now = binAt(b, t);
+        assert.ok(Math.abs(now.x - prev) <= b.speed * STEP + 1e-6, `contract ${i + 1} jumps`);
+        assert.ok(now.x >= Math.min(b.x, b.x2) - 1e-9 && now.x <= Math.max(b.x, b.x2) + 1e-9);
+        prev = now.x;
+      }
+    }
+});
+
+test('rails stay on the roof, never pass under another bin and leave two spare comets per bin', () => {
+  for (const [i, lv] of LEVELS.entries()) {
+    const span = lv.bins.map((b) => [Math.min(b.x, b.x2 ?? b.x), Math.max(b.x, b.x2 ?? b.x)]);
+    for (const [lo, hi] of span) assert.ok(lo >= RULES.netMin && hi <= RULES.netMax);
+    for (let a = 0; a < span.length; a++)
+      for (let b = a + 1; b < span.length; b++)
+        assert.ok(
+          span[b][0] - span[a][1] >= RULES.binW || span[a][0] - span[b][1] >= RULES.binW,
+          `contract ${i + 1}: bins ${a} and ${b} can meet`,
+        );
+    if (i < 22) continue;
+    const per = lv.bins.map(() => 0);
+    for (const c of lv.sched) per[c.bin]++;
+    lv.bins.forEach((b, k) => assert.ok(per[k] - b.need >= 2, `contract ${i + 1} bin ${k}`));
+  }
+});
+
+test('meeting a shuttle: a resting cart that stays long enough, else the stop it rests at next', () => {
+  const b = LEVELS[22].bins[0]; // 120 <-> 360, 40 px/s, 4 s at each stop
+  assert.deepEqual([b.x, b.x2, b.speed, b.dwell], [120, 360, 40, 4]);
+  assert.equal(meetBin(b, 1, 130).x, 120, 'resting with time to spare');
+  const late = meetBin(b, 3.5, 400);
+  assert.equal(late.x, 360, 'it leaves before the net arrives, so meet it at the far stop');
+  assert.ok(Math.abs(late.at - 6.5) < 1e-9);
+  const riding = meetBin(b, 6, 40);
+  assert.equal(riding.x, 360);
+  assert.ok(Math.abs(riding.at - 4) < 1e-9 && riding.here.moving);
+  assert.equal(meetBin(b, 1, 130, 3.5).x, 360, 'no time to cool a hot load beside it');
+});
+
+test('unloading follows the cart: X works while it rests below the net and is refused once it leaves', () => {
+  const s = shuttleState(23, 1, [{}]);
+  s.net.x = 120;
+  advance(s, 1 / 60, input([], ['KeyX']), noop);
+  assert.equal(s.delivered[0], 1);
+  s.net.items = [{ id: 95, size: 1, mass: 1, color: 0, heat: 20 }];
+  s.clock = 6; // the cart is riding, 80 px away
+  advance(s, 1 / 60, input([], ['KeyX']), noop);
+  assert.equal(s.delivered[0], 1, 'nothing is delivered into thin air');
+  assert.match(s.msg.en, /Move over a bin/);
+  s.net.x = 360;
+  s.clock = 10.5; // it rests at the far stop now
+  advance(s, 1 / 60, input([], ['KeyX']), noop);
+  assert.equal(s.delivered[0], 2);
+});
+
+test('the guide sends a full net to the next stop of a riding cart, then says wait, then unload', () => {
+  const full = [{}, {}, {}, {}];
+  const s = shuttleState(23, 6, full);
+  s.net.x = 40;
+  s.ticks = 5; // the next tick thinks
+  advance(s, 1 / 60, input(), noop);
+  let st = snapshotOf(s);
+  assert.equal(st.guide.kind, 'bin');
+  assert.equal(st.guide.x, 360);
+  assert.match(st.prompt.en, /Meet the moving bin at its stop/);
+  assert.match(st.prompt.zh, /停靠点/);
+  assert.deepEqual(st.bins[0].rail, [120, 360]);
+  assert.ok(st.bins[0].moving && st.bins[0].x > 120 && st.bins[0].x < 360);
+  s.net.x = 360;
+  s.ticks = 5;
+  advance(s, 1 / 60, input(), noop);
+  st = snapshotOf(s);
+  assert.match(st.prompt.en, /^\[Arrows\] Wait here/);
+  s.clock = 10.5;
+  s.ticks = 5;
+  advance(s, 1 / 60, input(), noop);
+  st = snapshotOf(s);
+  assert.match(st.prompt.en, /^\[X\] Unload/);
+  assert.equal(st.bins[0].moving, false);
+  for (const p of [st.prompt, { en: 'x', zh: 'x' }])
+    assert.ok(p.en.length <= 50 && p.zh.length <= 30);
+});
+
+test('a shuttle is drawn on a rail with a post at each stop, wheels and an arrow while it rides', () => {
+  const s = shuttleState(23, 6);
+  const { rects } = drawPrepared(s);
+  const at = binAt(LEVELS[22].bins[0], 6).x;
+  assert.ok(
+    rects.some((r) => r.color === '#8a7aa8' && r.x === 120 && r.w === 240),
+    'rail',
+  );
+  assert.equal(rects.filter((r) => r.color === '#cfc2ea' && r.h === 8).length, 2, 'two posts');
+  assert.ok(
+    rects.some((r) => r.color === '#ffe066' && r.y === 261 && r.x > at),
+    'arrow right',
+  );
+  s.clock = 1;
+  assert.ok(!drawPrepared(s).rects.some((r) => r.color === '#ffe066' && r.y === 261));
+  const plain = shuttleState(23, 6);
+  plain.level = 0;
+  assert.ok(!drawPrepared(plain).rects.some((r) => r.color === '#8a7aa8'), 'fixed bins: no rail');
 });
