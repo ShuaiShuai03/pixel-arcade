@@ -27,7 +27,7 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | river-hop        |             20 | `LEVELS`         |   S    | done (final review)          |
 | snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)              |
 | starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1) |
-| meteor-drift     |             22 | `LEVELS`         |   M    | done (final review)          |
+| meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2) |
 | ember-knights    |             20 | `STAGES`         |   M    | done (final review)          |
 | bomb-garden      |             22 | `GARDENS`        |   M    | done (final review)          |
 | sky-raiders      |             24 | `SECTORS`        |   M    | done (final review)          |

@@ -1,6 +1,6 @@
 // Meteor Drift simulation: the pilot, weapons, sector flow and the fixed-step update.
 import { wrap, delta, WIDTH, HEIGHT } from './meteor-drift-math.js';
-import { LEVEL_COUNT, LEVELS, makeRocks } from './meteor-drift-levels.js';
+import { LEVEL_COUNT, LEVELS, makeRocks, WELL_SOFTENING } from './meteor-drift-levels.js';
 import {
   rockRadius,
   rockMass,
@@ -53,6 +53,7 @@ function beginLevel(s, level, random) {
   s.reload = 0;
   s.shots = [];
   s.banner = TIP_SECONDS;
+  s.wells = LEVELS[level - 1].wells.map((w) => ({ ...w }));
   s.rocks = makeRocks(level, random, s.ship).map((r) => ({
     ...r,
     id: s.nextId++,
@@ -85,6 +86,8 @@ export function createMeteorState(random, level = 1) {
       impactFlash: 0,
       nextId: 1,
       shotsFired: 0,
+      wells: [],
+      coreHits: 0,
     };
   beginLevel(s, level, random);
   return s;
@@ -146,8 +149,44 @@ export function stepMeteors(s, dt, input, random) {
       random,
     );
 }
+/** Softened inverse-square pull of every well on a body, as a velocity change over `dt`. */
+export function gravityKick(wells, body, dt) {
+  for (const w of wells ?? []) {
+    const dx = delta(w.x - body.x, WIDTH),
+      dy = delta(w.y - body.y, HEIGHT),
+      r2 = dx * dx + dy * dy + WELL_SOFTENING * WELL_SOFTENING,
+      a = w.mu / (r2 * Math.sqrt(r2));
+    body.vx += a * dx * dt;
+    body.vy += a * dy * dt;
+  }
+}
+// A well's core is a fixed, very heavy, perfectly elastic body: rocks rebound off it without
+// losing speed, so nothing ever comes to rest on a core.
+const CORE_MASS = 1e9;
+// The core's field throws the pilot clear at least this fast: faster than the escape speed of the
+// strongest well, so a ship can never be pinned against a core it cannot out-thrust.
+export const CORE_EJECT = 150;
+function coreContact(w, body, radius, mass) {
+  const core = { x: w.x, y: w.y, vx: 0, vy: 0 };
+  return resolvePair(body, core, radius, w.core, mass, CORE_MASS, 1);
+}
+function eject(w, ship) {
+  const dx = delta(ship.x - w.x, WIDTH),
+    dy = delta(ship.y - w.y, HEIGHT),
+    d = Math.hypot(dx, dy) || 1,
+    outward = (ship.vx * dx + ship.vy * dy) / d;
+  if (outward >= CORE_EJECT) return;
+  ship.vx += (dx / d) * (CORE_EJECT - outward);
+  ship.vy += (dy / d) * (CORE_EJECT - outward);
+}
 export function simulateMeteors(s, dt, input, random) {
   s.time += dt;
+  // Gravity acts first (symplectic Euler), so motion within the substep stays linear.
+  if (s.wells?.length) {
+    gravityKick(s.wells, s.ship, dt);
+    for (const r of s.rocks) if (!r.dead) gravityKick(s.wells, r, dt);
+    for (const shot of s.shots) if (shot.life > 0) gravityKick(s.wells, shot, dt);
+  }
   for (const key of [
     'invulnerable',
     'pulseCooldown',
@@ -291,8 +330,30 @@ export function simulateMeteors(s, dt, input, random) {
         rockMass(solid[i]),
         rockMass(solid[j]),
       );
-  for (const r of solid) {
-    const contact = resolvePair(s.ship, r, HULL_RADIUS, rockRadius(r), s.ship.mass, rockMass(r));
+  for (const w of s.wells ?? []) {
+    // Cores are solid even to rocks still forming, so gravity never drags one inside a core.
+    for (const r of s.rocks) coreContact(w, r, rockRadius(r), rockMass(r));
+    for (const shot of s.shots)
+      if (
+        shot.life > 0 &&
+        Math.hypot(delta(shot.x - w.x, WIDTH), delta(shot.y - w.y, HEIGHT)) < w.core
+      )
+        shot.life = 0;
+  }
+  s.shots = s.shots.filter((b) => b.life > 0);
+  const contacts = [];
+  for (const w of s.wells ?? []) {
+    const contact = coreContact(w, s.ship, HULL_RADIUS, s.ship.mass);
+    if (contact) {
+      // Touching a core always costs hull (unless shielded), however gently the ship arrives.
+      s.coreHits++;
+      eject(w, s.ship);
+      contacts.push({ ...contact, speed: Infinity });
+    }
+  }
+  for (const r of solid)
+    contacts.push(resolvePair(s.ship, r, HULL_RADIUS, rockRadius(r), s.ship.mass, rockMass(r)));
+  for (const contact of contacts) {
     if (!contact || contact.speed < 55 || s.invulnerable > 0) continue;
     s.hull--;
     s.impactFlash = 0.35;
@@ -304,7 +365,10 @@ export function simulateMeteors(s, dt, input, random) {
         s.phase = 'lost';
         break;
       }
-      const safe = safestLaunch(s.rocks);
+      const safe = safestLaunch([
+        ...s.rocks,
+        ...(s.wells ?? []).map((w) => ({ x: w.x, y: w.y, radius: w.core + 40 })),
+      ]);
       s.ship = launchShip(s.ammo + s.reserve, safe.x, safe.y);
       s.hull = MAX_HULL;
       s.invulnerable = LAUNCH_SHIELD;

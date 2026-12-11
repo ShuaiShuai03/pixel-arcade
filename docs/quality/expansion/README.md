@@ -18,15 +18,15 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 
 | #   | Game              | Kind      | Levels before → after | New mechanic / fun upgrade                                                  | Status           |
 | --- | ----------------- | --------- | --------------------- | --------------------------------------------------------------------------- | ---------------- |
-| 1   | Starbreaker       | levels    | 20 → 30               | Steel and drifting steel shutters; aim guide; dry-spell catch refill; juice | batch 1 (review) |
-| 2   | Neon Snake        | levels    | 20 → 30               | Portal pads (also doors in walls); warp rings                               | batch 1 (review) |
-| 3   | Pinball Pocket    | non-level | one table             | Missions → ramp jackpot, combos, extra ball, ball save, ball search, juice  | batch 1 (review) |
-| 4   | Paddle Duel       | non-level |                       |                                                                             | next (batch 2)   |
-| 5   | Meteor Drift      | levels    | 22                    |                                                                             | next (batch 2)   |
-| 6   | Pixel Rally       | non-level |                       |                                                                             | next (batch 2)   |
-| 7   | Ember Knights     | levels    | 20                    |                                                                             | remaining        |
-| 8   | Bomb Garden       | levels    | 22                    |                                                                             | remaining        |
-| 9   | Dungeon Dash      | levels    | 20                    |                                                                             | remaining        |
+| 1   | Starbreaker       | levels    | 20 → 30               | Steel and drifting steel shutters; aim guide; dry-spell catch refill; juice | done (batch 1)   |
+| 2   | Neon Snake        | levels    | 20 → 30               | Portal pads (also doors in walls); warp rings                               | done (batch 1)   |
+| 3   | Pinball Pocket    | non-level | one table             | Missions → ramp jackpot, combos, extra balls (max 3), ball save, juice      | done (batch 1)   |
+| 4   | Paddle Duel       | non-level | single match          | Four CPU tiers with edge aim, rally heat, ion targets, sparks and shake     | batch 2 (review) |
+| 5   | Meteor Drift      | levels    | 22 → 32               | Gravity wells with solid cores that pull ship, rocks and shots              | batch 2 (review) |
+| 6   | Pixel Rally       | non-level | one course            | Slipstream, clean-pass combos, medals with a gold pace ghost, splits        | batch 2 (review) |
+| 7   | Ember Knights     | levels    | 20                    |                                                                             | next (batch 3)   |
+| 8   | Bomb Garden       | levels    | 22                    |                                                                             | next (batch 3)   |
+| 9   | Dungeon Dash      | levels    | 20                    |                                                                             | next (batch 3)   |
 | 10  | Sky Raiders       | levels    | 24                    |                                                                             | remaining        |
 | 11  | Iron Bastion      | levels    | 24                    |                                                                             | remaining        |
 | 12  | Orbit Invaders    | levels    | 20                    |                                                                             | remaining        |
@@ -78,3 +78,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 ## Batches
 
 - [Batch 1](batch-01/ACCEPTANCE.md): Starbreaker, Neon Snake, Pinball Pocket.
+- [Batch 2](batch-02/ACCEPTANCE.md): Meteor Drift, Paddle Duel, Pixel Rally.

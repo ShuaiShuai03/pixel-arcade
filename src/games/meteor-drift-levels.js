@@ -37,7 +37,14 @@ export function hitsToClear(kind, size, top = true) {
   if (size <= 1) return hp;
   return hp + splitCount(kind) * hitsToClear(kind, childSize(kind, size), false);
 }
-const sector = (en, zh, tipEn, tipZh, rocks, pace = 0, supplyScale = 1) => {
+// Gravity wells: a dense core pulls the pilot, rocks and rounds with softened inverse-square
+// gravity (a = mu r / (r^2 + soft^2)^1.5). The core is solid. `mu` is in px^3/s^2.
+export const WELL_CORE = 14;
+export const WELL_SOFTENING = 22;
+const WELL = 230000;
+const well = (x, y, strength = 1) =>
+  Object.freeze({ x, y, mu: Math.round(WELL * strength), core: WELL_CORE });
+const sector = (en, zh, tipEn, tipZh, rocks, pace = 0, supplyScale = 1, wells = []) => {
   const hits = [...rocks].reduce((sum, c) => sum + hitsToClear(ROCKS[c].kind, ROCKS[c].size), 0),
     supply = [...rocks].reduce(
       (sum, c) => sum + hitsToClear(ROCKS[c].kind, ROCKS[c].size) * AMMO_PER_HIT[ROCKS[c].kind],
@@ -50,6 +57,7 @@ const sector = (en, zh, tipEn, tipZh, rocks, pace = 0, supplyScale = 1) => {
     pace,
     hits,
     ammo: Math.max(MIN_AMMO, Math.ceil(supply * supplyScale)),
+    wells: Object.freeze(wells),
   });
 };
 
@@ -232,6 +240,107 @@ export const LEVELS = Object.freeze([
     18,
     SCARCE,
   ),
+  // Gravity expansion: wells are taught alone, then remixed with every rock kind.
+  sector(
+    'Gravity Well',
+    '重力井',
+    'A gravity well pulls you, the rocks and your shots toward its dark core. Do not touch the core.',
+    '重力井会把你、陨石和子弹都拉向黑色核心。不要碰到核心。',
+    'SS',
+    0,
+    1.2,
+    [well(110, 230, 0.7)],
+  ),
+  sector(
+    'Slingshot',
+    '弹弓',
+    'Rocks swing around the well and come back faster. Wait for them on the far side.',
+    '陨石绕着重力井甩出，回来时更快。在另一侧等它们。',
+    'SSS',
+    0,
+    1.2,
+    [well(360, 110)],
+  ),
+  sector(
+    'Ice Orbit',
+    '冰晶轨道',
+    'Ice shards fall into orbit around the well. Brake often and let them come to you.',
+    '冰晶碎片会落入重力井轨道。经常制动，让它们自己靠过来。',
+    'III',
+    0,
+    1.2,
+    [well(370, 230)],
+  ),
+  sector(
+    'Iron Anchor',
+    '铁锚',
+    'Iron rocks circle a well. Fire the Shift burst as one swings toward you.',
+    '铁质陨石绕着重力井打转。趁一块朝你甩来时发射 Shift 蓄能弹。',
+    'FFF',
+    0,
+    1.15,
+    [well(120, 100)],
+  ),
+  sector(
+    'Twin Wells',
+    '双井',
+    'Two wells tug in different directions. Stay between them and brake to hold your place.',
+    '两个重力井朝不同方向拉扯。待在两者之间，用制动稳住位置。',
+    'SSII',
+    0,
+    1,
+    [well(100, 110, 0.8), well(380, 230, 0.8)],
+  ),
+  sector(
+    'Volatile Pull',
+    '易爆引力',
+    'Volatile rocks drift toward a well. A blast near the core flings pieces out fast.',
+    '易爆陨石会漂向重力井。在核心附近爆炸会把碎片高速甩出。',
+    'VVV',
+    0,
+    1.2,
+    [well(100, 240, 0.8)],
+  ),
+  sector(
+    'Event Horizon',
+    '事件视界',
+    'A strong well and faster stone and iron. Keep thrust short: the pull adds speed for free.',
+    '强重力井，岩石和铁质更快。推进要短：引力会白白给你加速。',
+    'SSFF',
+    8,
+    1.1,
+    [well(370, 75, 1.3)],
+  ),
+  sector(
+    'Crossfire Wells',
+    '交叉引力',
+    'Ice and volatile rocks between two wells. Clear the ice before a blast throws it at you.',
+    '两个重力井之间有冰晶和易爆陨石。在爆炸把冰晶甩向你之前先清掉它。',
+    'IIVV',
+    6,
+    1.15,
+    [well(110, 240, 0.9), well(370, 90, 0.9)],
+  ),
+  sector(
+    'Heavy Orbit',
+    '重型轨道',
+    'Iron and ice in fast orbit with fewer rounds. Aim where the curve will take them.',
+    '铁质和冰晶高速绕行，弹药更少。瞄准它们弯过去的位置。',
+    'FFII',
+    10,
+    1,
+    [well(370, 240, 1.1)],
+  ),
+  sector(
+    'Singularity',
+    '奇点',
+    'The finale: every kind of rock, two strong wells and a fast belt. Brake, aim, burst and survive.',
+    '终局：所有陨石、两个强重力井和高速陨石带。制动、瞄准、蓄能、活下来。',
+    'SIFVSI',
+    8,
+    1.1,
+    [well(100, 90), well(380, 235)],
+  ),
 ]);
 export const LEVEL_COUNT = LEVELS.length;
 export const clampLevel = (value) => {
@@ -260,10 +369,12 @@ function spawnPoint(random, placed, avoid) {
 /** The opening rocks of a sector, away from `avoid` (the pilot) and from each other. */
 export function makeRocks(level, random, avoid = { x: WIDTH / 2, y: HEIGHT / 2 }) {
   const spec = LEVELS[clampLevel(level) - 1],
-    rocks = [];
+    rocks = [],
+    // Wells count as placed bodies, so rocks never begin on top of a core.
+    cores = spec.wells.map((w) => ({ x: w.x, y: w.y }));
   for (const letter of spec.rocks) {
     const { kind, size } = ROCKS[letter],
-      point = spawnPoint(random, rocks, avoid),
+      point = spawnPoint(random, [...cores, ...rocks], avoid),
       heading = random() * Math.PI * 2,
       speed = BASE_SPEED + random() * SPEED_SPREAD + spec.pace,
       mass = radius(size) ** 2;

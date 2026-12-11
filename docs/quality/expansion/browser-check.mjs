@@ -122,14 +122,19 @@ async function overlay(page) {
 function controller(page, session) {
   const held = new Map();
   const button = (code) => page.locator(`#touch-controls button[data-code="${code}"]`);
+  // Once the game has ended, input stops: a Space or tap on the end overlay would start a new
+  // game and hide the result the run is checking for.
+  const ended = async () => !(await overlay(page)).hidden;
   return {
     async press(code) {
+      if (await ended()) return;
       if (!session.touch) return page.keyboard.press(code);
       const target = button(code);
       if (await target.count()) return target.first().tap();
       return page.keyboard.press(code);
     },
     async hold(code, ms) {
+      if (await ended()) return;
       if (!session.touch) {
         await page.keyboard.down(code);
         await page.waitForTimeout(ms);
@@ -148,6 +153,7 @@ function controller(page, session) {
       held.delete(code);
     },
     async tapCanvas(x, y) {
+      if (await ended()) return;
       const box = await page.locator('#game-canvas').boundingBox();
       const px = box.x + (x / 480) * box.width,
         py = box.y + (y / 320) * box.height;

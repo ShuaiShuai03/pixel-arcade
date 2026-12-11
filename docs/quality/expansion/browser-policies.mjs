@@ -34,4 +34,33 @@ export const POLICIES = {
       await io.wait(250);
     },
   },
+  'meteor-drift': {
+    seconds: 400,
+    lastLevel: 32,
+    lastLevelPattern: /Sector 32\/32/,
+    async step(io) {
+      tick++;
+      // Thrust about, turn and fire until the fleet or the ammunition runs out.
+      await io.hold('ArrowUp', 500);
+      await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowRight', 250);
+      await io.hold('Space', 300);
+    },
+  },
+  'paddle-duel': {
+    seconds: 400,
+    async step(io) {
+      tick++;
+      // Serve and wander: the CPU takes the match.
+      await io.press('Space');
+      await io.hold(tick % 2 ? 'KeyW' : 'KeyS', 300);
+    },
+  },
+  'pixel-rally': {
+    seconds: 200,
+    async step(io) {
+      tick++;
+      await io.hold('ArrowUp', 700);
+      await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowRight', 220);
+    },
+  },
 };

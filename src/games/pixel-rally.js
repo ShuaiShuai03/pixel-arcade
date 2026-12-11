@@ -1,11 +1,27 @@
 import { clamp, drawPixelText as text, background } from '../shared/utils.js';
+import {
+  SLIPSTREAM,
+  MEDALS,
+  medalFor,
+  draftFactor,
+  chainPass,
+  breakCombo,
+  popup,
+  sparks,
+  stepFeel,
+  drawWorldFeel,
+  drawHudFeel,
+  medalColor,
+} from './pixel-rally-feel.js';
+
+export { MEDALS, SLIPSTREAM, medalFor };
 
 export const meta = {
   id: 'pixel-rally',
   name: { en: 'Pixel Rally', zh: '像素拉力赛' },
   description: {
-    en: 'Finish a 3.2 km, six-section rally in 120 seconds. Hold gas, steer around traffic and brake before tight gaps. Steering assist straightens the car when released. Gravel, rain and grass reduce grip; clean on-road passes and checkpoint gates earn bonuses.',
-    zh: '在120秒内跑完3.2公里、六段路程。按住加速，转向避车，窄处提前刹车。松开转向时辅助系统回正。碎石、雨水和草地降低抓地力；赛道内无碰撞超车和检查点可获奖励。',
+    en: 'Finish a 3.2 km, six-section rally in 120 seconds and chase the gold, silver and bronze medal times against a gold pace ghost. Hold gas, steer around traffic and brake before tight gaps. Tuck in behind a car to ride its slipstream, then pull out to pass. Steering assist straightens the car when released. Gravel, rain and grass reduce grip; quick chains of clean passes multiply their bonus, and checkpoint gates show your gold-pace split.',
+    zh: '在120秒内跑完3.2公里、六段路程，对照金牌配速幽灵冲击金、银、铜牌时间。按住加速，转向避车，窄处提前刹车。紧跟前车可借尾流提速，再变道超车。松开转向时辅助系统回正。碎石、雨水和草地降低抓地力；快速连续的无碰撞超车可叠加奖励，检查点会显示与金牌配速的差距。',
   },
   genre: 'sports',
   players: '1',
@@ -290,6 +306,18 @@ export function createRallyState() {
     contacts: [],
     notice: '',
     noticeClock: 0,
+    noticeValue: 0,
+    draft: 0,
+    combo: 0,
+    comboClock: 0,
+    bestCombo: 0,
+    passBonus: 0,
+    medal: null,
+    splitDelta: null,
+    splitClock: 0,
+    sparks: [],
+    popups: [],
+    shake: 0,
   };
 }
 function surfaceAt(v) {
@@ -358,7 +386,9 @@ function playerForces(s, h, input) {
   p.vx += (forwardEngine * front[0] + lateralForce * side[0]) * h;
   p.vz += (forwardEngine * front[1] + lateralForce * side[1]) * h;
   const accelerated = magnitude(p);
-  const resistance = surface.rolling + (0.0012 + 0.022 * surface.offroad) * speed * speed + braking;
+  // Slipstream lowers only the aerodynamic term; rolling and grass drag are unchanged.
+  const aero = 0.0012 * (1 - SLIPSTREAM.cut * s.draft);
+  const resistance = surface.rolling + (aero + 0.022 * surface.offroad) * speed * speed + braking;
   const drag = accelerated > EPS ? Math.max(0, 1 - (resistance * h) / accelerated) : 0;
   p.vx *= drag;
   p.vz *= drag;
@@ -427,6 +457,8 @@ function damage(s, env, closing, label) {
   s.health--;
   s.invulnerable = 0.8;
   s.flash = 0.3;
+  s.shake = 0.35;
+  breakCombo(s);
   s.notice = label;
   s.noticeClock = 1;
   env.sound('hit');
@@ -469,7 +501,12 @@ function reportImpact(s, fleet, contact, env) {
     if (a === s.player || b === s.player) {
       const other = a === s.player ? b : a;
       other.touched = true;
-      if (!s.contacts.includes(other.id)) damage(s, env, impact.closing, 'traffic');
+      breakCombo(s);
+      if (!s.contacts.includes(other.id)) {
+        damage(s, env, impact.closing, 'traffic');
+        if (impact.closing > 1)
+          sparks(s, (a.x + b.x) / 2, (a.z + b.z) / 2, Math.sign(s.player.x - other.x) || 1);
+      }
       if (!s.contacts.includes(other.id)) s.contacts.push(other.id);
     }
   } else {
@@ -478,7 +515,10 @@ function reportImpact(s, fleet, contact, env) {
       a.vx -= 1.05 * closing * hit.nx;
       a.vz -= 1.05 * closing * hit.nz;
     }
-    if (a === s.player && a.wallContact !== hit.side) damage(s, env, closing, 'barrier');
+    if (a === s.player && a.wallContact !== hit.side) {
+      damage(s, env, closing, 'barrier');
+      if (closing > 1) sparks(s, a.x + hit.side * (a.width / 2), a.z, -hit.side, 5);
+    }
     a.wallContact = hit.side;
   }
 }
@@ -663,24 +703,30 @@ function score(s, won = false) {
   return (
     Math.floor(Math.min(s.target, Math.max(0, s.distance))) +
     s.collected * 75 +
-    s.overtakes * 100 +
+    s.passBonus +
     s.checkpoint * 150 +
-    (won ? s.health * 150 + Math.ceil(s.time) * 10 : 0)
+    (won ? s.health * 150 + Math.ceil(s.time) * 10 + (s.medal?.bonus ?? 0) : 0)
   );
 }
 function finish(s, env, won) {
   if (s.phase !== 'playing') return;
   s.phase = won ? 'won' : 'lost';
+  if (won) s.medal = medalFor(s.elapsed);
   s.score = score(s, won);
   env.sound(won ? 'win' : 'lose');
   env.end({
     won,
     score: s.score,
     message: won
-      ? env.t(
-          'Six sections complete. Clean driving wins the rally!',
-          '六段路程完成，平稳驾驶赢得拉力赛！',
-        )
+      ? s.medal
+        ? env.t(
+            `Six sections in ${s.elapsed.toFixed(1)} s: ${s.medal.id} medal!`,
+            `${s.elapsed.toFixed(1)} 秒跑完六段：${s.medal.name.zh}！`,
+          )
+        : env.t(
+            `Six sections in ${s.elapsed.toFixed(1)} s. Bronze needs ${MEDALS[2].time} s.`,
+            `${s.elapsed.toFixed(1)} 秒跑完六段。铜牌需要 ${MEDALS[2].time} 秒以内。`,
+          )
       : s.time <= 0
         ? env.t(
             'Time is up. Stay on the road and hold the gas between hazards.',
@@ -699,6 +745,8 @@ function tick(s, h, input, env) {
   s.flash = Math.max(0, s.flash - h);
   s.checkpointFlash = Math.max(0, s.checkpointFlash - h);
   s.noticeClock = Math.max(0, s.noticeClock - h);
+  stepFeel(s, h);
+  s.draft = draftFactor(s.player, s.traffic);
   playerForces(s, h, input);
   for (const car of s.traffic) trafficForces(car, h, [s.player, ...s.traffic]);
   moveFleet(s, h, env);
@@ -715,9 +763,17 @@ function tick(s, h, input, env) {
       car.passed = true;
       if (!car.touched && s.offroad < 0.05) {
         s.overtakes++;
+        s.noticeValue = chainPass(s);
         s.notice = 'pass';
         s.noticeClock = 0.8;
-        env.sound('move');
+        if (s.combo >= 3)
+          popup(
+            s,
+            `CHAIN ×${s.combo}`,
+            `连续超车 ×${s.combo}`,
+            s.combo >= 5 ? '#ffe08a' : '#bfebd4',
+          );
+        env.sound(s.combo >= 3 ? 'coin' : 'move');
       }
     }
   }
@@ -733,7 +789,10 @@ function tick(s, h, input, env) {
       env.sound('coin');
     }
   s.coins = s.coins.filter((coin) => !coin.collected && coin.z - s.player.z > -8);
+  if (s.offroad > 0.5 && s.combo > 0) breakCombo(s);
   while (s.checkpoint < s.checkpoints.length && s.distance >= s.checkpoints[s.checkpoint]) {
+    s.splitDelta = s.elapsed - (MEDALS[0].time * s.checkpoints[s.checkpoint]) / s.target;
+    s.splitClock = 2.5;
     s.checkpoint++;
     s.checkpointFlash = 1.5;
     env.sound('coin');
@@ -871,6 +930,14 @@ function drawRally(ctx, s, env) {
   const p = s.player,
     section = routeSection(p.z);
   background(ctx, section.land);
+  ctx.save();
+  if (s.shake > 0) {
+    const k = s.shake * 8;
+    ctx.translate(
+      Math.round(Math.sin(s.elapsed * 97) * k),
+      Math.round(Math.cos(s.elapsed * 71) * k),
+    );
+  }
   for (let y = 31; y < 306; y += 3) {
     const z = p.z + (260 - y) / SZ,
       part = routeSection(z),
@@ -983,10 +1050,28 @@ function drawRally(ctx, s, env) {
     ctx.fillRect(240 + p.x * SX + 10, 272, 3, 10);
   }
   drawVehicle(ctx, p, p, s);
+  drawWorldFeel(ctx, s, (z, x) => ({
+    x: 240 + (x ?? roadCurve(z)) * SX,
+    y: 260 - (z - p.z) * SZ,
+  }));
+  ctx.restore();
+  drawHudFeel(ctx, s, env);
   ctx.fillStyle = '#112532';
   ctx.fillRect(0, 0, 480, 30);
   text(ctx, `${s.section + 1}/6 ${env.t(section.name.en, section.name.zh)}`, 10, 10, '#e8e4c9', 10);
   text(ctx, `${Math.ceil(s.time)}s`, 262, 8, s.time < 20 ? '#f2aa89' : '#fff1c5', 14, 'center');
+  if (s.distance > 200) {
+    // The medal the current average pace would earn at the line.
+    const pace = medalFor((s.elapsed * s.target) / s.distance);
+    text(
+      ctx,
+      pace ? env.t(pace.name.en, pace.name.zh) : env.t('NO MEDAL', '无奖牌'),
+      292,
+      10,
+      medalColor(pace),
+      9,
+    );
+  }
   text(ctx, env.t('CAR', '车况'), 382, 10, '#d4ddd2', 10, 'right');
   for (let n = 0; n < 4; n++) {
     ctx.fillStyle = n < s.health ? '#d5a469' : '#42515b';
@@ -1045,7 +1130,7 @@ function drawRally(ctx, s, env) {
     text(
       ctx,
       s.notice === 'pass'
-        ? env.t('CLEAN PASS +100', '无碰撞超车 +100')
+        ? env.t(`CLEAN PASS +${s.noticeValue}`, `无碰撞超车 +${s.noticeValue}`)
         : env.t('IMPACT · KEEP A GAP', '发生碰撞 · 留出空间'),
       240,
       48,

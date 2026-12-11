@@ -19,14 +19,14 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults      | 1       |
 | Orbit Invaders | Protect the moon colony through four formations                         | 1       |
 | River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry   | 1       |
-| Meteor Drift   | Thrust, turn, and blast through five asteroid sectors                   | 1       |
+| Meteor Drift   | Blast through thirty-two asteroid sectors, some bent by gravity wells   | 1       |
 | Blockfall      | Build lines, excavate rubble, and power three city districts            | 1       |
 | Gem Match      | Match shapes, collect specimens, and restore garden soil                | 1       |
 | Crate Keeper   | Plan eight warehouses with animated pushes, undo, and optional hints    | 1       |
 | Minefield      | Deduce safe ground across a camp, split quarry, and ridge sectors       | 1       |
 | Memory Grove   | Remember free pairs, ordered pairs, and triples in three clearings      | 1       |
-| Pixel Rally    | Steer through traffic, collect coins, and reach the finish              | 1       |
-| Paddle Duel    | Win a seven-point match against a friend or the computer                | 1 or 2  |
+| Pixel Rally    | Draft and pass through traffic and race a gold pace ghost for medals    | 1       |
+| Paddle Duel    | Win a seven-point match against a friend or a four-tier computer        | 1 or 2  |
 | Pinball Pocket | Work the flippers, finish missions, and shoot the ramp for jackpots     | 1       |
 | Dungeon Dash   | Clear five chambers, collect keys, and reach the vault                  | 1       |
 | Bubble Pop     | Bank capsules, match symbols and drain groups across three air tables   | 1       |
