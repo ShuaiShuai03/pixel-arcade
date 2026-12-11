@@ -51,9 +51,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 31  | Vine Warden       | levels    | 20 → 30               | Lane levers that swing a gate between two pest lanes                        | done (batch 11) |
 | 32  | Magnet Marauder   | levels    | 25 → 35               | Mag-rails that carry loose metal along a track                              | done (batch 11) |
 | 33  | Echo Hunter       | levels    | 20 → 30               | Echo crystals that re-ring your sonar and lure crawlers                     | done (batch 11) |
-| 34  | Frost Forge       | levels    | 22                    |                                                                             | remaining       |
-| 35  | Mimic Vault       | levels    | 22                    |                                                                             | remaining       |
-| 36  | Orbit Gardener    | levels    | 24                    |                                                                             | remaining       |
+| 34  | Frost Forge       | levels    | 22 → 32               | Glass lenses that crack over a 60C jump: step them up on the warm plate     | done (batch 12) |
+| 35  | Mimic Vault       | levels    | 22 → 32               | Veils that stop you but not your echo, which walks on to unreachable plates | done (batch 12) |
+| 36  | Orbit Gardener    | levels    | 24 → 34               | Vine beds that grow a new transfer gate where they are planted              | done (batch 12) |
 | 37  | Comet Catcher     | levels    | 22                    |                                                                             | remaining       |
 | 38  | Conveyor Chef     | levels    | 22                    |                                                                             | remaining       |
 | 39  | Firefly Trail     | levels    | 24                    |                                                                             | remaining       |
@@ -88,3 +88,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 9](batch-09/ACCEPTANCE.md): Glider Ridge, Burrow Rescue, Raft Rush.
 - [Batch 10](batch-10/ACCEPTANCE.md): Shield Sentinel, Dash Duelist, Tether Twins.
 - [Batch 11](batch-11/ACCEPTANCE.md): Vine Warden, Magnet Marauder, Echo Hunter.
+- [Batch 12](batch-12/ACCEPTANCE.md): Frost Forge, Mimic Vault, Orbit Gardener.

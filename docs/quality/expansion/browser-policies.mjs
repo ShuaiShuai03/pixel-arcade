@@ -488,4 +488,50 @@ export const POLICIES = {
       await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 450);
     },
   },
+  'frost-forge': {
+    // Workshop 23 (the first glass lens) opens from the saved progress. Blind fetching and dropping
+    // never fixes the engine, which seizes on its clock.
+    seconds: 300,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Workshop 32\/32 · Parts 0\/4 · HP 100/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 2 === 0) await io.press('Space');
+      if (tick % 7 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 400);
+    },
+  },
+  'mimic-vault': {
+    // Room 23 (the first veil) has no fail state: blind recording, replaying and pushing into the
+    // veil runs to the time limit and must stay error-free.
+    seconds: 90,
+    endless: true,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Room 32\/32 The Veiled Vault/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 3 === 0) await io.press('Space');
+      if (tick % 5 === 0) await io.press('KeyX');
+      if (tick % 11 === 0) await io.press('KeyZ');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 450);
+    },
+  },
+  'orbit-gardener': {
+    // Garden 25 (the first vine) opens from the saved progress. Blind orbiting and transfers rarely
+    // plant the vine, so dusk fades the hull.
+    seconds: 200,
+    progress: 25,
+    lastLevel: 34,
+    lastLevelPattern: /Garden 34\/34 Garden of Vines/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 4 === 0) await io.press(pick(['ArrowUp', 'ArrowDown']));
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'Space']), 500);
+    },
+  },
 };
