@@ -8,6 +8,8 @@ import {
   MISSIONS,
   BALL_SAVE_SECONDS,
   EXTRA_BALL_SCORE,
+  MAX_EXTRA_BALLS,
+  nextExtraBall,
 } from '../src/games/pinball-pocket.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 test('Pinball launches and obeys gravity', () => {
@@ -387,6 +389,24 @@ test('Pinball crossing the extra-ball score adds a ball', () => {
   stepPinball(s, 0.02, input(), env);
   assert.equal(s.balls, 4);
   assert.equal(s.extraBalls, 1);
+});
+test('Pinball extra balls get harder to earn and stop at three, so a game always ends', () => {
+  assert.deepEqual(
+    [0, 1, 2].map((n) => nextExtraBall(n)),
+    [EXTRA_BALL_SCORE, EXTRA_BALL_SCORE * 3, EXTRA_BALL_SCORE * 7],
+  );
+  assert.equal(nextExtraBall(MAX_EXTRA_BALLS), Infinity);
+  const { env } = harness();
+  const s = launched(env);
+  const bumper = s.bumpers[0];
+  for (let n = 0; n < 6; n++) {
+    s.score = Math.min(nextExtraBall(s.extraBalls), 1e9) - 50;
+    bumper.cool = 0;
+    s.ball = { x: bumper.x, y: bumper.y - 22, vx: 0, vy: 100 };
+    stepPinball(s, 0.02, input(), env);
+  }
+  assert.equal(s.extraBalls, MAX_EXTRA_BALLS);
+  assert.equal(s.balls, 3 + MAX_EXTRA_BALLS);
 });
 test('Pinball a ball resting beside the launch lane gets a ball-search kick', () => {
   const { env } = harness();

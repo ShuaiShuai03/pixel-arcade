@@ -30,6 +30,7 @@ All findings are fixed; none left open.
 - Every session ended on the host's loss overlay with the game's localized message, no console or page errors, no page scroll or zoom, no horizontal overflow, and every touch button at least 44 px.
 - Saved progress opened Starbreaker's and Neon Snake's level select at 30/30 and started the finale (screenshots `*-select.png`, `*-last-level.png`).
 - Wins of every new level are proved by the deterministic tests, not in the browser.
+- A later re-run found a real Pinball bug: on the phone, a flailing player kept earning extra balls from the ×5 multiplier and was still playing after 20 minutes (17 balls, 2.4 M points). Extra balls now come at 30,000, 90,000 and 210,000 and stop at three per game (`nextExtraBall`, test added). The re-run then ended cleanly in all four sessions.
 
 ## Not verified
 

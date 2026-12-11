@@ -23,6 +23,11 @@ export const MISSIONS = Object.freeze([
 ]);
 export const BALL_SAVE_SECONDS = 8;
 export const EXTRA_BALL_SCORE = 30000;
+// Extra balls get harder to earn (30k, 90k, 210k) and a game awards at most three, so high
+// multipliers cannot keep a game going forever.
+export const MAX_EXTRA_BALLS = 3;
+export const nextExtraBall = (earned) =>
+  earned >= MAX_EXTRA_BALLS ? Infinity : EXTRA_BALL_SCORE * (2 ** (earned + 1) - 1);
 const COMBO_WINDOW = 2.5;
 const JACKPOT = 2500;
 export const JACKPOT_SECONDS = 30;
@@ -142,7 +147,7 @@ function feature(s, kind, env, x, y) {
 function award(s, points, env) {
   const before = s.score;
   s.score += points;
-  if (Math.floor(before / EXTRA_BALL_SCORE) < Math.floor(s.score / EXTRA_BALL_SCORE)) {
+  if (before < s.score && s.score >= nextExtraBall(s.extraBalls)) {
     s.balls++;
     s.extraBalls++;
     s.flash = 0.4;

@@ -25,7 +25,8 @@ export const POLICIES = {
     },
   },
   'pinball-pocket': {
-    seconds: 420,
+    // A lucky flailer can earn up to three extra balls and play for several minutes.
+    seconds: 1200,
     async step(io) {
       tick++;
       await io.press('Space');

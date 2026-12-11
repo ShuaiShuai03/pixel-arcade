@@ -10,7 +10,7 @@
 // the smallest touch button and a screenshot. A level-based game also opens its level select
 // from saved progress (the same localStorage record the host writes) and starts its last level.
 import { createRequire } from 'node:module';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { POLICIES } from './browser-policies.mjs';
 
@@ -57,7 +57,15 @@ for (const id of ids) {
   if (policy.lastLevel) report.push(await levelSelect(id, policy));
 }
 await browser.close();
-await writeFile(resolve(out, 'browser-report.json'), JSON.stringify(report, null, 2) + '\n');
+// Re-running some games replaces only their entries in the batch report.
+let previous = [];
+try {
+  previous = JSON.parse(await readFile(resolve(out, 'browser-report.json'), 'utf8'));
+} catch {
+  previous = [];
+}
+const merged = [...previous.filter((r) => !ids.includes(r.game)), ...report];
+await writeFile(resolve(out, 'browser-report.json'), JSON.stringify(merged, null, 2) + '\n');
 const failed = report.filter((r) => !r.ok);
 console.log(
   report
