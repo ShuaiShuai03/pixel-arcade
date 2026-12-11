@@ -39,9 +39,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 19  | Memory Grove      | levels    | 20 → 30               | Wind gusts that swap two hidden unmatched cards every few turns             | done (batch 7) |
 | 20  | Lantern Climber   | non-level | one tower             | Ascent chains up to ×4, embers above the climb, gold/silver/bronze medals   | done (batch 7) |
 | 21  | Gravity Courier   | levels    | 20 → 30               | Still-air bands with no field: the courier drifts on carried speed          | done (batch 7) |
-| 22  | Grapnel Gorge     | levels    | 20                    |                                                                             | remaining      |
-| 23  | Wallrunner Relay  | levels    | 20                    |                                                                             | remaining      |
-| 24  | Clockwork Bridge  | levels    | 20                    |                                                                             | remaining      |
+| 22  | Grapnel Gorge     | levels    | 20 → 30               | Cracked anchors that crumble a set time after the hook; momentum carries on | done (batch 8) |
+| 23  | Wallrunner Relay  | levels    | 20 → 30               | Springboards: a jump from the coil launches about twice as high             | done (batch 8) |
+| 24  | Clockwork Bridge  | levels    | 20 → 30               | Weight plates driven by the player or a dropped key that pins them down     | done (batch 8) |
 | 25  | Glider Ridge      | levels    | 20                    |                                                                             | remaining      |
 | 26  | Burrow Rescue     | levels    | 20                    |                                                                             | remaining      |
 | 27  | Raft Rush         | levels    | 20                    |                                                                             | remaining      |
@@ -84,3 +84,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 5](batch-05/ACCEPTANCE.md): River Hop, Bubble Pop, Blockfall.
 - [Batch 6](batch-06/ACCEPTANCE.md): Gem Match, Minefield, Crate Keeper.
 - [Batch 7](batch-07/ACCEPTANCE.md): Memory Grove, Lantern Climber, Gravity Courier.
+- [Batch 8](batch-08/ACCEPTANCE.md): Grapnel Gorge, Wallrunner Relay, Clockwork Bridge.

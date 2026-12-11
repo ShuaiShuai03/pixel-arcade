@@ -310,4 +310,49 @@ export const POLICIES = {
       if (tick % 4 === 0) await io.press('KeyX');
     },
   },
+  'grapnel-gorge': {
+    seconds: 240,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Crumbling Summit 30\/30/,
+    async step(io, session) {
+      // Route 21 (cracked anchors) opens from the saved progress. Then blind swings: hook, reel
+      // and let go at random until falls use up every life.
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press('Space');
+      await io.hold(
+        pick(['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft']),
+        300 + (tick % 3) * 200,
+      );
+      if (tick % 4 === 0) await io.press('KeyX');
+    },
+  },
+  'wallrunner-relay': {
+    seconds: 240,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Course 30\/30/,
+    async step(io, session) {
+      // Course 21 (springboards) opens from the saved progress; blind runs and jumps fall.
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 2 === 0) await io.press('Space');
+      await io.hold(pick(['ArrowRight', 'ArrowRight', 'ArrowLeft', 'KeyX']), 350);
+    },
+  },
+  'clockwork-bridge': {
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Machine 30\/30 Grand Weights/,
+    async step(io, session) {
+      // Machine 21 (weight plates) opens from the saved progress. Blind walking, cranking and
+      // key presses fall into the shafts; Q (a free rewind) is never pressed.
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['KeyZ', 'KeyX', 'Space']));
+      await io.hold(pick(['ArrowRight', 'ArrowRight', 'ArrowLeft']), 400 + (tick % 3) * 200);
+    },
+  },
 };

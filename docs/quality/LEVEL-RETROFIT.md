@@ -15,8 +15,8 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | Game             | Current levels | Data             | Effort | Status                       |
 | ---------------- | -------------: | ---------------- | :----: | ---------------------------- |
 | crate-keeper     |             30 | `LEVELS`, solver |   S    | expanded (expansion batch 6) |
-| wallrunner-relay |             20 | `COURSES`        |   S    | done (final review)          |
-| clockwork-bridge |             20 | `LEVELS`         |   S    | done (final review)          |
+| wallrunner-relay |             30 | `COURSES`        |   S    | expanded (expansion batch 8) |
+| clockwork-bridge |             30 | `LEVELS`         |   S    | expanded (expansion batch 8) |
 | glider-ridge     |             20 | `COURSES`        |   S    | done (final review)          |
 | burrow-rescue    |             20 | `LEVELS`         |   S    | done (final review)          |
 | raft-rush        |             20 | `LEVELS`         |   S    | done (final review)          |
@@ -39,7 +39,7 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | minefield        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
 | memory-grove     |             30 | `LEVELS`         |   M    | expanded (expansion batch 7) |
 | gravity-courier  |             30 | `COURIER_ROOMS`  |   M    | expanded (expansion batch 7) |
-| grapnel-gorge    |             20 | `LEVELS`         |   M    | done (final review)          |
+| grapnel-gorge    |             30 | `LEVELS`         |   M    | expanded (expansion batch 8) |
 | dungeon-dash     |             30 | `LEVELS`         |   L    | expanded (expansion batch 3) |
 | neon-snake       |             30 | `LEVELS`         |   L    | expanded (expansion batch 1) |
 
