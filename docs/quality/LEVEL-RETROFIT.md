@@ -38,11 +38,11 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | gem-match        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
 | minefield        |             30 | `LEVELS`         |   M    | expanded (expansion batch 6) |
 | memory-grove     |             30 | `LEVELS`         |   M    | expanded (expansion batch 7) |
-| gravity-courier  |             20 | `COURIER_ROOMS`  |   M    | done (final review)          |
+| gravity-courier  |             30 | `COURIER_ROOMS`  |   M    | expanded (expansion batch 7) |
 | grapnel-gorge    |             20 | `LEVELS`         |   M    | done (final review)          |
 | dungeon-dash     |             30 | `LEVELS`         |   L    | expanded (expansion batch 3) |
 | neon-snake       |             30 | `LEVELS`         |   L    | expanded (expansion batch 1) |
 
-Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower). Pixel Parkour is a separate project.
+Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower; expansion batch 7 added ascent chains, embers and summit medals). Pixel Parkour is a separate project.
 
 In development now with at least 20 levels: Echo Hunter, Mimic Vault and Frost Forge. Magnet Marauder will be reopened for 20 chambers.

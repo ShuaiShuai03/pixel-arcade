@@ -36,9 +36,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 16  | Gem Match         | levels    | 20 → 30               | Seed pods: never match, swap with any gem, harvested on the bottom row      | done (batch 6) |
 | 17  | Minefield         | levels    | 20 → 30               | Cross sensors that count two tiles straight out in four directions          | done (batch 6) |
 | 18  | Crate Keeper      | levels    | 20 → 30               | Pits that stop the worker and swallow one crate to become floor             | done (batch 6) |
-| 19  | Memory Grove      | levels    | 20                    |                                                                             | next (batch 7) |
-| 20  | Lantern Climber   | non-level | one tower             |                                                                             | next (batch 7) |
-| 21  | Gravity Courier   | levels    | 20                    |                                                                             | next (batch 7) |
+| 19  | Memory Grove      | levels    | 20 → 30               | Wind gusts that swap two hidden unmatched cards every few turns             | done (batch 7) |
+| 20  | Lantern Climber   | non-level | one tower             | Ascent chains up to ×4, embers above the climb, gold/silver/bronze medals   | done (batch 7) |
+| 21  | Gravity Courier   | levels    | 20 → 30               | Still-air bands with no field: the courier drifts on carried speed          | done (batch 7) |
 | 22  | Grapnel Gorge     | levels    | 20                    |                                                                             | remaining      |
 | 23  | Wallrunner Relay  | levels    | 20                    |                                                                             | remaining      |
 | 24  | Clockwork Bridge  | levels    | 20                    |                                                                             | remaining      |
@@ -83,3 +83,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 4](batch-04/ACCEPTANCE.md): Sky Raiders, Iron Bastion, Orbit Invaders.
 - [Batch 5](batch-05/ACCEPTANCE.md): River Hop, Bubble Pop, Blockfall.
 - [Batch 6](batch-06/ACCEPTANCE.md): Gem Match, Minefield, Crate Keeper.
+- [Batch 7](batch-07/ACCEPTANCE.md): Memory Grove, Lantern Climber, Gravity Courier.

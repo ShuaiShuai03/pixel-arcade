@@ -12,6 +12,15 @@ const pick = (keys) => {
 };
 const crateQueues = new Map();
 const gemStarted = new Set();
+const started = new Set();
+/** The first step of a session presses `key` once: it starts the level the select opened on. */
+async function startOnce(io, session, key = 'Space') {
+  if (started.has(session.name)) return false;
+  started.add(session.name);
+  await io.press(key);
+  await io.wait(500);
+  return true;
+}
 export const POLICIES = {
   starbreaker: {
     seconds: 300,
@@ -258,6 +267,47 @@ export const POLICIES = {
       const key = q.keys.shift();
       if (key) await io.press(key);
       await io.wait(170);
+    },
+  },
+  'memory-grove': {
+    seconds: 400,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Clearing 30\/30 Eye of the Storm/,
+    async step(io, session) {
+      // Garden 21 opens from the saved progress. Then blind turns: wander and flip until the
+      // gusts and misses cost every life (or a lucky run clears on).
+      if (await startOnce(io, session)) return;
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']));
+      await io.press('Space');
+      await io.wait(350);
+    },
+  },
+  'lantern-climber': {
+    seconds: 420,
+    async step(io) {
+      // Blind runs and jumps: falls and an untended lamp use up all four lives.
+      tick++;
+      const side = pick(['ArrowLeft', 'ArrowRight']);
+      if (tick % 3 === 0) await io.press('Space');
+      await io.hold(side, 300 + (tick % 4) * 150);
+      if (tick % 5 === 0) await io.press('KeyX');
+    },
+  },
+  'gravity-courier': {
+    // A courier only loses by spending all three spare packs at the source, which blind play
+    // never does: the session plays chamber 21 blind for a fixed time and must stay error-free.
+    seconds: 150,
+    endless: true,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Chamber 30\/30/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return io.press('KeyX');
+      tick++;
+      if (tick % 2 === 0) await io.press('Space');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowRight']), 400);
+      if (tick % 4 === 0) await io.press('KeyX');
     },
   },
 };

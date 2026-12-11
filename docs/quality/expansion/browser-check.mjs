@@ -204,8 +204,9 @@ async function play(id, policy, session) {
       smallestTouchButtonPx: Number.isFinite(smallest) ? smallest : null,
       screenshot: `screenshots/${id}-${session.name}.png`,
     });
+    // An `endless` game has no blind loss path: running to the time limit is its pass.
     result.ok =
-      !state.hidden &&
+      (!state.hidden || policy.endless === true) &&
       !errors.length &&
       !result.zoomed &&
       result.overflowPx <= 0 &&
