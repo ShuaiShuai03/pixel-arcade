@@ -27,7 +27,23 @@ One round by a separate reviewer (read-only, own probes: about 200 seeds per gra
 
 ## Browser acceptance
 
-See the results section below, filled from [browser-report.json](browser-report.json).
+Driven by `docs/quality/expansion/browser-check.mjs` in headless Chromium: desktop sessions by keyboard, phone sessions (emulated Pixel 7, portrait and landscape) by touch only. Every session played to an end screen in its language with no console errors, no page scroll or zoom and no overflow. Paddle Duel and Pixel Rally were re-run after the review fixes. Raw data: [browser-report.json](browser-report.json); screenshots in `screenshots/`.
+
+| Game         | Session            | Outcome           | Seconds | Console errors | Scroll / zoom | Smallest touch button |
+| ------------ | ------------------ | ----------------- | ------: | -------------: | ------------- | --------------------: |
+| meteor-drift | desktop-en         | One more try?     |      22 |              0 | none          |                   n/a |
+| meteor-drift | desktop-zh         | 再来一次？        |      22 |              0 | none          |                   n/a |
+| meteor-drift | phone-portrait-zh  | 再来一次？        |      23 |              0 | none          |                    44 |
+| meteor-drift | phone-landscape-en | One more try?     |      23 |              0 | none          |                    44 |
+| meteor-drift | level-select-en    | opened last level |       - |              0 | none          |                   n/a |
+| paddle-duel  | desktop-en         | One more try?     |      35 |              0 | none          |                   n/a |
+| paddle-duel  | desktop-zh         | 再来一次？        |      52 |              0 | none          |                   n/a |
+| paddle-duel  | phone-portrait-zh  | 再来一次？        |      19 |              0 | none          |                    44 |
+| paddle-duel  | phone-landscape-en | One more try?     |      40 |              0 | none          |                    44 |
+| pixel-rally  | desktop-en         | One more try?     |     120 |              0 | none          |                   n/a |
+| pixel-rally  | desktop-zh         | 再来一次？        |     120 |              0 | none          |                   n/a |
+| pixel-rally  | phone-portrait-zh  | 再来一次？        |     120 |              0 | none          |                    44 |
+| pixel-rally  | phone-landscape-en | One more try?     |     120 |              0 | none          |                    44 |
 
 ## Not verified
 
