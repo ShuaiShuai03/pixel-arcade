@@ -19,6 +19,9 @@ import { separateHulls } from '../src/games/sky-raiders-physics.js';
 import { MASKS, bounds, turretOffset } from '../src/games/sky-raiders-sprites.js';
 import { spawnHazard, scheduleHazards, stepHazards } from '../src/games/sky-raiders-hazards.js';
 import { SCENERY_TYPES } from '../src/games/sky-raiders-scenery.js';
+import { MINE, LAYOUTS } from '../src/games/sky-raiders-mines.js';
+import { makeCarrier } from '../src/games/sky-raiders-ai.js';
+import { drawSky } from '../src/games/sky-raiders-draw.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 const step = (g, seconds, keys = [], pressed = [], hz = 120) => {
   for (let n = 0; n < Math.round(seconds * hz); n++)
@@ -1273,4 +1276,179 @@ test('sky: strike zones draw a growing warning tint and a white flash', () => {
   );
   assert.ok(live.every((a) => a.alpha > 0.8 && /^#fff/i.test(a.color)));
   assert.ok(warning.every((a) => a.alpha < 0.8 || a.alpha <= 0.8));
+});
+
+// ---------------------------------------------------------------------------------------------
+// Sky mines (sectors 25 on): shot or charged mines blast rounds and raiders and chain; ramming one hurts.
+// ---------------------------------------------------------------------------------------------
+const mineAt = (x, y, extra = {}) => ({
+  id: 900 + x,
+  x,
+  y,
+  vx: 0,
+  vy: 0,
+  r: MINE.r,
+  fuse: -1,
+  ...extra,
+});
+const enemyRound = (id, x, y) => ({
+  id,
+  x,
+  y,
+  vx: 0,
+  vy: 0,
+  r: 3,
+  damage: 1,
+  mass: 0.04,
+  owner: 'enemy',
+  ownerId: 99,
+  life: 5,
+});
+const quietMineState = (level = 25) =>
+  Object.assign(createSkyState(level), {
+    spawnClock: 1e9,
+    hazardClock: 1e9,
+    mineClock: 1e9,
+  });
+
+test('sky mines: only the minefield sectors drop them, on a schedule that tightens', () => {
+  const mined = SECTORS.filter((s) => s.mines);
+  assert.equal(mined.length, 10);
+  assert.ok(SECTORS.slice(0, 24).every((s) => !s.mines && s.tier !== 'mine'));
+  assert.ok(mined.every((s) => s.tier === 'mine' && s.focus.includes('mine')));
+  assert.deepEqual(mined[0].mines.layouts, ['one'], 'the first minefield drops single mines');
+  for (let i = 1; i < mined.length; i++)
+    assert.ok(mined[i].mines.every <= mined[i - 1].mines.every);
+  const last = mined.at(-1);
+  assert.deepEqual(new Set(last.mines.layouts), new Set(Object.keys(LAYOUTS)));
+  assert.ok(last.hazard.kinds.length >= 4 && last.carrier.pattern.length >= 6, 'the finale');
+  for (const offsets of [LAYOUTS.row, LAYOUTS.vee])
+    for (let i = 1; i < offsets.length; i++)
+      assert.ok(
+        Math.hypot(offsets[i][0] - offsets[i - 1][0], offsets[i][1] - offsets[i - 1][1]) <=
+          MINE.blast,
+        'neighbours in a row or a vee sit inside each other’s blast',
+      );
+});
+
+test('sky mines: a real run in sector 25 drops mines that drift down and stays JSON-safe', () => {
+  const h = harness({ seed: 4 }),
+    s = createSkyState(25);
+  let most = 0;
+  for (let n = 0; n < 60 * 8; n++) {
+    stepSky(s, 1 / 60, input(), h.env);
+    most = Math.max(most, s.mines.length);
+  }
+  assert.ok(most >= 1);
+  assert.ok(s.mines.every((m) => m.vy > 0 && m.x > 0 && m.x < 480));
+  assert.deepEqual(JSON.parse(JSON.stringify(s)), s);
+  const early = createSkyState(24);
+  for (let n = 0; n < 60 * 8; n++) stepSky(early, 1 / 60, input(), h.env);
+  assert.equal(early.mines.length, 0);
+});
+
+test('sky mines: a cannon round sets one off, clearing nearby rounds and destroying a nearby raider', () => {
+  const h = harness({ seed: 1 }),
+    s = quietMineState();
+  s.mines = [mineAt(240, 150)];
+  s.enemies = [ship({ id: 5, x: 240, y: 110, hp: 2, maxHp: 2 })];
+  s.bullets = [
+    enemyRound(11, 270, 160),
+    enemyRound(12, 420, 160),
+    { ...enemyRound(13, 240, 170), owner: 'player', ownerId: 0, vy: -330, r: 2 },
+  ];
+  for (let n = 0; n < 12; n++) stepSky(s, 1 / 60, input(), h.env);
+  assert.equal(s.mines.length, 0, 'the mine went off');
+  assert.ok(!s.bullets.some((b) => b.id === 11), 'a round inside the blast is gone');
+  assert.ok(
+    s.bullets.some((b) => b.id === 12),
+    'a far round is untouched',
+  );
+  assert.ok(!s.bullets.some((b) => b.id === 13), 'the cannon round was spent on the mine');
+  assert.equal(s.enemies.find((e) => e.id === 5)?.dead ?? true, true, 'the raider is destroyed');
+  assert.equal(s.kills, 1);
+  assert.equal(s.lives, 3, 'the blast never hurts the pilot');
+});
+
+test('sky mines: one shot sets off a whole row in a visible chain', () => {
+  const h = harness({ seed: 1 }),
+    s = quietMineState();
+  s.mines = LAYOUTS.row.map(([dx], i) => ({ ...mineAt(240 + dx, 120), id: 800 + i }));
+  s.mines[0].fuse = 0;
+  const counts = [];
+  for (let n = 0; n < 60; n++) {
+    stepSky(s, 1 / 120, input(), h.env);
+    counts.push(s.mines.length);
+  }
+  assert.equal(s.mines.length, 0, 'the whole row went off');
+  assert.ok(new Set(counts).size >= 4, `the chain takes several steps: ${[...new Set(counts)]}`);
+});
+
+test('sky mines: flying into a mine costs one shield and names the mine', () => {
+  const h = harness({ seed: 1 }),
+    s = quietMineState();
+  s.player.invincible = 0;
+  s.mines = [mineAt(s.player.x, s.player.y - 22, { vy: 30 })];
+  for (let n = 0; n < 60; n++) stepSky(s, 1 / 60, input(), h.env);
+  assert.equal(s.lives, 2);
+  assert.equal(s.damageCause, 'mine');
+  assert.equal(s.mines.length, 0);
+});
+
+test('sky mines: an interception charge sets off every mine it reaches', () => {
+  const h = harness({ seed: 1 }),
+    s = quietMineState();
+  s.mines = [mineAt(200, 180), mineAt(330, 150), mineAt(60, 60)];
+  stepSky(s, 1 / 60, input(['KeyK'], ['KeyK']), h.env);
+  for (let n = 0; n < 15; n++) stepSky(s, 1 / 60, input(), h.env);
+  assert.equal(s.mines.length, 2, 'the nearest mine goes first');
+  for (let n = 0; n < 45; n++) stepSky(s, 1 / 60, input(), h.env);
+  assert.equal(s.pulses, 2);
+  assert.equal(s.mines.length, 0, 'the expanding charge reached all three');
+});
+
+test('sky mines: live turrets shield the carrier core from a blast', () => {
+  const h = harness({ seed: 1 }),
+    s = quietMineState(28),
+    boss = makeCarrier(s);
+  s.enemies = [boss];
+  const left = boss.x - turretOffset(boss.shape);
+  s.mines = [mineAt(left, boss.y + 30, { fuse: 0 })];
+  stepSky(s, 1 / 120, input(), h.env);
+  assert.equal(boss.hp, boss.maxHp, 'the core is untouched while a turret stands');
+  assert.equal(boss.parts.l, boss.partMax - MINE.damage, 'the nearest turret takes the blast');
+});
+
+test('sky mines: an old save at sector 24 opens the select there and leads on to sector 25', () => {
+  let unlocked = 24;
+  const h = harness({ seed: 2 });
+  h.env.progress = { unlocked: () => unlocked, unlock: (n) => (unlocked = Math.max(unlocked, n)) };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 24);
+  assert.equal(g.getState().menu.total, SECTOR_COUNT);
+  step(g, 0.1, [], ['ArrowRight']);
+  assert.equal(g.getState().menu.cursor, 24, 'sector 25 stays locked until 24 is cleared');
+  assert.match(g.getState().status.en, /24\/34/);
+});
+
+test('sky mines: mines and blasts draw as code-made shapes', () => {
+  const h = harness({ seed: 1 }),
+    s = quietMineState();
+  s.mines = [mineAt(200, 150), mineAt(260, 150, { fuse: 0.1 })];
+  s.blasts = [{ x: 300, y: 120, life: 0.2, max: 0.32 }];
+  const arcs = [],
+    base = mockContext(),
+    ctx = new Proxy(base, {
+      get: (target, p) => (p === 'arc' ? (x, y, r) => arcs.push({ x, y, r }) : target[p]),
+      set: (target, p, v) => ((target[p] = v), true),
+    });
+  drawSky(ctx, s, h.env, null);
+  assert.ok(
+    arcs.some((a) => a.x === 200 && a.y === 150),
+    'a mine body',
+  );
+  assert.ok(
+    arcs.some((a) => a.x === 300 && a.y === 120 && a.r > MINE.blast / 2),
+    'a blast ring',
+  );
 });
