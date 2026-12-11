@@ -55,12 +55,37 @@ function groupRoots(bridges, gears) {
   return bridges.map((b) => find(b.id));
 }
 
+// Gears and weight plates both drive decks: each control adds its state (crank or weight) per link.
+const controlsOf = (s) => [...s.gears, ...s.plates.map((q) => ({ ...q, state: q.pressed }))];
 function retarget(s) {
   for (const b of s.bridges) {
     let t = 0;
-    for (const g of s.gears) for (const d of g.drives) if (d[0] === b.id) t ^= g.state ^ d[1];
+    for (const g of controlsOf(s)) for (const d of g.drives) if (d[0] === b.id) t ^= g.state ^ d[1];
     b.target = t;
   }
+}
+const PLATE_TOL = 1e-3;
+const restsOn = (o, q) =>
+  o.x < q.x + q.w - EPS && o.x + o.w > q.x + EPS && Math.abs(o.y + o.h - q.y) <= PLATE_TOL;
+/** The weight plate the player is standing on, if any. */
+export const plateUnderPlayer = (s) =>
+  s.player.grounded ? (s.plates ?? []).find((q) => restsOn(s.player, q)) || null : null;
+/** Whether something heavy (the player or a key lying on the floor) rests on a weight plate. */
+export function plateLoaded(s, q) {
+  if (s.player.grounded && restsOn(s.player, q)) return 1;
+  return s.keys.some((k) => k.state === 'floor' && restsOn(k, q)) ? 1 : 0;
+}
+function updatePlates(s) {
+  let changed = false;
+  for (const q of s.plates) {
+    const now = plateLoaded(s, q);
+    if (now === q.pressed) continue;
+    q.pressed = now;
+    changed = true;
+    s.stats.plates++;
+    spawnFx(s, 'steam', q.x + q.w / 2, q.y - 4, 3);
+  }
+  if (changed) retarget(s);
 }
 
 function loadMachine(s, index, gearStates = []) {
@@ -72,6 +97,11 @@ function loadMachine(s, index, gearStates = []) {
     ...g,
     drives: g.drives.map((d) => [...d]),
     state: gearStates[g.id] ? 1 : 0,
+  }));
+  s.plates = (m.plates ?? []).map((q) => ({
+    ...q,
+    drives: q.drives.map((d) => [...d]),
+    pressed: 0,
   }));
   s.bridges = m.bridges.map((b) => ({
     ...b,
@@ -86,7 +116,7 @@ function loadMachine(s, index, gearStates = []) {
     jam: '',
   }));
   retarget(s);
-  const roots = groupRoots(s.bridges, s.gears);
+  const roots = groupRoots(s.bridges, [...s.gears, ...s.plates]);
   for (const b of s.bridges) {
     b.group = roots[b.id];
     b.p = b.target;
@@ -146,6 +176,7 @@ export function createMachine(index = 0, gearStates = []) {
       edgeExits: 0,
       rejected: 0,
       resets: 0,
+      plates: 0,
     },
   };
   loadMachine(s, first, gearStates);
@@ -492,6 +523,7 @@ function substep(s, dir) {
   s.latch.crank = s.latch.key = false;
   const acted = s.stats.cranks + s.stats.picks + s.stats.drops + s.stats.unlocks;
   if (acted !== s.acted) [s.acted, s.idle] = [acted, 0];
+  updatePlates(s);
   moveBridges(s, h);
   movePlayer(s, h, dir);
   if (p.y > DEATH_Y) rewind(s);

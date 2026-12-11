@@ -22,8 +22,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Escape twenty clockwork machines. Stand near a brass gear and press X to turn it: linked rods slide ferries, lift decks and presses at a finite speed, and decks carry you along. Take the key with Z, carry it across, then press Z at the locked exit door. A press that meets you or a key simply jams. Falling into the pit costs a life and rewinds the machine; Q rewinds for free. Pick a machine from the select screen and continue where you left off.',
-    zh: '逃出二十台发条机器。靠近黄铜齿轮按X转动它：连杆会以有限速度推动渡台、升降台和压板，台面会带着你移动。按Z拿起钥匙，带过去后在上锁的出口门前再按Z开锁。压板碰到你或钥匙时只会卡住。坠入深坑会失去一条命并让机器复位，按Q可免费复位。可在选择界面挑选机器，并从上次进度继续。',
+    en: 'Escape thirty clockwork machines. Stand near a brass gear and press X to turn it: linked rods slide ferries, lift decks and presses at a finite speed, and decks carry you along. Take the key with Z, carry it across, then press Z at the locked exit door. A weight plate drives its decks only while you or a dropped key rest on it, so a key can hold one down. A press that meets you or a key simply jams. Falling into the pit costs a life and rewinds the machine; Q rewinds for free. Pick a machine from the select screen and continue where you left off.',
+    zh: '逃出三十台发条机器。靠近黄铜齿轮按X转动它：连杆会以有限速度推动渡台、升降台和压板，台面会带着你移动。按Z拿起钥匙，带过去后在上锁的出口门前再按Z开锁。配重压板只在你或放下的钥匙压在上面时驱动台面，所以可以用钥匙压住它。压板碰到你或钥匙时只会卡住。坠入深坑会失去一条命并让机器复位，按Q可免费复位。可在选择界面挑选机器，并从上次进度继续。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'A D / Left Right' },
@@ -87,7 +87,12 @@ function soundFor(before, s, env) {
   if (st.falls > before.falls || st.jams > before.jams) env.sound('hit');
   else if (s.cleared > before.cleared || st.picks > before.picks || st.unlocks > before.unlocks)
     env.sound('coin');
-  else if (st.jumps > before.jumps || st.cranks > before.cranks || st.drops > before.drops)
+  else if (
+    st.jumps > before.jumps ||
+    st.cranks > before.cranks ||
+    st.drops > before.drops ||
+    st.plates > before.plates
+  )
     env.sound('move');
 }
 
@@ -114,7 +119,7 @@ export function createGame(env) {
       won,
       score: s.score,
       message: won
-        ? env.t('You escaped all twenty clockwork machines!', '你逃出了全部二十台发条机器！')
+        ? env.t('You escaped all thirty clockwork machines!', '你逃出了全部三十台发条机器！')
         : env.t('The machines swallowed you. Try again.', '机器吞没了你。再试一次。'),
     });
   }
@@ -129,6 +134,8 @@ export function createGame(env) {
         unlocked = Math.max(unlocked, s.level);
         if (env.progress) saveUnlocked(env.progress, s.level);
       }
+      // A finished campaign stores one past the last machine, so machines added later open for it.
+      if (s.phase === 'won' && env.progress) saveUnlocked(env.progress, LEVEL_COUNT + 1);
       if (s.phase !== 'playing') finish();
     },
     draw(ctx) {

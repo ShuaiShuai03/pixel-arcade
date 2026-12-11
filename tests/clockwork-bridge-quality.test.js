@@ -113,6 +113,8 @@ function routeBot(route, { delay, hz }) {
       if (memo.phase === 2) return p.grounded && memo.age > 0.5 ? next() : out();
       return out([key]);
     }
+    // A plate moves decks only once the player is on it; a late view needs its own delay to show that.
+    if (op === 'wait') return settled && memo.age > delay + 0.15 ? next() : out();
     assert.equal(op, 'exit');
     return out([seen.door.x + seen.door.w / 2 > px ? 'ArrowRight' : 'ArrowLeft']);
   };
@@ -137,11 +139,11 @@ const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h
 const supported = (o, rects) =>
   rects.some((r) => r.y === o.y + o.h && o.x + o.w / 2 >= r.x && o.x + o.w / 2 <= r.x + r.w);
 
-test('twenty frozen, distinct, bilingual levels with a legal layout', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('thirty frozen, distinct, bilingual levels with a legal layout', () => {
+  assert.equal(LEVEL_COUNT, 30);
   assert.ok(Object.isFrozen(LEVELS) && Object.isFrozen(LEVELS[0].solids[0]));
-  assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, 20);
-  assert.equal(new Set(LEVELS.map((l) => l.tip.en)).size, 20);
+  assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, LEVEL_COUNT);
+  assert.equal(new Set(LEVELS.map((l) => l.tip.en)).size, LEVEL_COUNT);
   for (const [i, l] of LEVELS.entries()) {
     for (const o of [l.name, l.tip]) {
       assert.ok(o.en.length > 5 && !CJK.test(o.en), `level ${i + 1} English`);
@@ -157,6 +159,15 @@ test('twenty frozen, distinct, bilingual levels with a legal layout', () => {
       // Labels sit above the gear: they must stay below the 20 px top bar.
       assert.ok(g.y - 31 >= 20 && s.door.y - 17 >= 20, `level ${i + 1} label`);
     }
+    // A weight plate lies on a floor, clear of the door, with its label below the top bar.
+    for (const q of s.plates) {
+      assert.ok(
+        s.solids.some((o) => o.y === q.y && q.x >= o.x && q.x + q.w <= o.x + o.w),
+        `level ${i + 1} plate ${q.id} on a floor`,
+      );
+      assert.ok(q.y - 31 >= 20 && !overlaps({ ...q, y: q.y - 4, h: 4 }, s.door));
+      for (const [id] of q.drives) assert.ok(s.bridges[id], `level ${i + 1} plate drives ${id}`);
+    }
     for (const b of s.bridges)
       for (const t of [0, 1]) {
         const at = { ...b, x: b.a.x + (b.b.x - b.a.x) * t, y: b.a.y + (b.b.y - b.a.y) * t };
@@ -164,7 +175,7 @@ test('twenty frozen, distinct, bilingual levels with a legal layout', () => {
         assert.ok(at.y + at.h + 16 <= 298, 'deck label clear of the bottom bar');
       }
   }
-  assert.equal(ROUTES.length, 20);
+  assert.equal(ROUTES.length, LEVEL_COUNT);
 });
 
 test('difficulty rises across the four tiers: more gear turns and more routes to get wrong', () => {
@@ -174,7 +185,7 @@ test('difficulty rises across the four tiers: more gear turns and more routes to
   for (const series of [turns, gears])
     for (let t = 1; t < TIERS.length; t++)
       assert.ok(mean(series, TIERS[t]) > mean(series, TIERS[t - 1]), JSON.stringify(series));
-  assert.ok(turns.slice(14).every((n) => n >= 5) && Math.max(...turns) >= 10);
+  assert.ok(turns.slice(14, 20).every((n) => n >= 5) && Math.max(...turns) >= 10);
   assert.ok(turns.slice(0, 5).every((n) => n <= 2));
 });
 
@@ -219,7 +230,7 @@ test('the whole campaign is winnable in one run, in order, from the select scree
   assert.equal(g.getState().phase, 'won');
   assert.equal(h.ends.length, 1);
   assert.equal(h.ends[0].won, true);
-  assert.equal(store.value, LEVEL_COUNT);
+  assert.equal(store.value, LEVEL_COUNT + 1, 'a finished campaign stores one past the end');
   assert.equal(g.getState().cleared, LEVEL_COUNT);
 });
 
@@ -341,7 +352,10 @@ test('broken, missing and junk progress stores are survived and clamped', () => 
     const st = g.getState();
     assert.equal(st.menu === null && st.level === 1, true, `${name} starts machine 1 directly`);
   }
-  assert.equal(open(99, { progress: memoryStore(99), launch: false }).g.getState().menu.cursor, 20);
+  assert.equal(
+    open(99, { progress: memoryStore(99), launch: false }).g.getState().menu.cursor,
+    LEVEL_COUNT,
+  );
   assert.equal(open(1, { progress: memoryStore(2.9), launch: false }).g.getState().unlocked, 2);
   assert.equal(open(1, { progress: memoryStore('7'), launch: false }).g.getState().unlocked, 7);
   // A store that fails on save must not stop the run or hide the clear.
@@ -394,9 +408,10 @@ test('winning ends exactly once in English and Chinese and then the state is fro
     assert.equal(r.h.ends[0].won, true);
     assert.equal(
       r.h.ends[0].message,
-      lang === 'en' ? 'You escaped all twenty clockwork machines!' : '你逃出了全部二十台发条机器！',
+      lang === 'en' ? 'You escaped all thirty clockwork machines!' : '你逃出了全部三十台发条机器！',
     );
     assert.ok(r.h.sounds.includes('win'));
+    assert.equal(r.progress.calls.at(-1), LEVEL_COUNT + 1, 'a finished run stores one past');
     const frozen = JSON.stringify(r.g.getState());
     for (let i = 0; i < 200; i++)
       r.g.update(1 / 60, input(['ArrowLeft'], ['Space', 'KeyX', 'KeyZ', 'KeyQ']));
@@ -512,7 +527,7 @@ test('every opening screen, the select screen and every message fit and are loca
         'the tip is on screen',
       );
       assert.ok(
-        drawn.some((d) => d.text.startsWith(`${n}/20 `)),
+        drawn.some((d) => d.text.startsWith(`${n}/${LEVEL_COUNT} `)),
         'the machine number is on screen',
       );
       const menu = open(n, { lang, launch: false }),
@@ -612,4 +627,106 @@ test('a stranded player always sees the rewind key and gets a stuck hint after w
     );
     assertFits(late.drawn, `${lang} stuck`);
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Weight plates (machines 21-30)
+// ---------------------------------------------------------------------------------------------
+test('weight plates arrive alone, then join gears, and the finale uses every mechanism', () => {
+  const plates = (l) => (l.plates ?? []).length,
+    kinds = (l) => new Set(l.bridges.map((b) => b.kind));
+  assert.ok(
+    LEVELS.slice(0, 20).every((l) => !plates(l)),
+    'machines 1-20 are unchanged',
+  );
+  const added = LEVELS.slice(20),
+    steps = ROUTES.slice(20).map((r) => r.length),
+    mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  assert.ok(added.length >= 10 && added.every(plates));
+  assert.ok(
+    added.slice(0, 2).every((l) => !l.gears.length),
+    'plates are taught alone first',
+  );
+  assert.ok(added.filter((l) => l.keys.length >= 2).length >= 5, 'a key often has to hold a plate');
+  assert.ok(added.filter((l) => l.gears.length).length >= 4, 'plates combine with gears');
+  assert.ok(mean(steps.slice(5)) > mean(steps.slice(0, 5)), 'the last five are longer');
+  const finale = added.at(-1);
+  assert.ok(finale.gears.length && plates(finale) >= 2 && kinds(finale).size === 3, 'finale');
+});
+test('a plate drives its deck only while weighted, and a dropped key holds it down', () => {
+  const { g } = open(22),
+    run = (seconds, held = [], pressed = []) => {
+      for (let i = 0; i < seconds * 60; i++) g.update(1 / 60, input(held, i ? [] : pressed));
+      return g.getState();
+    };
+  const walkTo = (x) => {
+    for (let i = 0; i < 600; i++) {
+      const st = g.getState(),
+        cx = st.player.x + st.player.w / 2;
+      if (Math.abs(cx - x) < 1) break;
+      g.update(1 / 60, input([cx < x ? 'ArrowRight' : 'ArrowLeft']));
+    }
+    return run(0.3);
+  };
+  assert.equal(g.getState().bridges[0].phase, 'extended', 'the gate starts closed');
+  walkTo(46);
+  assert.ok(run(0.2, [], ['KeyZ']).carryingKey);
+  let st = walkTo(115);
+  assert.equal(st.plates[0].pressed, 1);
+  st = run(2.5);
+  assert.equal(st.bridges[0].phase, 'retracted', 'standing on the plate opens the gate');
+  st = walkTo(170);
+  assert.equal(st.plates[0].pressed, 0);
+  st = run(2.5);
+  assert.equal(st.bridges[0].phase, 'extended', 'stepping off lets the gate close');
+  walkTo(115);
+  st = run(0.2, [], ['KeyZ']);
+  assert.ok(!st.carryingKey && st.stats.drops === 1);
+  walkTo(170);
+  st = run(2.5);
+  assert.equal(st.plates[0].pressed, 1, 'the key keeps the plate down');
+  assert.equal(st.bridges[0].phase, 'retracted');
+  JSON.parse(JSON.stringify(st));
+});
+test('an old save at machine 20 opens machine 21, and clearing machine 20 unlocks it', () => {
+  const old = open(1, { progress: memoryStore(20), launch: false });
+  assert.equal(old.g.getState().menu.cursor, 20);
+  const r = playLevel(20);
+  assert.ok(cleared(20, r));
+  assert.deepEqual(r.progress.calls, [21]);
+  const next = open(1, { progress: r.progress, launch: false }).g.getState();
+  assert.equal(next.menu.cursor, 21);
+  const done = open(1, { progress: memoryStore(LEVEL_COUNT + 1), launch: false }).g.getState();
+  assert.equal(done.unlocked, LEVEL_COUNT);
+});
+test('the plate prompt and plate rods draw in both languages', () => {
+  for (const lang of ['en', 'zh'])
+    // Machines whose first plate is on the starting floor, away from a key.
+    for (const n of [21, 22, 23, 24, 27]) {
+      const { g } = open(n, { lang }),
+        st = g.getState(),
+        q = st.plates[0];
+      // Let the opening tip pass, then stand on the first plate.
+      for (let i = 0; i < 60 * 5; i++) {
+        const now = g.getState(),
+          cx = now.player.x + now.player.w / 2,
+          want = q.x + q.w / 2;
+        if (now.level !== n) break;
+        g.update(
+          1 / 60,
+          input(Math.abs(cx - want) > 2 ? [cx < want ? 'ArrowRight' : 'ArrowLeft'] : []),
+        );
+      }
+      assert.equal(g.getState().plates[0].pressed, 1, `machine ${n}: standing on the plate`);
+      const { ctx, drawn } = textCanvas();
+      g.draw(ctx);
+      const want =
+        lang === 'en' ? 'The plate holds only while you stand here' : '压板只在你站着时压下';
+      assert.ok(
+        drawn.some((d) => d.text === want),
+        `${lang} plate prompt ${n}`,
+      );
+      assertFits(drawn, `${lang} plate ${n}`);
+      assertLanguage(drawn, lang, `plate ${n}`);
+    }
 });
