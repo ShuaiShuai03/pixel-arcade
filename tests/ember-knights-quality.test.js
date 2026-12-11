@@ -11,6 +11,7 @@ import {
 } from '../src/games/ember-knights-stages.js';
 import { ARENAS } from '../src/games/ember-knights-arenas.js';
 import { createBrain } from '../src/games/ember-knights-ai.js';
+import { grateSteer } from '../src/games/ember-knights-grates.js';
 import { MENU_COLUMNS, menuCell } from '../src/games/ember-knights-menu.js';
 import { endMessage, bannerText } from '../src/games/ember-knights-text.js';
 import { harness, input, mockContext, seeded } from './harness.js';
@@ -66,6 +67,22 @@ const POLICIES = {
  * `variant` removes one skill so the tests can show that each skill is needed.
  */
 function humanBot(reaction, variant = {}) {
+  const fight = duelist(reaction, variant);
+  if (variant.noGrates) return fight;
+  // It sees a grate's glow as late as a blade: it leaves a glowing grate, and never walks into one.
+  return (s, c) => {
+    const keys = fight(s, c),
+      a = s.fighters[0],
+      past = c.hist[Math.max(0, c.hist.length - 1 - Math.round(reaction * c.hz))],
+      move = keys.includes('KeyD') ? 1 : keys.includes('KeyA') ? -1 : 0,
+      steer = a.attack || a.stun > 0 ? null : grateSteer(a, past.grates, move);
+    if (!steer) return keys;
+    const rest = keys.filter((k) => k !== 'KeyA' && k !== 'KeyD');
+    if (!steer.leave) return rest;
+    return steer.move > 0 ? ['KeyD'] : ['KeyA'];
+  };
+}
+function duelist(reaction, variant) {
   return (s, c) => {
     const past = c.hist[Math.max(0, c.hist.length - 1 - Math.round(reaction * c.hz))];
     const a = s.fighters[0],
@@ -172,27 +189,40 @@ test('the campaign has at least 20 distinct stages with bilingual names and less
 
 test('the campaign teaches first, combines next and ends in mastery, with a rising curve', () => {
   const tiers = STAGES.map((s) => s.tier);
-  assert.deepEqual([...new Set(tiers)], ['teach', 'combo', 'master']);
+  const ORDER = ['teach', 'combo', 'master', 'ember'];
+  assert.deepEqual([...new Set(tiers)], ORDER);
   assert.deepEqual(
     tiers,
-    [...tiers].sort(
-      (x, y) => ['teach', 'combo', 'master'].indexOf(x) - ['teach', 'combo', 'master'].indexOf(y),
-    ),
+    [...tiers].sort((x, y) => ORDER.indexOf(x) - ORDER.indexOf(y)),
   );
-  assert.ok(tiers.filter((t) => t === 'teach').length >= 5);
-  assert.ok(tiers.filter((t) => t === 'combo').length >= 5);
-  assert.ok(tiers.filter((t) => t === 'master').length >= 5);
-  for (const key of ['react', 'punish', 'rhythm', 'poise'])
-    for (let i = 1; i < STAGE_COUNT; i++)
-      assert.ok(
-        (STAGES[i][key] ?? 0) >= (STAGES[i - 1][key] ?? 0),
-        `${key} rises at stage ${i + 1}`,
-      );
-  for (let i = 1; i < STAGE_COUNT; i++)
-    assert.ok(STAGES[i].reaction <= STAGES[i - 1].reaction, `reaction shrinks at stage ${i + 1}`);
-  const first = STAGES[0],
-    last = STAGES[STAGE_COUNT - 1];
-  assert.ok(last.hp > first.hp && last.reaction < first.reaction && last.poise >= 3);
+  for (const tier of ORDER) assert.ok(tiers.filter((t) => t === tier).length >= 5, tier);
+  // The castle campaign rises from stage 1 to its mastery stages; the ember trials teach the
+  // grates on a gentle champion again and then rise to a finale as sharp as the castle's last.
+  const ember = tiers.indexOf('ember');
+  for (const [from, to] of [
+    [0, ember],
+    [ember, STAGE_COUNT],
+  ]) {
+    for (const key of ['react', 'punish', 'rhythm', 'poise'])
+      for (let i = from + 1; i < to; i++)
+        assert.ok(
+          (STAGES[i][key] ?? 0) >= (STAGES[i - 1][key] ?? 0),
+          `${key} rises at stage ${i + 1}`,
+        );
+    for (let i = from + 1; i < to; i++)
+      assert.ok(STAGES[i].reaction <= STAGES[i - 1].reaction, `reaction shrinks at stage ${i + 1}`);
+    const first = STAGES[from],
+      last = STAGES[to - 1];
+    assert.ok(last.hp > first.hp && last.reaction < first.reaction && last.poise >= 3);
+  }
+  assert.ok(STAGES[STAGE_COUNT - 1].reaction <= STAGES[ember - 1].reaction);
+  assert.ok(
+    STAGES.slice(0, ember).every((s) => !s.grates.length),
+    'grates arrive with the trials',
+  );
+  assert.ok(STAGES.slice(ember).every((s) => s.grates.length && s.vent.warn >= 0.75));
+  assert.equal(STAGES[ember].grates.length, 1, 'the first trial has one grate');
+  assert.ok(STAGES[STAGE_COUNT - 1].grates.length >= 3, 'the finale has the most grates');
   assert.ok(
     STAGES.slice(0, 3).every((s) => (s.poise ?? 0) <= 1),
     'the opening is gentle',
@@ -334,6 +364,72 @@ const LESSONS = {
     (s) => reach(s) === Math.max(...STAGES.map(reach)),
   ],
   'ember-regent': [/stance/, /stamina/, /架势/, /体力/, (s) => new Set(s.pattern).size >= 5],
+  'grate-keeper': [
+    /glow/,
+    /jump/,
+    /发光/,
+    /跳/,
+    (s) => s.grates.length === 1 && s.vent.warn >= 1 && s.poise === undefined,
+  ],
+  'ash-shieldman': [
+    /guard/,
+    /block/,
+    /举盾/,
+    /格挡/,
+    (s) => s.gear === 'shield' && s.grates.length,
+  ],
+  'cinder-fencer': [
+    /parried/,
+    /grate/,
+    /招架/,
+    /火栅/,
+    (s) => s.defense.includes('parry') && RULES.parryStun > s.vent.warn,
+  ],
+  'bellows-smith': [
+    /Armor/,
+    /braced/,
+    /披甲/,
+    /蓄势/,
+    (s) => s.moves.heavy.armorAt !== undefined && s.grates.length,
+  ],
+  'smoke-sentinel': [
+    /Two grates/,
+    /in turn/,
+    /两道/,
+    /轮流/,
+    (s) => s.grates.length === 2 && s.grates[0][1] !== s.grates[1][1],
+  ],
+  'slag-berserker': [
+    /chains/,
+    /Block/,
+    /连击/,
+    /格挡/,
+    (s) => s.pattern.filter((p) => p === 'light').length >= 3,
+  ],
+  'ash-lancer': [/reach/, /fire drops/, /长枪/, /火焰落下/, (s) => s.gear === 'spear' && s.kite],
+  'flare-dancer': [
+    /Quick grates/,
+    /feints/,
+    /火栅更快/,
+    /佯攻/,
+    (s) =>
+      s.pattern.includes('feint') &&
+      s.vent.calm < Math.min(...STAGES.filter((o) => o.vent && o !== s).map((o) => o.vent.calm)),
+  ],
+  'crucible-marshal': [
+    /Three grates/,
+    /Parry the heavy/,
+    /三道/,
+    /招架/,
+    (s) => s.grates.length === 3 && s.armoredHeavy,
+  ],
+  'ember-sovereign': [
+    /finale/,
+    /three grates/,
+    /终局/,
+    /三道/,
+    (s) => s.grates.length === 3 && new Set(s.pattern).size >= 5,
+  ],
 };
 test('every lesson is accurate: its words match the skill and the stage really asks for it', () => {
   assert.deepEqual(Object.keys(LESSONS).sort(), STAGES.map((s) => s.id).sort());
@@ -450,6 +546,48 @@ test('parry, guarding and heavy blows are really needed', () => {
   assert.ok(mean({ noParry: true }, [5, 10, 14, 17]) <= 0.75, 'block-only play falls short');
   // Never using Heavy cannot break the armored guards.
   assert.ok(mean({ noHeavy: true }, [5, 10, 14, 17, 19]) <= 0.2, 'quick-only play falls short');
+});
+
+test('fire grates matter: watching the glow avoids most burns, and champions can be burned', () => {
+  const trials = STAGE_NUMBERS.filter((n) => STAGES[n - 1].grates.length),
+    seeds = [1, 2, 3];
+  let aware = 0,
+    blind = 0,
+    champion = 0;
+  for (const stage of trials)
+    for (const seed of seeds) {
+      const a = duel(stage, humanBot(0.3), { seed });
+      aware += a.s.fighters[0].burns;
+      champion += a.s.scorches;
+      blind += duel(stage, humanBot(0.3, { noGrates: true }), { seed }).s.fighters[0].burns;
+    }
+  assert.ok(blind >= 2 * aware + 10, `blind ${blind} vs aware ${aware}`);
+  assert.ok(champion >= trials.length, `champions burned ${champion} times`);
+});
+test('a save from the twenty-stage campaign continues into the ember trials', () => {
+  let unlocked = 20;
+  const store = { unlocked: () => unlocked, unlock: (n) => (unlocked = Math.max(unlocked, n)) };
+  const h = harness({ seed: 1 });
+  h.env.progress = store;
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 20);
+  g.update(1 / 60, input([], ['Space']));
+  const bot = humanBot(0.3),
+    c = { n: 0, hz: 60, hist: [], mem: {}, R: seeded(7) };
+  for (let n = 0; n < 60 * MAX_DUEL_SECONDS && g.getState().roundPause === 0; n++) {
+    const s = g.getState();
+    if (s.phase !== 'playing') break;
+    c.n = n;
+    c.hist.push(s);
+    g.update(1 / 60, input(bot(s, c)));
+  }
+  assert.ok(g.getState().roundPause > 0, 'stage 20 was cleared');
+  assert.equal(unlocked, 21);
+  for (let n = 0; n < 60 * 3; n++) g.update(1 / 60, input());
+  const s = g.getState();
+  assert.equal(s.stage, 21);
+  assert.equal(s.phase, 'playing');
+  assert.equal(s.grates.length, 1);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -909,7 +1047,7 @@ test('the stage select can be driven from the touch buttons alone', () => {
   g.update(1 / 60, input([], ['KeyA']));
   assert.equal(g.getState().menu.cursor, 7);
   g.update(1 / 60, input([], ['KeyW']));
-  assert.equal(g.getState().menu.cursor, 2, 'up moves a row');
+  assert.equal(g.getState().menu.cursor, 7 - MENU_COLUMNS, 'up moves a row');
   g.update(1 / 60, input([], ['KeyS']));
   assert.equal(g.getState().menu.cursor, 7);
   g.update(1 / 60, input([], ['KeyD']));
