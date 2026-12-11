@@ -90,7 +90,25 @@ function drawGround(ctx, theme) {
   ctx.fillRect(472, 44, 4, 268);
 }
 
+// A ricochet plate: polished blue steel with bright bevelled faces and chevrons.
+function drawPlate(ctx, t) {
+  ctx.fillStyle = '#3d5f7a';
+  ctx.fillRect(t.x, t.y, t.w, t.h);
+  ctx.fillStyle = '#cfe8f2';
+  ctx.fillRect(t.x, t.y, t.w, 2);
+  ctx.fillRect(t.x, t.y, 2, t.h);
+  ctx.fillStyle = '#1f3446';
+  ctx.fillRect(t.x, t.y + t.h - 2, t.w, 2);
+  ctx.fillRect(t.x + t.w - 2, t.y, 2, t.h);
+  ctx.fillStyle = '#8fc4dc';
+  for (let k = 0; k < 4; k++) {
+    ctx.fillRect(t.x + 5 + k * 3, t.y + 5 + k * 3, 3, 3);
+    ctx.fillRect(t.x + t.w - 8 - k * 3, t.y + 5 + k * 3, 3, 3);
+  }
+}
+
 function drawTile(ctx, t) {
+  if (t.plate) return drawPlate(ctx, t);
   ctx.fillStyle = t.steel ? '#526970' : t.hp === 2 ? '#aa7955' : '#80604c';
   ctx.fillRect(t.x, t.y, t.w, t.h);
   ctx.fillStyle = t.steel ? '#aec4bf' : '#d6a47a';

@@ -7,6 +7,7 @@ const EPSILON = 1e-10;
 const MAX_EVENT_LOOPS = 128;
 const SHELL_PAIR_RADIUS = 4;
 const EVENT_PRIORITY = { shell: 0, tile: 1, base: 2, tank: 3, wall: 4, expire: 5 };
+export const MAX_BOUNCES = 3; // a shell that has already ricocheted this often is stopped by a plate
 
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -49,6 +50,40 @@ export function sweepCircleRect(x, y, dx, dy, r, box) {
     for (const cy of [box.y, box.y + box.h])
       best = Math.min(best, circleTOI(x, y, dx, dy, cx, cy, r));
   return best;
+}
+
+// Outward unit normal of a rectangle at the point a touching circle meets it (edge or corner).
+export function plateNormal(x, y, box) {
+  const dx = x - clamp(x, box.x, box.x + box.w),
+    dy = y - clamp(y, box.y, box.y + box.h),
+    d = Math.hypot(dx, dy);
+  if (d > EPSILON) return { nx: dx / d, ny: dy / d };
+  // Centre inside the plate (never for a swept shell): push out along the nearest face.
+  const faces = [
+    [x - box.x, -1, 0],
+    [box.x + box.w - x, 1, 0],
+    [y - box.y, 0, -1],
+    [box.y + box.h - y, 0, 1],
+  ].sort((a, b) => a[0] - b[0]);
+  return { nx: faces[0][1], ny: faces[0][2] };
+}
+// A plate only meets a shell that is moving into it: a shell leaving a face it just bounced off
+// is still touching it, and must not bounce again.
+function plateTime(b, left, t) {
+  if (!circleHitsRect(b.x, b.y, SHELL_R, t))
+    return sweepCircleRect(b.x, b.y, b.vx * left, b.vy * left, SHELL_R, t);
+  const { nx, ny } = plateNormal(b.x, b.y, t);
+  return b.vx * nx + b.vy * ny < 0 ? 0 : Infinity;
+}
+// An elastic bounce: the velocity component into the face reverses, the rest is kept.
+export function ricochet(b, t) {
+  const { nx, ny } = plateNormal(b.x, b.y, t),
+    into = b.vx * nx + b.vy * ny;
+  if (into < 0) {
+    b.vx -= 2 * into * nx;
+    b.vy -= 2 * into * ny;
+  }
+  b.bounces = (b.bounces ?? 0) + 1;
 }
 
 export function bodyFree(s, x, y, r = R) {
@@ -218,10 +253,18 @@ export function stepShells(s, dt, env, starts = new Map()) {
     for (const b of s.bullets) {
       add(b.life, 'expire', b);
       for (const t of s.tiles)
-        add(sweepCircleRect(b.x, b.y, b.vx * left, b.vy * left, SHELL_R, t) * left, 'tile', b, t);
+        add(
+          (t.plate
+            ? plateTime(b, left, t)
+            : sweepCircleRect(b.x, b.y, b.vx * left, b.vy * left, SHELL_R, t)) * left,
+          'tile',
+          b,
+          t,
+        );
       add(sweepCircleRect(b.x, b.y, b.vx * left, b.vy * left, SHELL_R, BASE) * left, 'base', b);
+      // After a ricochet a shell can strike the tank that fired it.
       for (const a of bodies)
-        if (a.id !== b.shooter) {
+        if (a.id !== b.shooter || b.bounces) {
           const old = starts.get(a.id) || a,
             mvx = (a.x - old.x) / dt,
             mvy = (a.y - old.y) / dt,
@@ -276,13 +319,20 @@ export function stepShells(s, dt, env, starts = new Map()) {
     );
     if (!due.length) break;
     const used = new Set(),
+      bounced = new Set(),
       tileDamage = new Map(),
       tankDamage = new Map();
     let baseHits = 0,
       playerHits = 0;
     for (const e of due) {
       const b = e.b;
-      if (used.has(b.id)) continue;
+      if (used.has(b.id) || bounced.has(b.id)) continue;
+      if (e.kind === 'tile' && e.target.plate && (b.bounces ?? 0) < MAX_BOUNCES) {
+        ricochet(b, e.target);
+        bounced.add(b.id);
+        sparks(s, b.x, b.y, 'steel');
+        continue;
+      }
       if (e.kind === 'shell') {
         if (used.has(e.target.id)) continue;
         used.add(b.id);

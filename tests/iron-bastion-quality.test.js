@@ -1075,6 +1075,8 @@ function defineTests() {
       [/last field/i, /最后一战/, (f) => f.n === FIELD_COUNT],
       [/arches/i, /钢拱/, (f) => steelTiles(f).length >= 6],
       [/steer/i, /引路/, (f) => steelTiles(f).length >= 10],
+      [/plate/i, /弹板/, (f) => f.tiles.some((t) => t.plate)],
+      [/ricochet|bounce/i, /反弹|折射/, (f) => f.tiles.some((t) => t.plate)],
     ];
     const seen = new Set();
     for (const f of FIELDS)
@@ -1347,9 +1349,15 @@ function defineTests() {
     assert.equal(tapped.getState().field, 3);
     assert.equal(store.value, 5);
     assert.equal(menuCellAt(-1, -1), 0);
-    assert.equal(menuCellAt(MENU.x + 7 * MENU.w, MENU.y), 0);
-    assert.equal(menuCellAt(MENU.x, MENU.y + 4 * MENU.h), 0);
-    assert.equal(menuCellAt(MENU.x + MENU.w * 6 - 1, MENU.y + MENU.h * 4 - 1), FIELD_COUNT);
+    const rows = Math.ceil(FIELD_COUNT / MENU.cols),
+      lastCol = (FIELD_COUNT - 1) % MENU.cols;
+    assert.equal(menuCellAt(MENU.x + MENU.cols * MENU.w, MENU.y), 0);
+    assert.equal(menuCellAt(MENU.x, MENU.y + rows * MENU.h), 0);
+    assert.equal(
+      menuCellAt(MENU.x + MENU.w * (lastCol + 1) - 1, MENU.y + MENU.h * rows - 1),
+      FIELD_COUNT,
+    );
+    assert.equal(menuCellAt(MENU.x + MENU.w * (lastCol + 1) + 1, MENU.y + MENU.h * rows - 1), 0);
     // Time does not run in the menu, and a loss restarts at the menu with progress kept.
     const waiting = open(6, { start: false }).game;
     for (let n = 0; n < 120; n++) waiting.update(1 / 60, input());
