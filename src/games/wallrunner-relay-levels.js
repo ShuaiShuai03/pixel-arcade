@@ -5,11 +5,13 @@
 //   chalkW[:a:b]  chalkE[:a:b]   chalk on the west / east face, a..b pixels below the roof
 //   slickW[:a:b]  slickE[:a:b]   slick face (no wall-run, no kick)
 //   slickB:a:b           slick on the left boundary wall, a..b pixels below the first roof
+//   spring[:x0:x1]       springboard on the roof (offsets; default: the last 40 px before the edge)
 //   goal                 the beacon stands on this roof
 export const BOTTOM = 440;
 const BASE_ROOF = 240;
 const CHALK_TOPOUT = -24; // chalk runs past the roof edge so the runner tops out cleanly
 const PAD_INSET = 2;
+const SPRING_REACH = 40;
 const BOUNDARY_RISE = 160;
 const BOUNDARY_WIDTH = 60;
 const BEACON = { w: 16, h: 30 };
@@ -31,6 +33,7 @@ function buildSolids(parts) {
       chalk: { L: [], R: [] },
       slick: { L: [], R: [] },
       pads: [],
+      springs: [],
     };
     for (const mark of marks) {
       const [kind, ...args] = mark.split(':'),
@@ -38,6 +41,8 @@ function buildSolids(parts) {
         face = kind.endsWith('W') ? 'L' : 'R',
         low = rise > 0 ? rise + (gap > 0 ? 60 : 0) : 60;
       if (kind === 'pad') roof.pads.push([x + (a ?? PAD_INSET), x + (b ?? w - PAD_INSET)]);
+      else if (kind === 'spring')
+        roof.springs.push([x + (a ?? Math.max(0, w - SPRING_REACH)), x + (b ?? w - PAD_INSET)]);
       else if (kind.startsWith('chalk'))
         roof.chalk[face].push([y + (a ?? CHALK_TOPOUT), y + (b ?? low)]);
       else if (kind === 'slickB') boundarySlick.push([y + a, y + b]);
@@ -58,6 +63,7 @@ function buildSolids(parts) {
       chalk: { L: [], R: [] },
       slick: { L: [], R: slickR },
       pads: [],
+      springs: [],
     });
   return {
     solids: [wall(-BOUNDARY_WIDTH, boundarySlick), ...roofs.map(({ goal, ...r }) => r), wall(x)],
@@ -420,10 +426,175 @@ export const COURSES = deepFreeze([
       [74, 0, 100, 'goal'],
     ],
   ),
+  course(
+    'Spring Step',
+    '弹板台阶',
+    'Jump from a SPRING to leap twice as high.',
+    '从弹板起跳，能跳到两倍高度。',
+    1,
+    [
+      [0, 0, 150, 'pad'],
+      [40, 0, 110, 'spring'],
+      [0, 100, 110],
+      [48, 0, 100, 'pad'],
+      [50, 0, 90, 'spring'],
+      [0, 100, 100],
+      [50, 0, 130, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Gaps',
+    '弹板飞渡',
+    'Gaps too wide to jump: launch from a spring.',
+    '缺口太宽跳不过：从弹板上起跳。',
+    2,
+    [
+      [0, 0, 140, 'pad', 'spring'],
+      [96, 0, 80, 'spring'],
+      [98, -10, 90, 'pad', 'spring'],
+      [96, 10, 70],
+      [60, 0, 60, 'spring'],
+      [100, 0, 120, 'goal'],
+    ],
+  ),
+  course(
+    'Slick Towers',
+    '湿滑高楼',
+    'Slick walls stop runs and kicks. Spring over them.',
+    '湿滑墙不能跑也不能蹬，用弹板跳过去。',
+    0,
+    [
+      [0, 0, 140, 'pad'],
+      [44, 0, 80, 'spring'],
+      [0, 110, 90, 'slickW:0:110'],
+      [52, -50, 80, 'pad', 'spring'],
+      [0, 115, 100, 'slickW:0:115'],
+      [56, -40, 70],
+      [52, 0, 120, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Shaft',
+    '弹板竖井',
+    'Spring up the shaft, then kick from wall to wall.',
+    '用弹板冲上竖井，再左右蹬墙。',
+    1,
+    [
+      [0, 0, 26, 'pad', 'spring:2:24'],
+      [0, 200, 100, 'pad'],
+      [54, 0, 90],
+      [58, -20, 100, 'goal'],
+    ],
+  ),
+  course(
+    'Chalk Launch',
+    '弹射粉笔墙',
+    'The chalk starts high: spring at the edge to reach it.',
+    '粉笔在高处：在边缘的弹板起跳才能够到。',
+    2,
+    [
+      [0, 0, 140, 'pad'],
+      [40, 0, 80, 'spring'],
+      [44, 240, 100, 'chalkW:-24:150', 'pad'],
+      [56, -60, 80],
+      [60, -40, 80, 'spring'],
+      [96, 0, 120, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Drops',
+    '弹板落差',
+    'Launch off high roofs and drop across wide gaps.',
+    '从高处屋顶弹起，越过宽缺口落下。',
+    0,
+    [
+      [0, 120, 110, 'pad', 'spring'],
+      [122, -60, 40],
+      [72, -40, 60, 'pad', 'spring'],
+      [112, -20, 34, 'spring'],
+      [110, 0, 34],
+      [70, 0, 110, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Needles',
+    '弹板针顶',
+    'Narrow roofs, each a spring. Jump at the very edge.',
+    '屋顶很窄，每座都有弹板，在最边缘起跳。',
+    1,
+    [
+      [0, 0, 100, 'pad', 'spring'],
+      [108, 0, 30, 'spring'],
+      [102, 10, 30, 'spring'],
+      [110, -10, 70, 'pad', 'spring'],
+      [108, 0, 30, 'spring'],
+      [108, 0, 30],
+      [70, 0, 100, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Stairs',
+    '弹板阶梯',
+    'Spring up three tall steps, then drop and launch.',
+    '弹上三级高台阶，再落下并弹射。',
+    2,
+    [
+      [0, 0, 120, 'pad'],
+      [30, 0, 60, 'spring'],
+      [0, 110, 50, 'spring'],
+      [0, 110, 50, 'spring'],
+      [0, 110, 90, 'pad'],
+      [56, -60, 60],
+      [60, -60, 40, 'spring'],
+      [114, 0, 110, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Marathon',
+    '弹板马拉松',
+    'Springs, chalk and kicks. Rest on every pad.',
+    '弹板、粉笔墙和蹬墙，每个接力台都要休息。',
+    0,
+    [
+      [0, 0, 110, 'pad'],
+      [40, 0, 70, 'spring'],
+      [44, 220, 90, 'chalkW:-24:140', 'pad'],
+      [58, -40, 50, 'spring'],
+      [116, -20, 70, 'pad', 'spring'],
+      [0, 110, 90, 'slickW:0:110'],
+      [60, -30, 34, 'spring'],
+      [112, 0, 30],
+      [70, 0, 100, 'goal'],
+    ],
+  ),
+  course(
+    'Spring Gauntlet',
+    '弹板终极试炼',
+    'Everything at once, springs too. Fill up first.',
+    '所有挑战加上弹板，先补满能量。',
+    1,
+    [
+      [0, 0, 100, 'pad'],
+      [70, 0, 34, 'spring'],
+      [0, 110, 70, 'slickW:0:110', 'pad', 'spring'],
+      [96, 0, 34],
+      [70, 10, 50, 'spring'],
+      [44, 220, 100, 'chalkW:-24:140', 'pad'],
+      [72, -40, 34, 'spring'],
+      [100, -30, 34, 'spring'],
+      [100, 0, 100, 'goal'],
+    ],
+  ),
 ]);
 export const LEVEL_COUNT = COURSES.length;
 export const getCourse = (n) => COURSES[n - 1];
 
+/** Springboards per course: a jump that starts on one launches the runner much higher. */
+export const SPRINGS = deepFreeze(
+  COURSES.map((c) =>
+    c.solids.flatMap((s, solid) => s.springs.map(([x0, x1]) => ({ solid, x0, x1, y: s.y }))),
+  ),
+);
 export const PADS = deepFreeze(
   COURSES.map((c) => {
     const pads = [];

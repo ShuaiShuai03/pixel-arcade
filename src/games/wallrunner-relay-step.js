@@ -1,5 +1,5 @@
 import { clamp } from '../shared/utils.js';
-import { COURSES, PADS, BOTTOM } from './wallrunner-relay-levels.js';
+import { COURSES, PADS, SPRINGS, BOTTOM } from './wallrunner-relay-levels.js';
 
 // Physics constants. Distances are pixels, time is seconds.
 const STEP = 1 / 240;
@@ -10,6 +10,7 @@ const TOUCH = 0.02;
 const GRAVITY = 900;
 const TERMINAL = 520;
 const JUMP_SPEED = 330;
+const SPRING_SPEED = 480;
 const RUN_SPEED = 110;
 const GROUND_ACCEL = 900;
 const AIR_ACCEL = 450;
@@ -50,6 +51,7 @@ export const LIMITS = Object.freeze({
   kickCost: KICK_COST,
   startLives: START_LIVES,
   jumpHeight: (JUMP_SPEED * JUMP_SPEED) / (2 * GRAVITY),
+  springHeight: (SPRING_SPEED * SPRING_SPEED) / (2 * GRAVITY),
   kickPush: KICK_PUSH,
   kickMaxRise: KICK_MAX_RISE,
 });
@@ -133,6 +135,7 @@ export function createRunState(course = 1) {
     refilled: 0,
     kicks: 0,
     jumps: 0,
+    springJumps: 0,
     falls: 0,
     collapses: 0,
     courseTimes: [],
@@ -218,6 +221,18 @@ export const padUnder = (s) => {
   );
 };
 
+/** The springboard under a standing runner's centre, if any. */
+export const springUnder = (s) => {
+  const p = s.player;
+  if (!p.ground) return null;
+  const cx = p.x + p.w / 2;
+  return (
+    SPRINGS[s.course - 1].find(
+      (q) => cx >= q.x0 && cx <= q.x1 && Math.abs(p.y + p.h - q.y) <= EPS,
+    ) || null
+  );
+};
+
 function loseLife(s, cause) {
   s.lives -= 1;
   s.cause = cause;
@@ -254,13 +269,15 @@ function applyJumpOrKick(s, wall) {
   const p = s.player;
   if (p.jumpBuffer <= 0) return;
   if (p.ground || p.coyote > 0) {
-    p.vy = -JUMP_SPEED;
+    const spring = springUnder(s);
+    p.vy = spring ? -SPRING_SPEED : -JUMP_SPEED;
     p.ground = false;
     p.coyote = 0;
     p.jumpBuffer = 0;
     p.running = false;
     s.jumps += 1;
-    s.event = 'jump';
+    if (spring) s.springJumps += 1;
+    s.event = spring ? 'spring' : 'jump';
     return;
   }
   const canKick =

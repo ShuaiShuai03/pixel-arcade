@@ -39,7 +39,9 @@ const slickWall = (course) => firstWith(course, (o) => o.slick.R.length > 0);
 test('metadata is bilingual and every action has a touch control', () => {
   assert.equal(meta.id, 'wallrunner-relay');
   assert.ok(meta.name.en && meta.name.zh && meta.description.en && meta.description.zh);
-  assert.match(meta.description.en, /twenty courses/);
+  assert.match(meta.description.en, /thirty courses/);
+  assert.match(meta.description.en, /SPRING/);
+  assert.match(meta.description.zh, /弹板/);
   const codes = meta.touchControls.map((c) => c.code);
   for (const code of ['ArrowLeft', 'ArrowRight', 'Space', 'KeyX']) assert.ok(codes.includes(code));
   for (const c of meta.touchControls) assert.ok(c.label.en && c.label.zh);
@@ -354,10 +356,10 @@ test('snapshots are JSON-safe, detached from internals and describe the course',
   snap.pads.length = 0;
   const again = g.getState();
   assert.ok(again.player.x < 100 && again.solids[1].x === 0 && again.pads.length === 2);
-  assert.equal(again.totalLevels, 20);
+  assert.equal(again.totalLevels, LEVEL_COUNT);
   assert.equal(again.tip.en, COURSES[0].tip.en);
-  assert.match(again.status.en, /Course 1\/20/);
-  assert.match(again.status.zh, /赛道1\/20/);
+  assert.match(again.status.en, new RegExp(`Course 1/${LEVEL_COUNT}`));
+  assert.match(again.status.zh, new RegExp(`赛道1/${LEVEL_COUNT}`));
   assert.equal(again.mode, 'pad');
   assert.equal(again.onPad, true);
 });

@@ -1,17 +1,18 @@
 import { clamp } from '../shared/utils.js';
-import { COURSES, LEVEL_COUNT, PADS, getCourse } from './wallrunner-relay-levels.js';
+import { COURSES, LEVEL_COUNT, PADS, SPRINGS, getCourse } from './wallrunner-relay-levels.js';
 import { MENU_COLUMNS, drawSelect, menuTarget } from './wallrunner-relay-menu.js';
 import {
   LIMITS,
   createRunState,
   movementMode,
   padUnder,
+  springUnder,
   stepRun,
   wallContact,
 } from './wallrunner-relay-step.js';
 import { drawRun } from './wallrunner-relay-draw.js';
 
-export { createRunState, getCourse, padUnder, stepRun, wallContact };
+export { createRunState, getCourse, padUnder, springUnder, stepRun, wallContact };
 
 export const meta = {
   id: 'wallrunner-relay',
@@ -20,8 +21,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Run the rooftops through twenty courses and touch each beacon. Hold X against a chalk-marked wall to run up it: that spends energy and needs real wall contact. Space jumps, or kicks away from a non-slick wall for a bounded push. Energy refills only on glowing RELAY pads. Falling or running out of energy costs a life and returns you to your last relay pad. Pick any unlocked course and continue where you left off.',
-    zh: '穿越二十条屋顶赛道，触碰每条赛道的终点信标。贴着白粉笔标记的墙按住X即可沿墙奔跑，这会消耗能量，并且必须真实贴墙。空格跳跃；贴着非湿滑的墙时空格会蹬离墙面，获得有限的反推力。能量只能在发光的接力台上恢复。坠落或能量耗尽会失去一条生命，并回到最近的接力台。可选择任一已解锁赛道，并从上次进度继续。',
+    en: 'Run the rooftops through thirty courses and touch each beacon. Hold X against a chalk-marked wall to run up it: that spends energy and needs real wall contact. Space jumps, or kicks away from a non-slick wall for a bounded push. Jumping from a coiled SPRING launches you about twice as high. Energy refills only on glowing RELAY pads. Falling or running out of energy costs a life and returns you to your last relay pad. Pick any unlocked course and continue where you left off.',
+    zh: '穿越三十条屋顶赛道，触碰每条赛道的终点信标。贴着白粉笔标记的墙按住X即可沿墙奔跑，这会消耗能量，并且必须真实贴墙。空格跳跃；贴着非湿滑的墙时空格会蹬离墙面，获得有限的反推力。从盘簧弹板上起跳，高度约为平时的两倍。能量只能在发光的接力台上恢复。坠落或能量耗尽会失去一条生命，并回到最近的接力台。可选择任一已解锁赛道，并从上次进度继续。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'A D / Left Right' },
@@ -77,8 +78,8 @@ function statusText(s, menu) {
 
 const END_TEXT = Object.freeze({
   won: Object.freeze([
-    'The relay is complete! All twenty courses cleared.',
-    '接力完成！二十条赛道全部通关。',
+    'The relay is complete! All thirty courses cleared.',
+    '接力完成！三十条赛道全部通关。',
   ]),
   energy: Object.freeze([
     'The energy reserve ran out. Refill at relay pads.',
@@ -116,8 +117,8 @@ export function createGame(env) {
       score: s.score,
       message: won
         ? env.t(
-            'The relay is complete! All twenty courses cleared.',
-            '接力完成！二十条赛道全部通关。',
+            'The relay is complete! All thirty courses cleared.',
+            '接力完成！三十条赛道全部通关。',
           )
         : env.t(
             s.cause === 'energy'
@@ -136,12 +137,15 @@ export function createGame(env) {
       stepRun(s, dt, input);
       if (s.lives < lives) env.sound('hit');
       else if (s.course > course) env.sound('coin');
+      else if (s.event === 'spring') env.sound('shoot');
       else if (s.event === 'jump' || s.event === 'kick') env.sound('move');
       else if (s.event === 'pad') env.sound('coin');
       if (s.course > course) {
         unlocked = Math.max(unlocked, s.course);
         if (env.progress) saveUnlocked(env.progress, s.course);
       }
+      // A finished campaign stores one past the last course, so courses added later open for it.
+      if (s.phase === 'won' && env.progress) saveUnlocked(env.progress, LEVEL_COUNT + 1);
       if (s.phase !== 'playing') finishRun();
     },
     draw(ctx) {
@@ -157,6 +161,8 @@ export function createGame(env) {
         tip: c.tip,
         solids: structuredClone(c.solids),
         pads: structuredClone(PADS[s.course - 1]),
+        springs: structuredClone(SPRINGS[s.course - 1]),
+        onSpring: Boolean(springUnder(s)),
         goal: { ...c.goal },
         mode: movementMode(s),
         onPad: Boolean(padUnder(s)),
