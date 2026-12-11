@@ -11,8 +11,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Survey 20 fields by logic alone. Reveal every safe tile; clues count mines in the eight neighboring active cells. Rubble is inactive, sectors show truthful totals, and some fields pre-open tiles or ration flags. The first opening is safe and every field can be cleared without guessing. F cycles marks, C chords exact flags, I inspects, H explains a deduction, X spends a probe. V changes tap mode; Enter travels after a clear.',
-    zh: '用逻辑勘探20处雷场，揭开所有安全地块；数字统计周围八个有效格内的雷。废石格无效，分区显示真实雷数，部分场地预开安全格或限制旗帜。首次揭开安全，每处都无需猜测。F循环标记，C按旗数展开，I检查，H解释推理，X消耗探针。V切换点击模式，通关后回车前进。',
+    en: 'Survey 30 fields by logic alone. Reveal every safe tile; clues count mines in the eight neighboring active cells, and + cross sensors count two tiles straight out in four directions. Rubble is inactive, sectors show truthful totals, and some fields pre-open tiles or ration flags. The first opening is safe and every field can be cleared without guessing. F cycles marks, C chords exact flags, I inspects, H explains a deduction, X spends a probe. V changes tap mode; Enter travels after a clear.',
+    zh: '用逻辑勘探30处雷场，揭开所有安全地块；数字统计周围八个有效格内的雷，带+的十字探头统计上下左右各两格。废石格无效，分区显示真实雷数，部分场地预开安全格或限制旗帜。首次揭开安全，每处都无需猜测。F循环标记，C按旗数展开，I检查，H解释推理，X消耗探针。V切换点击模式，通关后回车前进。',
   },
   keys: [
     {

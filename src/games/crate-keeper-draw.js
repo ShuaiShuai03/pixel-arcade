@@ -91,9 +91,36 @@ function drawFloor(ctx, tones, x, y, px, py, size, isGoal) {
   ctx.fillRect(px + size / 2 - 3, py + size / 2 - 3, 6, 6);
 }
 
+/** An open pit: a dark shaft with a lit rim. A filled pit shows the crate lid set into the floor. */
+function drawPit(ctx, px, py, size, filled) {
+  const m = Math.max(3, Math.floor(size * 0.1));
+  if (filled) {
+    ctx.fillStyle = '#5a4634';
+    ctx.fillRect(px + m, py + m, size - 2 * m, size - 2 * m);
+    ctx.fillStyle = '#8a6c4a';
+    for (let k = 0; k < 3; k++)
+      ctx.fillRect(
+        px + m + 1,
+        py + m + 2 + k * Math.floor((size - 2 * m) / 3),
+        size - 2 * m - 2,
+        2,
+      );
+    return;
+  }
+  ctx.fillStyle = '#a58a5c';
+  ctx.fillRect(px + m - 2, py + m - 2, size - 2 * m + 4, size - 2 * m + 4);
+  ctx.fillStyle = '#06090c';
+  ctx.fillRect(px + m, py + m, size - 2 * m, size - 2 * m);
+  ctx.fillStyle = '#1b262c';
+  ctx.fillRect(px + m, py + m, size - 2 * m, Math.max(3, Math.floor(size * 0.14)));
+}
+
 function drawBoard(ctx, s, { size, ox, oy }) {
   const { state } = s,
-    tones = TONES[Math.floor((s.level - 1) / 7) % TONES.length];
+    tones = TONES[Math.floor((s.level - 1) / 7) % TONES.length],
+    pits = state.pits ?? [],
+    filled = state.filled ?? [],
+    sinking = s.motion?.crate && !state.crates.includes(s.motion.crate.toIndex);
   ctx.fillStyle = '#101f29';
   ctx.fillRect(ox - 4, oy - 4, state.w * size + 8, state.h * size + 8);
   for (let y = 0; y < state.h; y++)
@@ -103,6 +130,9 @@ function drawBoard(ctx, s, { size, ox, oy }) {
         py = oy + y * size;
       if (state.walls.includes(i)) drawWall(ctx, tones, x, y, px, py, size);
       else drawFloor(ctx, tones, x, y, px, py, size, state.goals.includes(i));
+      if (pits.includes(i) || (sinking && s.motion.crate.toIndex === i))
+        drawPit(ctx, px, py, size, false);
+      else if (filled.includes(i)) drawPit(ctx, px, py, size, true);
     }
 }
 
@@ -233,7 +263,7 @@ function footerMessage(s, env) {
 
 function drawHud(ctx, s, env) {
   const { state, level } = s,
-    docked = state.crates.filter((c) => state.goals.includes(c)).length;
+    docked = state.goals.filter((g) => state.crates.includes(g)).length;
   ctx.fillStyle = '#142b35';
   ctx.fillRect(0, 0, 480, 39);
   ctx.fillRect(0, 287, 480, 33);
@@ -241,7 +271,7 @@ function drawHud(ctx, s, env) {
   text(ctx, env.t(...TITLES[level - 1]), 240, 6, '#e0d7b6', 14, 'center');
   text(
     ctx,
-    `${docked}/${state.crates.length} ${env.t('DOCKED', '入位')}`,
+    `${docked}/${state.goals.length} ${env.t('DOCKED', '入位')}`,
     470,
     7,
     '#c3d2a7',
@@ -249,9 +279,10 @@ function drawHud(ctx, s, env) {
     'right',
   );
   text(ctx, env.t(...LESSONS[level - 1]), 240, 24, '#9eb6b8', 12, 'center');
+  const pip = 456 / LEVEL_COUNT;
   for (let n = 0; n < LEVEL_COUNT; n++) {
     ctx.fillStyle = n < level - 1 ? '#c8bc85' : n === level - 1 ? '#8fb4ab' : '#36545f';
-    ctx.fillRect(12 + n * 23, 37, 20, 1);
+    ctx.fillRect(12 + n * pip, 37, pip - 3, 1);
   }
   text(ctx, `${env.t('MOVES', '步数')} ${s.moves}`, 12, 291, '#c9d6cc', 12);
   text(ctx, `${env.t('PUSHES', '推动')} ${s.pushes}`, 130, 291, '#c9d6cc', 12);
@@ -274,6 +305,10 @@ export function drawWarehouse(ctx, s, env) {
   drawBoard(ctx, s, layout);
   drawHint(ctx, s, layout);
   for (const crate of s.state.crates) drawCrate(ctx, s, crate, layout);
+  // A crate dropping into a pit is no longer in the state until its push finishes animating.
+  const sinking = s.motion?.crate?.toIndex;
+  if (sinking !== undefined && !s.state.crates.includes(sinking))
+    drawCrate(ctx, s, sinking, layout);
   drawWorker(ctx, s, layout);
   drawFrame(ctx, s, layout);
   drawHud(ctx, s, env);

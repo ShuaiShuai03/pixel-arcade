@@ -14,7 +14,7 @@ import {
   LEVEL_COUNT,
   meta,
 } from '../src/games/gem-match.js';
-import { chooseColor } from '../src/games/gem-match-rules.js';
+import { chooseColor, POD } from '../src/games/gem-match-rules.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const at = (p) => ({ x: 139 + p.x * 34, y: 65 + p.y * 34, clicked: true });
@@ -349,6 +349,7 @@ test('clearing the last garden wins once with a localized message', () => {
     const h = harness({ lang }),
       s = createGemState(h.env, LEVEL_COUNT);
     s.collected.fill(99);
+    s.harvested = 99;
     s.levelScore = 99999;
     s.score = 99999;
     for (let y = 0; y < 7; y++) s.soil[y].fill(-1);
@@ -357,7 +358,7 @@ test('clearing the last garden wins once with a localized message', () => {
     assert.equal(s.phase, 'won');
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
-    assert.match(h.ends[0].message, lang === 'en' ? /twenty gardens/ : /二十座/);
+    assert.match(h.ends[0].message, lang === 'en' ? /thirty gardens/ : /三十座/);
   }
 });
 
@@ -578,4 +579,99 @@ test('every gem kind has its own silhouette and beds name their wanted gem by sh
     assert.ok(rects.length > 15);
   }
   assert.equal(glyphs.size, 4);
+});
+
+// Seed pods ---------------------------------------------------------------------------------------
+const podsOf = (board) =>
+  board.flatMap((row, y) => row.flatMap((v, x) => (v === POD ? [`${x},${y}`] : [])));
+
+test('seed pods never match, swap with any neighbouring gem and not with each other', () => {
+  const board = bareBoard();
+  board[0][0] = board[0][1] = board[0][2] = POD;
+  board[1][3] = board[2][3] = board[3][3] = POD;
+  assert.deepEqual(findMatches(board), []);
+  const swapped = applySwap(board, { x: 3, y: 3 }, { x: 3, y: 4 });
+  assert.ok(swapped, 'a pod swaps with a gem even without a match');
+  assert.equal(swapped[4][3], POD);
+  assert.equal(applySwap(board, { x: 0, y: 0 }, { x: 1, y: 0 }), null);
+  assert.ok(legalSwaps(board).some((m) => board[m.a.y][m.a.x] === POD));
+});
+
+test('a pod that reaches the bottom row is harvested and a new pod drops in while more are owed', () => {
+  const h = harness({ seed: 5 }),
+    s = createGemState(h.env, 21);
+  assert.deepEqual(podsOf(s.board), ['3,2']);
+  assert.deepEqual(gemObjective(s).goals, [{ kind: 'pods', target: 3, progress: 0 }]);
+  for (const y of [2, 3, 4, 5]) {
+    swapBy(s, h.env, { a: { x: 3, y }, b: { x: 3, y: y + 1 } });
+    settle(s, h.env);
+  }
+  assert.equal(s.harvested, 1);
+  assert.equal(s.moves, LEVELS[20].moves - 4);
+  assert.equal(podsOf(s.board).length, 1, 'a replacement pod dropped in');
+  assert.equal(gemObjective(s).goals[0].progress, 1);
+  assert.ok(h.sounds.includes('coin'));
+  assert.doesNotThrow(() => JSON.stringify(s));
+  s.harvested = 2;
+  const [x, y] = podsOf(s.board)[0].split(',').map(Number);
+  for (let row = y; row < 6; row++) {
+    swapBy(s, h.env, { a: { x, y: row }, b: { x, y: row + 1 } });
+    settle(s, h.env);
+  }
+  assert.equal(s.harvested, 3);
+  assert.equal(s.mode, 'garden-clear');
+  assert.deepEqual(podsOf(s.board), [], 'no pod is owed once the goal is met');
+});
+
+test('a free remix keeps every pod on its cell', () => {
+  const h = harness({ seed: 2 }),
+    s = createGemState(h.env, 27),
+    before = podsOf(s.board);
+  assert.equal(before.length, 3);
+  s.board = s.board.map((row) => row.map((v) => (v === POD ? POD : -1)));
+  for (let y = 0; y < 7; y++)
+    for (let x = 0; x < 7; x++)
+      if (s.board[y][x] < 0) s.board[y][x] = (x + y) % 2 ? (y % 2 ? 0 : 1) : y % 2 ? 2 : 3;
+  s.mode = 'mix-lift';
+  s.mixer = { time: 0, duration: 0.6 };
+  settle(s, h.env);
+  assert.deepEqual(podsOf(s.board), before);
+  assert.equal(findMatches(s.board).length, 0);
+  assert.ok(legalSwaps(s.board).length);
+});
+
+test('pods, the pod goal and the harvest row draw without errors in both languages', async () => {
+  const { drawGame } = await import('../src/games/gem-match-draw.js');
+  for (const lang of ['en', 'zh']) {
+    const h = harness({ lang, seed: 3 }),
+      s = createGemState(h.env, 30),
+      drawn = [],
+      ctx = mockContext();
+    ctx.fillText = (t) => drawn.push(String(t));
+    drawGame(ctx, s, h.env);
+    assert.ok(drawn.includes(lang === 'en' ? 'PODS' : '种荚'));
+    const [x, y] = podsOf(s.board)[0].split(',').map(Number);
+    for (let row = y; row < 6; row++) {
+      swapBy(s, h.env, { a: { x, y: row }, b: { x, y: row + 1 } });
+      settle(s, h.env);
+    }
+    assert.equal(s.harvested, 1);
+    s.mode = 'fall';
+    s.feedback = 'harvest';
+    s.feedbackTime = 1;
+    s.fall = { particles: [{ color: POD, col: 0, row: 0, y: 60, target: 60 }] };
+    drawn.length = 0;
+    drawGame(ctx, s, h.env);
+    assert.ok(drawn.includes(lang === 'en' ? 'SEED POD HARVESTED' : '种荚收获了'));
+  }
+});
+
+test('an old save that finished all twenty gardens opens the select on garden 21', () => {
+  const h = harness();
+  h.env.progress = { unlocked: () => 21, unlock() {} };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 21);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().level, 21);
+  assert.equal(g.getState().menu, null);
 });

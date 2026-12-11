@@ -9,6 +9,7 @@ import {
   legalSwaps,
   chooseColor,
   makeBoard,
+  POD,
 } from './gem-match-rules.js';
 
 export const X = 122,
@@ -27,6 +28,19 @@ const GRAVITY = 680,
   SPARKLE_CAP = 98;
 export const center = (x, y) => ({ x: X + x * CELL + CELL / 2, y: Y + y * CELL + CELL / 2 });
 const emptyBoard = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(-1));
+const podGoal = (data) => data.goals.find((g) => g.kind === 'pods')?.target ?? 0;
+const podCells = (board) =>
+  board.flatMap((row, y) => row.flatMap((v, x) => (v === POD ? [[x, y]] : [])));
+/** A fresh match-free board with pods on the given cells, preferring one that has a legal swap. */
+function podBoard(random, kinds, cells) {
+  let board;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    board = makeBoard(random, kinds);
+    for (const [x, y] of cells) board[y][x] = POD;
+    if (!cells.length || legalSwaps(board).length) break;
+  }
+  return board;
+}
 
 export function createGemState(env, level = 1, carriedScore = 0) {
   level = clamp(Math.floor(Number(level)) || 1, 1, LEVEL_COUNT);
@@ -39,7 +53,7 @@ export function createGemState(env, level = 1, carriedScore = 0) {
     score: carriedScore,
     levelScore: 0,
     moves: data.moves,
-    board: makeBoard(env.random, data.kinds),
+    board: podBoard(env.random, data.kinds, data.pods),
     cursor: { x: 0, y: 0 },
     selected: null,
     swap: null,
@@ -51,6 +65,7 @@ export function createGemState(env, level = 1, carriedScore = 0) {
     combo: 0,
     collected: Array(6).fill(0),
     soil: soilGrid(data),
+    harvested: 0,
     hint: null,
     hintTime: 0,
     feedback: 'welcome',
@@ -73,7 +88,7 @@ function end(s, env, won) {
     won,
     score: s.score,
     message: won
-      ? env.t('All twenty gardens restored!', '二十座花园恢复了光彩！')
+      ? env.t('All thirty gardens restored!', '三十座花园恢复了光彩！')
       : env.t(
           'Out of moves. Restore the garden with a new plan.',
           '步数用完了，重新规划修复花园。',
@@ -117,15 +132,43 @@ export function saveUnlocked(progress, level) {
     // Progress is a convenience: a broken store must not stop the game.
   }
 }
+/** Pods resting on the bottom row are harvested, and the columns above them fall. */
+function harvestPods(s, env) {
+  const row = SIZE - 1,
+    ripe = [];
+  for (let x = 0; x < SIZE; x++) if (s.board[row][x] === POD) ripe.push(x);
+  if (!ripe.length) return false;
+  for (const x of ripe) {
+    s.board[row][x] = -1;
+    s.sparkles.push({ ...center(x, row), life: 0.35, color: POD });
+  }
+  s.harvested += ripe.length;
+  s.feedback = 'harvest';
+  s.feedbackTime = FEEDBACK_SECONDS;
+  env.sound('coin');
+  beginFall(s, env);
+  return true;
+}
 function settle(s, env) {
   const matches = findMatches(s.board);
-  if (!matches.length) return stable(s, env);
+  if (!matches.length) return harvestPods(s, env) || stable(s, env);
   s.pending = matches;
   s.combo++;
   s.mode = 'clear';
   s.clearTime = CLEAR_TIME;
   s.hint = null;
   env.sound('coin');
+}
+/** While pods are still owed, a refill drops new ones in as the lowest new cell of emptied columns. */
+function seedPods(s, env, target, missing) {
+  const data = LEVELS[s.level - 1],
+    onBoard = podCells(target).length;
+  let spawn = Math.min(data.pods.length - onBoard, podGoal(data) - s.harvested - onBoard);
+  const open = missing.flatMap((row, x) => (row >= 0 ? [x] : []));
+  while (spawn-- > 0 && open.length) {
+    const x = open.splice(Math.floor(env.random() * open.length), 1)[0];
+    target[missing[x]][x] = POD;
+  }
 }
 function beginFall(s, env, wholeBoard = null) {
   const kinds = LEVELS[s.level - 1].kinds,
@@ -151,9 +194,14 @@ function beginFall(s, env, wholeBoard = null) {
         }
     missing[x] = row;
   }
+  if (!wholeBoard && LEVELS[s.level - 1].pods.length) seedPods(s, env, target, missing);
   for (let x = 0; x < SIZE; x++)
     for (let y = 0; y <= missing[x]; y++) {
-      const color = wholeBoard ? wholeBoard[y][x] : chooseColor(target, x, y, env.random, kinds);
+      const color = wholeBoard
+        ? wholeBoard[y][x]
+        : target[y][x] === POD
+          ? POD
+          : chooseColor(target, x, y, env.random, kinds);
       target[y][x] = color;
       const start = Y - CELL / 2 - (missing[x] - y) * CELL;
       particles.push({ color, col: x, row: y, start, y: start, vy: 0, target: center(x, y).y });
@@ -333,7 +381,7 @@ function stepMix(s, env, remaining) {
   advance(s, time);
   m.time += time;
   if (m.time >= m.duration - EPS) {
-    const fresh = makeBoard(env.random, LEVELS[s.level - 1].kinds);
+    const fresh = podBoard(env.random, LEVELS[s.level - 1].kinds, podCells(s.board));
     s.mixer = null;
     s.board = emptyBoard();
     beginFall(s, env, fresh);

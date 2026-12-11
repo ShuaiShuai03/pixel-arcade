@@ -1,6 +1,6 @@
 // Pure-logic proof engine. It reads only what a player can see: revealed clues, sector
 // totals, the total mine count, and probe-verified mines. Player flags are never premises.
-import { neighbors } from './minefield-field.js';
+import { clueCells } from './minefield-field.js';
 
 export const cellName = (i, w) => String.fromCharCode(65 + (i % w)) + (Math.floor(i / w) + 1);
 
@@ -15,7 +15,7 @@ function visibleConstraints(field, revealed, verified) {
   };
   for (let i = 0; i < revealed.length; i++) {
     if (!revealed[i]) continue;
-    const near = neighbors(i, field.w, field.h).filter((n) => field.mask[n]);
+    const near = clueCells(i, field.w, field.h, field.cross).filter((n) => field.mask[n]);
     add(
       near.filter((n) => !revealed[n] && !verified[n]),
       field.numbers[i] - near.filter((n) => verified[n]).length,

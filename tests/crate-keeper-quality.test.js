@@ -79,7 +79,7 @@ test('every warehouse is cleared through the select, unlocks the next and counts
     assert.equal(h.ends.length, n === LEVEL_COUNT ? 1 : 0);
   }
 });
-test('a full 20-room run is identical at 30, 60 and 120 Hz and ends once in either language', () => {
+test('a full 30-room run is identical at 30, 60 and 120 Hz and ends once in either language', () => {
   const finals = [];
   for (const hz of HZS)
     for (const lang of ['en', 'zh']) {
@@ -95,7 +95,7 @@ test('a full 20-room run is identical at 30, 60 and 120 Hz and ends once in eith
       assert.equal(h.ends[0].won, true);
       assert.equal(h.ends[0].score, final.score);
       assert.equal(CJK.test(h.ends[0].message), lang === 'zh');
-      assert.match(h.ends[0].message, lang === 'en' ? /twenty/ : /二十/);
+      assert.match(h.ends[0].message, lang === 'en' ? /thirty/ : /三十/);
       finals.push({
         hz,
         lang,

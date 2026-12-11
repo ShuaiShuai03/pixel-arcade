@@ -13,8 +13,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Restore twenty conservatory gardens: match gems to score, gather leaf, sun and dew specimens, and uncover soil beds within a move budget. Tap or drag gems to swap. Illegal swaps cost nothing, dead boards remix for free, and you can pick up where you left off.',
-    zh: '修复二十座温室花园：在步数限制内连线得分、收集叶、阳光和露珠标本、清理土壤。点按或拖动宝石即可交换。无效交换不扣步数，无解棋盘会免费重排，并可从上次进度继续。',
+    en: 'Restore thirty conservatory gardens: match gems to score, gather leaf, sun and dew specimens, uncover soil beds and walk seed pods down to harvest within a move budget. Tap or drag gems to swap. Illegal swaps cost nothing, dead boards remix for free, and you can pick up where you left off.',
+    zh: '修复三十座温室花园：在步数限制内连线得分、收集叶、阳光和露珠标本、清理土壤，并把种荚移到底行收获。点按或拖动宝石即可交换。无效交换不扣步数，无解棋盘会免费重排，并可从上次进度继续。',
   },
   keys: [
     { label: { en: 'Move cursor', zh: '移动光标' }, keys: 'Arrows / WASD' },

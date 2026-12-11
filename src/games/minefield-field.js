@@ -18,16 +18,45 @@ export function neighbors(index, w, h) {
   return out;
 }
 
+const CROSS = Object.freeze([
+  [-2, 0],
+  [-1, 0],
+  [1, 0],
+  [2, 0],
+  [0, -2],
+  [0, -1],
+  [0, 1],
+  [0, 2],
+]);
+/** A cross sensor sees two tiles straight out in each of the four directions. */
+export function crossCells(index, w, h) {
+  if (!Number.isInteger(index) || index < 0 || index >= w * h) return [];
+  const x = index % w,
+    y = Math.floor(index / w),
+    out = [];
+  for (const [dx, dy] of CROSS) {
+    const nx = x + dx,
+      ny = y + dy;
+    if (nx >= 0 && nx < w && ny >= 0 && ny < h) out.push(ny * w + nx);
+  }
+  return out.sort((a, b) => a - b);
+}
+/** The tiles a clue counts: its eight neighbors, or its cross for a cross sensor. */
+export const clueCells = (index, w, h, cross) =>
+  cross?.[index] ? crossCells(index, w, h) : neighbors(index, w, h);
+
 function fieldFrom(plan, mines, opening) {
   const { w, h, mask } = plan,
+    cross = plan.cross ?? Array(w * h).fill(false),
     numbers = mines.map((_, i) =>
-      mask[i] ? neighbors(i, w, h).filter((n) => mines[n]).length : 0,
+      mask[i] ? clueCells(i, w, h, cross).filter((n) => mines[n]).length : 0,
     );
   return Object.freeze({
     w,
     h,
     count: plan.count,
     mask: Object.freeze(mask.slice()),
+    cross: Object.freeze(cross.slice()),
     mines: Object.freeze(mines.slice()),
     numbers: Object.freeze(numbers),
     opening: Object.freeze(opening.slice()),
@@ -62,7 +91,7 @@ export function revealCells(field, revealed, flags, index) {
     if (seen.has(i) || revealed[i] || flags[i] || field.mines[i] || !field.mask[i]) continue;
     seen.add(i);
     if (field.numbers[i] === 0)
-      for (const n of neighbors(i, field.w, field.h)) if (!seen.has(n)) queue.push(n);
+      for (const n of clueCells(i, field.w, field.h, field.cross)) if (!seen.has(n)) queue.push(n);
   }
   return [...seen];
 }
@@ -75,12 +104,16 @@ function shuffle(items, random) {
   return items;
 }
 
-/** Mines avoid the first tile and its neighbors; then `plan.hints` extra safe numbers open. */
+/** Mines avoid the first tile, its neighbors and its cross; then `plan.hints` extra safe numbers open. */
 export function createField(plan, first, random) {
   const { w, h, mask, count } = plan;
   if (!Number.isInteger(first) || first < 0 || first >= w * h || !mask[first])
     throw new RangeError('Invalid opening');
-  const excluded = new Set([first, ...neighbors(first, w, h)]),
+  const excluded = new Set([
+      first,
+      ...neighbors(first, w, h),
+      ...clueCells(first, w, h, plan.cross),
+    ]),
     candidates = [];
   for (let i = 0; i < w * h; i++) if (mask[i] && !excluded.has(i)) candidates.push(i);
   if (count > candidates.length)

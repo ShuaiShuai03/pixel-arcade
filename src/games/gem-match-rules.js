@@ -1,6 +1,8 @@
 // Board rules: match finding, legal swaps and match-free generation. Pure functions on plain arrays.
 export const SIZE = 7;
 export const GEM_KINDS = 6;
+/** A seed pod: never matches, falls with gravity and is harvested on the bottom row. */
+export const POD = GEM_KINDS;
 const DIRECTIONS = Object.freeze([
   [1, 0],
   [0, 1],
@@ -22,7 +24,7 @@ export function findMatches(board) {
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const value = board[y][x];
-      if (value < 0) continue;
+      if (value < 0 || value >= GEM_KINDS) continue;
       if (x + 2 < w && board[y][x + 1] === value && board[y][x + 2] === value)
         for (let c = x; c < w && board[y][c] === value; c++) found.add(`${y},${c}`);
       if (y + 2 < h && board[y + 1][x] === value && board[y + 2][x] === value)
@@ -31,7 +33,8 @@ export function findMatches(board) {
   return [...found];
 }
 
-/** The board after swapping two adjacent gems, or null when the swap makes no match. */
+/** The board after swapping two adjacent cells, or null when the swap makes no match. A seed pod may
+ *  always swap with a neighbouring gem: that is how a player walks a pod down to the harvest row. */
 export function applySwap(board, a, b) {
   if (
     !validCell(board, a) ||
@@ -43,6 +46,8 @@ export function applySwap(board, a, b) {
     return null;
   const out = board.map((r) => r.slice());
   [out[a.y][a.x], out[b.y][b.x]] = [out[b.y][b.x], out[a.y][a.x]];
+  if (board[a.y][a.x] === POD || board[b.y][b.x] === POD)
+    return board[a.y][a.x] === board[b.y][b.x] ? null : out;
   const matches = findMatches(out);
   return matches.includes(`${a.y},${a.x}`) || matches.includes(`${b.y},${b.x}`) ? out : null;
 }

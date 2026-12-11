@@ -1,11 +1,12 @@
 // Gem Match drawing: garden board, goal panel, garden select. All text fits 480 x 320 in EN and ZH.
 import { background, drawPixelText as text, clamp } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT, GEM_NAMES } from './gem-match-levels.js';
-import { SIZE } from './gem-match-rules.js';
+import { SIZE, POD } from './gem-match-rules.js';
 import { X, Y, CELL, center, gemObjective } from './gem-match-step.js';
 import { menuCell } from './gem-match-menu.js';
 
-const COLORS = ['#d96b75', '#64b99c', '#e2bc61', '#79a6cc', '#ae8fc5', '#d58d60'];
+// The seventh colour and sprite are the seed pod, which never matches.
+const COLORS = ['#d96b75', '#64b99c', '#e2bc61', '#79a6cc', '#ae8fc5', '#d58d60', '#b98a46'];
 const CJK = /[　-鿿＀-￯]/;
 const glyphWidth = (ch, size) => (CJK.test(ch) ? size : size * 0.62);
 const SKY = ['#172d30', '#1c3030', '#26332c'];
@@ -17,6 +18,7 @@ const SPRITES = [
   ['...##...', '...##...', '..####..', '.######.', '########', '########', '.######.', '..####..'],
   ['##....##', '###..###', '.######.', '..####..', '..####..', '.######.', '###..###', '##....##'],
   ['########', '########', '.######.', '.######.', '..####..', '..####..', '...##...', '...##...'],
+  ['...##...', '..####..', '.######.', '.######.', '########', '.######.', '.######.', '..####..'],
 ];
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -100,12 +102,22 @@ function gem(ctx, type, x, y, z = 0, alpha = 1) {
     ctx.fillStyle = '#2c4f76';
     ctx.fillRect(x - 2, y - 1, 4, 6);
   } else if (type === 4) ctx.fillRect(x - 2, y - 2, 4, 4);
+  else if (type === POD) {
+    ctx.fillStyle = '#6a4a22';
+    ctx.fillRect(x - 1, y - 6, 2, 14);
+    ctx.fillStyle = '#8fd07a';
+    ctx.fillRect(x - 1, y - 15, 2, 5);
+    ctx.fillRect(x - 5, y - 15, 4, 2);
+    ctx.fillRect(x + 1, y - 13, 4, 2);
+  }
   ctx.globalAlpha = 1;
 }
 export function instruction(s, env) {
   if (s.mode === 'garden-clear')
     return env.t('GARDEN RESTORED · SPACE / TAP FOR NEXT', '花园已修复 · 空格 / 点按进入下一关');
   if (s.mode === 'mix-lift') return env.t('NO MOVES LEFT · FREE REMIX', '没有可行交换 · 免费重排');
+  if (s.mode === 'fall' && s.feedback === 'harvest' && s.feedbackTime > 0)
+    return env.t('SEED POD HARVESTED', '种荚收获了');
   if (s.mode === 'fall')
     return env.t('Gravity rails · wait for every gem to settle', '重力轨道 · 等待宝石全部落稳');
   if (s.mode === 'clear')
@@ -141,20 +153,16 @@ function drawGoals(ctx, s, env) {
           ? env.t('BLOOM', '积分')
           : g.kind === 'soil'
             ? env.t('SOIL BEDS', '土壤')
-            : env.t(GEM_NAMES[g.color].en.toUpperCase(), GEM_NAMES[g.color].zh);
-    if (g.kind === 'collect') gem(ctx, g.color, 394, top + 14);
-    text(
-      ctx,
-      label,
-      g.kind === 'collect' ? 414 : 380,
-      top + (g.kind === 'collect' ? 4 : 0),
-      '#f3d89a',
-      11,
-    );
+            : g.kind === 'pods'
+              ? env.t('PODS', '种荚')
+              : env.t(GEM_NAMES[g.color].en.toUpperCase(), GEM_NAMES[g.color].zh),
+      icon = g.kind === 'collect' ? g.color : g.kind === 'pods' ? POD : -1;
+    if (icon >= 0) gem(ctx, icon, 394, top + 14);
+    text(ctx, label, icon >= 0 ? 414 : 380, top + (icon >= 0 ? 4 : 0), '#f3d89a', 11);
     text(ctx, `${shown}/${g.target}`, 380, top + 36, shown >= g.target ? '#8be5bb' : '#efdeb4', 13);
     ctx.fillStyle = '#819d83';
     ctx.fillRect(381, top + 54, 78, 3);
-    ctx.fillStyle = g.kind === 'collect' ? COLORS[g.color] : '#d38c92';
+    ctx.fillStyle = icon >= 0 ? COLORS[icon] : '#d38c92';
     ctx.fillRect(381, top + 54, 78 * (shown / g.target), 3);
   });
 }
@@ -212,6 +220,15 @@ function drawCells(ctx, s) {
         ctx.fillRect(p.x - 16, p.y - 16, 32, 2);
       }
     }
+  if (!LEVELS[s.level - 1].pods.length) return;
+  // Pod gardens mark the harvest row: a pod that reaches the bottom row is picked.
+  for (let x = 0; x < SIZE; x++) {
+    const p = center(x, SIZE - 1);
+    ctx.fillStyle = '#8a6a34';
+    ctx.fillRect(p.x - 16, p.y + 12, 32, 4);
+    ctx.fillStyle = '#e2bc61';
+    ctx.fillRect(p.x - 3, p.y + 13, 6, 2);
+  }
 }
 function drawGems(ctx, s) {
   ctx.save();
@@ -348,7 +365,7 @@ export function drawMenu(ctx, env, menu) {
     ctx.fillRect(c.x - 2, c.y - 2, c.w + 4, c.h + 4);
     ctx.fillStyle = locked ? '#26383a' : n < menu.unlocked ? '#3d6b56' : '#5a7f62';
     ctx.fillRect(c.x, c.y, c.w, c.h);
-    text(ctx, String(n), c.x + c.w / 2, c.y + 6, locked ? '#6d8179' : '#f3e4bd', 16, 'center');
+    text(ctx, String(n), c.x + c.w / 2, c.y + 4, locked ? '#6d8179' : '#f3e4bd', 16, 'center');
     text(
       ctx,
       locked
@@ -357,14 +374,14 @@ export function drawMenu(ctx, env, menu) {
           ? env.t('CLEARED', '已通关')
           : env.t('OPEN', '可玩'),
       c.x + c.w / 2,
-      c.y + 26,
+      c.y + 23,
       locked ? '#6d8179' : '#d5d8b5',
       9,
       'center',
     );
   }
   const chosen = LEVELS[menu.cursor - 1];
-  text(ctx, env.t(chosen.name.en, chosen.name.zh).toUpperCase(), 240, 226, '#f3d89a', 12, 'center');
+  text(ctx, env.t(chosen.name.en, chosen.name.zh).toUpperCase(), 240, 228, '#f3d89a', 12, 'center');
   wrapText(env.t(chosen.tip.en, chosen.tip.zh), 440, 10).forEach((row, i) =>
     text(ctx, row, 240, 244 + i * 13, '#c1d9c5', 10, 'center'),
   );
