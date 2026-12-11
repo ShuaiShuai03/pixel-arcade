@@ -84,8 +84,8 @@ test('meta: a bilingual 1-2 player arcade entry with complete controls', () => {
   assert.deepEqual(Object.keys(createGame(harness().env)).sort(), ['draw', 'getState', 'update']);
 });
 
-test('data: 22 authored shifts with consistent kitchens', () => {
-  assert.equal(SHIFTS.length, 22);
+test('data: 32 authored shifts with consistent kitchens', () => {
+  assert.equal(SHIFTS.length, 32);
   SHIFTS.forEach((def, i) => {
     assert.ok(def.name.en && def.name.zh && def.tip.en && def.tip.zh, `${i + 1} text`);
     assert.equal(def.map.length, RULES.rows);
@@ -96,7 +96,11 @@ test('data: 22 authored shifts with consistent kitchens', () => {
     assert.ok(def.speed >= 2 && def.speed <= 3);
     assert.ok(def.tickets.length >= 3 && def.tickets.every((t) => t.patience >= 35 && t.at >= 0));
     const lv = layoutOf(i);
-    assert.equal(lv.junctions.length, def.junctions.length, `${def.name.en}: junction exits`);
+    assert.equal(
+      lv.junctions.length,
+      def.junctions.length + def.pumps.length,
+      `${def.name.en}: junction exits and pump directions`,
+    );
     assert.ok(lv.junctions.every((j) => j.exits.length === 2));
     for (const st of lv.stations) {
       if (st.kind === 'window' || st.kind === 'bin') continue;
@@ -696,8 +700,8 @@ test('select: shows only when more than shift 1 is open, validates progress and 
     [1, null],
     [3.9, 3],
     ['7', 7],
-    [99, 22],
-    [22, 22],
+    [99, 32],
+    [32, 32],
     [Infinity, null],
     [null, null],
   ];
@@ -1408,4 +1412,156 @@ test('prompts: a board far from a ready dish waits; the dish comes first', () =>
   };
   assert.equal(stage(0, false), 'chop', 'an empty stove: go and chop');
   assert.equal(stage(3.2, true), 'pull', 'a ready dish about to burn: take it out first');
+});
+
+// --- Sauce pumps (shifts 23-32) ---
+
+test('pumps: a sauce pump is a junction whose two settings lead the same way', () => {
+  const lv = layoutOf(22);
+  assert.equal(lv.junctions.length, 1);
+  const pump = lv.junctions[0];
+  assert.equal(pump.pump, true);
+  assert.deepEqual([pump.c, pump.r], [8, 4]);
+  assert.deepEqual(pump.exits, [
+    [1, 0],
+    [1, 0],
+  ]);
+  SHIFTS.forEach((def, i) => {
+    const pumps = def.map.join('').split('D').length - 1;
+    assert.equal(pumps, def.pumps.length, `${def.name.en}: a direction per pump`);
+    assert.equal(pumps > 0, i >= 22, `${def.name.en}: pumps belong to shifts 23-32`);
+  });
+  const snap = snapshot(shift(23));
+  assert.deepEqual(
+    snap.junctions.map((j) => [j.pump, j.state]),
+    [[true, 0]],
+  );
+});
+
+test('pumps: routes pick on for a sauced goal, off for a plain one, and no choice once sauced', () => {
+  const lv = layoutOf(22);
+  const from = { c: 4, r: 4, entering: true, chopped: false, heat: 0 };
+  const pickAtPump = (route) => route.find((n) => n.c === 8 && n.r === 4).pick;
+  const goal = (sauce) => ({ kind: 'bread', chop: false, cook: false, sauce });
+  assert.equal(pickAtPump(routeFor(lv, from, goal(true))), 1);
+  assert.equal(pickAtPump(routeFor(lv, from, goal(false))), 0);
+  assert.equal(pickAtPump(routeFor(lv, { ...from, sauce: true }, goal(true))), null);
+  assert.equal(routeFor(lv, { ...from, sauce: true }, goal(false)), null, 'sauce never comes off');
+  // Chop first, then sauce: the board sits before the pump in shift 25.
+  const salad = layoutOf(24);
+  const route = routeFor(
+    salad,
+    { c: 4, r: 4, entering: true, chopped: false, heat: 0 },
+    { kind: 'tomato', chop: true, cook: false, sauce: true },
+  );
+  assert.deepEqual(
+    route.filter((n) => n.kind === 'chopper' || n.pick !== null).map((n) => [n.kind, n.pick]),
+    [
+      ['chopper', null],
+      ['junction', 1],
+    ],
+  );
+});
+
+test('pumps: X turns the nearest pump on or off; a dish leaving it while on is sauced for good', () => {
+  const s = shift(23);
+  stand(s, 8, 3);
+  tap(s, 'KeyX');
+  assert.equal(s.jn[0], 1);
+  assert.equal(s.stats.reroutes, 1);
+  const dish = place(s, 'bread', 7, 4);
+  run(s, 1.2);
+  assert.equal(dish.sauce, true, 'sauced as it left the nozzle');
+  assert.ok(snapshot(s).items.some((it) => it.sauce));
+  tap(s, 'KeyX');
+  assert.equal(s.jn[0], 0);
+  const plain = place(s, 'bread', 7, 4);
+  run(s, 1.2);
+  assert.equal(Boolean(plain.sauce), false, 'off: it passes plain');
+  // A sauced dish passing a pump that is off stays sauced.
+  const again = place(s, 'bread', 7, 4, { sauce: true });
+  run(s, 1.2);
+  assert.equal(again.sauce, true);
+});
+
+test('pumps: the window wants the sauce the ticket shows and says why it refuses', () => {
+  const order = (sauce) => ({
+    state: 'open',
+    parts: [{ kind: 'bread', chop: false, cook: false, sauce, done: false }],
+  });
+  const bread = (sauce) => ({ kind: 'bread', chopped: false, heat: 0, sauce });
+  assert.ok(verdictFor([order(true)], bread(true)).part);
+  assert.ok(verdictFor([order(false)], bread(false)).part);
+  assert.equal(verdictFor([order(true)], bread(false)).reject, 'dry');
+  assert.equal(verdictFor([order(false)], bread(true)).reject, 'sauced');
+  const s = shift(23);
+  open(s, 1);
+  place(s, 'bread', 15, 4);
+  run(s, 1.5);
+  assert.equal(s.stats.rejects, 1);
+  assert.match(s.msg.en, /missing its sauce/);
+  assert.match(s.msg.zh, /没有加酱/);
+  const t = shift(24);
+  open(t, 2);
+  place(t, 'tomato', 15, 4, { sauce: true });
+  place(t, 'tomato', 13, 4, { sauce: true });
+  run(t, 2);
+  assert.equal(t.stats.served, 1, 'the sauced ticket takes the first one');
+  assert.equal(t.stats.rejects, 1);
+  assert.match(t.msg.en, /sauced, but plain was asked/);
+});
+
+test('pumps: the planner sets the pump before the drop, in words that name the key and the pump', () => {
+  const s = shift(23);
+  open(s, 1);
+  run(s, 0.2);
+  let p = promptText(s);
+  assert.equal(p.key, 'sauce');
+  assert.deepEqual(p.target, { c: 8, r: 4 });
+  assert.match(p.en, /^X at the pump: turn it on to sauce the bread$/);
+  assert.match(p.zh, /酱料泵/);
+  stand(s, 8, 3);
+  tap(s, 'KeyX');
+  run(s, 0.2);
+  p = promptText(s);
+  assert.equal(p.key, 'drop');
+  // A plain ticket with the pump left on asks to turn it off first.
+  const t = shift(24);
+  t.jn[0] = 1;
+  t.ticks = t.orders[1].at;
+  t.orders[0].state = 'served';
+  run(t, 0.2);
+  p = promptText(t);
+  assert.equal(p.key, 'plain');
+  assert.match(p.en, /turn it off, the tomato is plain/);
+  const co = shift(23, 2);
+  open(co, 1);
+  run(co, 0.2);
+  assert.match(promptText(co).en, /^G\/\. at the pump/);
+});
+
+test('draw: a pump drips while on and shows a shut valve bar while off; sauce is a zigzag', () => {
+  const at = (s) => {
+    const { ctx, rects } = recording();
+    render(ctx, s, ENV_EN);
+    return rects;
+  };
+  const s = shift(23);
+  const near = (q) => Math.abs(q.x - cx(8)) <= 12 && Math.abs(q.y - cy(4)) <= 12;
+  let rects = at(s);
+  assert.ok(rects.some((q) => q.fill === '#d0d4da' && near(q)), 'off: the valve bar');
+  assert.ok(!rects.some((q) => q.fill === '#c0392b' && near(q)));
+  s.jn[0] = 1;
+  rects = at(s);
+  assert.ok(rects.some((q) => q.fill === '#c0392b' && near(q)), 'on: a drip');
+  assert.ok(!rects.some((q) => q.fill === '#d0d4da' && near(q)));
+  place(s, 'bread', 12, 4, { sauce: true });
+  rects = at(s);
+  const zig = rects.filter(
+    (q) => q.fill === '#8c1d18' && Math.abs(q.x - cx(12)) <= 10 && Math.abs(q.y - cy(4)) <= 8,
+  );
+  assert.equal(zig.length, 4, 'four steps of zigzag on the sauced dish');
+  open(s, 1);
+  rects = at(s);
+  assert.equal(rects.filter((q) => q.fill === '#8c1d18' && q.y < RULES.top).length, 4, 'ticket');
 });
