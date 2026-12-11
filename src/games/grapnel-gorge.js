@@ -1,4 +1,4 @@
-// Grapnel Gorge: swing across twenty canyon routes with a winch and a grappling hook.
+// Grapnel Gorge: swing across thirty canyon routes with a winch and a grappling hook.
 import { clamp } from '../shared/utils.js';
 import { PHYSICS, mechanicalEnergy } from './grapnel-gorge-math.js';
 import { LEVEL_COUNT } from './grapnel-gorge-levels.js';
@@ -35,8 +35,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Cross twenty canyon routes and land at each flag. Walk on stone; flight keeps its momentum. Space hooks the marked clear anchor 58–238 pixels away, or releases. Up powers the winch inward; Down pays rope out. Rest motionless on a cairn to recharge. X selects an anchor. Rock blocks hooks and cuts a touching rope. Z returns to the last cairn for one life. Enter travels after a clear. Relics are optional. Landing dots end in a check for safe stone or a cross for rock/water. Tap an anchor to aim. Pick up from your last route.',
-    zh: '穿越二十条峡谷路线，在每个旗台着陆。石台上步行，腾空后保持惯性。空格连接58至238像素内高亮且无遮挡的锚点，或松开绳索。上键驱动绞盘收绳，下键放绳；在石台静止休息补充电量。X选择锚点。岩石阻挡钩索，也会切断接触它的绳索。Z消耗一条生命返回上一石台，通关后回车前进。遗物可选，松绳落点的对勾表示安全石台，叉号表示岩石或水面。点按锚点即可瞄准，并可从上次路线继续。',
+    en: 'Cross thirty canyon routes and land at each flag. Walk on stone; flight keeps its momentum. Space hooks the marked clear anchor 58–238 pixels away, or releases. Up powers the winch inward; Down pays rope out. Rest motionless on a cairn to recharge. X selects an anchor. Rock blocks hooks and cuts a touching rope. Cracked anchors crumble a few seconds after you hook them. Z returns to the last cairn for one life. Enter travels after a clear. Relics are optional. Landing dots end in a check for safe stone or a cross for rock/water. Tap an anchor to aim. Pick up from your last route.',
+    zh: '穿越三十条峡谷路线，在每个旗台着陆。石台上步行，腾空后保持惯性。空格连接58至238像素内高亮且无遮挡的锚点，或松开绳索。上键驱动绞盘收绳，下键放绳；在石台静止休息补充电量。X选择锚点。岩石阻挡钩索，也会切断接触它的绳索。裂纹锚点被钩住几秒后会崩落。Z消耗一条生命返回上一石台，通关后回车前进。遗物可选，松绳落点的对勾表示安全石台，叉号表示岩石或水面。点按锚点即可瞄准，并可从上次路线继续。',
   },
   keys: [
     {
@@ -155,6 +155,7 @@ function saveUnlocked(progress, level) {
 export function createGame(env) {
   let s = createGrapnelState(1),
     unlocked = env.progress ? readUnlocked(env.progress) : 1,
+    saved = unlocked,
     menu = unlocked > 1 ? { cursor: unlocked } : null;
 
   function menuStep(input) {
@@ -170,9 +171,14 @@ export function createGame(env) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     if (menu) return menuStep(input);
     updateGrapnelState(s, dt, input, env);
-    if (!s.betweenRoutes) return;
-    unlocked = Math.max(unlocked, s.level + 1);
-    if (env.progress) saveUnlocked(env.progress, unlocked);
+    if (!s.betweenRoutes && s.phase !== 'won') return;
+    // A finished campaign stores one past the last route, so routes added later open for it.
+    const reached = s.level + 1;
+    if (reached > saved) {
+      saved = reached;
+      if (env.progress) saveUnlocked(env.progress, reached);
+    }
+    unlocked = Math.min(LEVEL_COUNT, Math.max(unlocked, reached));
   }
   function status() {
     if (menu)

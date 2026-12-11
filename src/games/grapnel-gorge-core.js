@@ -26,6 +26,8 @@ export function setRoute(s, level) {
   s.target = 0;
   s.checkpoint = 0;
   s.visited = [0];
+  // Brittle anchors that snapped: anchor id -> route time when it has re-formed.
+  s.broken = {};
   s.betweenRoutes = false;
   s.recovering = 0;
   s.charge = PHYSICS.battery;
@@ -59,11 +61,15 @@ export function available(s) {
   return s.route.anchors.map((a) => {
     const p = anchorPose(a, s.routeTime),
       distance = Math.hypot(p.x - s.player.x, p.y - s.player.y);
-    const blocked = s.route.solids.find((r) => segmentHit(p, s.player, r, 0.75));
+    const blocked = s.route.solids.find((r) => segmentHit(p, s.player, r, 0.75)),
+      broken = (s.broken?.[a.id] ?? 0) > s.routeTime;
     return {
       ...p,
       distance,
+      brittle: a.brittle || 0,
+      broken,
       eligible:
+        !broken &&
         distance >= PHYSICS.minLength &&
         distance <= PHYSICS.hookRange &&
         p.y < s.player.y - 12 &&
@@ -104,10 +110,10 @@ export function finish(s, env, won) {
     score: s.score,
     message: env.t(
       won
-        ? 'All twenty canyon routes crossed. Your swings carried you home!'
+        ? 'All thirty canyon routes crossed. Your swings carried you home!'
         : 'No rescue lives remain on this route. A fresh try restores all five.',
       won
-        ? '二十条峡谷路线全部穿越，平安归来！'
+        ? '三十条峡谷路线全部穿越，平安归来！'
         : '本路线的救援生命已耗尽，重新挑战会恢复五条生命。',
     ),
   });
@@ -135,6 +141,25 @@ export function rescue(s, env, reason = 'fall') {
     s,
     'Rescued to the last cairn. One life spent; winch recharged.',
     '已返回上一石台，消耗一条生命，绞盘已充电。',
+  );
+  env.sound('hit');
+}
+/** Seconds a snapped brittle anchor takes to re-form. */
+export const REFORM_TIME = 2.5;
+/** A brittle anchor gives way: the rope goes, momentum stays, and the anchor re-forms later. */
+export function snapAnchor(s, env) {
+  const a = anchorPose(s.route.anchors[s.rope.id], s.routeTime);
+  s.broken[s.rope.id] = s.routeTime + REFORM_TIME;
+  s.rope = null;
+  // Aim at the best sound anchor still in reach, so one press of Space catches it.
+  const next = selected(s);
+  if (next) s.target = next.id;
+  s.flash = { x: a.x, y: a.y, time: 0.65, type: 'snap' };
+  s.lastEvent = 'snap';
+  notify(
+    s,
+    'The cracked anchor crumbled. Momentum remains: hook another anchor or press Z.',
+    '裂纹锚点崩落了。惯性仍保留：钩住其他锚点，或按Z救援。',
   );
   env.sound('hit');
 }
@@ -218,6 +243,8 @@ export function hook(s, env) {
     tension: 0,
     taut: false,
   };
+  const brittle = s.route.anchors[a.id].brittle;
+  if (brittle) s.rope.snapAt = s.routeTime + brittle;
   s.lastEvent = 'hook';
   notify(
     s,
