@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, meta, GARDEN_COUNT } from '../src/games/bomb-garden.js';
 import { GARDENS, ROLES } from '../src/games/bomb-garden-gardens.js';
-import { blastPlan } from '../src/games/bomb-garden-rules.js';
+import {
+  blastPlan,
+  REGROW,
+  ESCAPE_WALK,
+  walkingDistances,
+} from '../src/games/bomb-garden-rules.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -128,7 +133,7 @@ function lethalWindows(past, now, lag, hearts = 3) {
   const open = board.map((row) => [...row]);
   for (const b of live)
     for (const [x, y] of blastPlan(board, b.x, b.y, b.range).cells)
-      if (open[y][x] === 2) open[y][x] = 0;
+      if (open[y][x] === 2 || open[y][x] === 4) open[y][x] = 0;
   const plans = live.map((b) => ({ b, plan: blastPlan(open, b.x, b.y, b.range) }));
   for (let pass = 0; pass < 6; pass++)
     for (const a of plans)
@@ -240,6 +245,10 @@ function makeBot({ lag = 0, hz = 60 }) {
       blocked = new Map();
     // A bomb stops being an obstacle once it has gone off; a rival is one for as long as we plan.
     for (const [cell, until] of gone) blocked.set(cell, until);
+    // A root about to grow back is a wall in waiting: never plan a walk through it. A root that is
+    // already due waits for room, and it never grows over the gardener or boxes the gardener in.
+    for (const s of [...past.sprouts, ...now.sprouts])
+      if (s.in > 0 && s.in < 2.6) blocked.set(K(s.x, s.y), Infinity);
     blocked.delete(K(p.x, p.y));
     for (const e of [...past.enemies, ...now.enemies])
       if (e.alive) {
@@ -462,6 +471,67 @@ function campaign(seed) {
   }
   return { g, h, calls, seen, refilled };
 }
+
+test('a save from the twenty-two-garden game continues into the hedge gardens', () => {
+  const run = play({ level: 22, seed: 1 });
+  assert.ok(run.cleared, 'garden 22 is cleared');
+  assert.ok(run.calls.includes(23), 'clearing it unlocks garden 23');
+  for (let n = 0; n < 120; n++) run.g.update(1 / 60, input());
+  const s = run.g.getState();
+  assert.equal(s.level, 23);
+  assert.ok(
+    s.board.some((row) => row.includes(4)),
+    'the first hedge garden is on screen',
+  );
+});
+
+test('hedges burn, leave a counting root and grow back, never over or around anyone', () => {
+  let cut = 0,
+    regrown = 0;
+  for (const level of [23, 24, 29]) {
+    const { g, h } = open(level),
+      decide = makeBot({ hz: 60 });
+    let before = g.getState();
+    for (let f = 0, t = 0; t < 200; f++, t += 1 / 60) {
+      const s = g.getState();
+      if (s.phase !== 'playing' || s.level !== level || s.respawn > 0) break;
+      for (let y = 0; y < s.board.length; y++)
+        for (let x = 0; x < s.board[y].length; x++) {
+          const was = before.board[y][x],
+            now = s.board[y][x];
+          if (was === 4 && now === 0) {
+            cut++;
+            const root = s.sprouts.find((r) => r.x === x && r.y === y);
+            assert.ok(root && Math.abs(root.in - REGROW) < 0.05, `a root starts at ${x},${y}`);
+          }
+          if (was === 0 && now === 4) {
+            regrown++;
+            const root = before.sprouts.find((r) => r.x === x && r.y === y);
+            assert.ok(root && root.in < 0.05, `the hedge at ${x},${y} grew from a ripe root`);
+            for (const a of [...s.players, ...s.enemies].filter((e) => e.alive)) {
+              assert.ok(a.x !== x || a.y !== y, 'never over an actor');
+              assert.ok(!a.moving || a.moving.x !== x || a.moving.y !== y);
+              const room = Math.max(...walkingDistances(s.board, a.x, a.y).values());
+              assert.ok(room >= ESCAPE_WALK, `actor ${a.id} keeps ${room} steps of room`);
+            }
+            assert.ok(!s.bombs.some((b) => b.x === x && b.y === y), 'never over a bomb');
+          }
+        }
+      before = s;
+      const keys = decide(s, t);
+      g.update(
+        1 / 60,
+        input(
+          keys,
+          keys.filter((k) => k === 'Space'),
+        ),
+      );
+    }
+    assert.equal(h.ends.length <= 1, true);
+  }
+  assert.ok(cut >= 5, `hedges were burnt ${cut} times`);
+  assert.ok(regrown >= 2, `hedges grew back ${regrown} times`);
+});
 
 test('a continuous run from garden 1 to the last garden wins, carrying upgrades and refilling hearts', () => {
   const runs = [1, 2, 3].map(campaign);
@@ -702,11 +772,10 @@ test('the objective and the rival roles are on the canvas for every garden, in b
         assert.ok(text.includes(lang === 'en' ? r.name.en : r.name.zh), `${lang} ${level} ${role}`);
         assert.ok(text.includes(lang === 'en' ? r.note.en : r.note.zh));
       }
-      assert.ok(
-        text.includes(
-          lang === 'en' ? 'WALLS / CRATES / BARRELS STOP JETS' : '墙壁 / 木箱 / 堆肥桶可挡喷焰',
-        ),
-      );
+      const hint = garden.hedges
+        ? ['HEDGES STOP JETS, THEN REGROW', '树篱可挡喷焰，烧掉后会重长']
+        : ['WALLS / CRATES / BARRELS STOP JETS', '墙壁 / 木箱 / 堆肥桶可挡喷焰'];
+      assert.ok(text.includes(lang === 'en' ? hint[0] : hint[1]), `${lang} ${level} hint`);
     }
 });
 

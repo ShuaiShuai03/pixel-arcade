@@ -20,13 +20,17 @@ export const FUSE = 2.4,
   BARREL_DELAY = 0.18,
   BARREL_RANGE = 2,
   PLAYER_SPEED = 0.15,
-  RADIUS = 0.27;
+  RADIUS = 0.27,
+  REGROW = 7,
+  SPROUT = 2,
+  ESCAPE_WALK = 5; // one cell past the longest jet (range 4)
 
 // Board cell codes.
 export const FLOOR = 0,
   WALL = 1,
   CRATE = 2,
-  BARREL = 3;
+  BARREL = 3,
+  HEDGE = 4; // a hedge burns like a crate, then regrows REGROW s later on a free cell
 
 export const key = (x, y) => `${x},${y}`;
 
@@ -39,7 +43,7 @@ export function blastCells(board, x, y, range) {
         ny = y + dy * n;
       if (!board[ny] || board[ny][nx] === undefined || board[ny][nx] === WALL) break;
       cells.push([nx, ny]);
-      if (board[ny][nx] === CRATE || board[ny][nx] === BARREL) break;
+      if (board[ny][nx] >= CRATE) break;
     }
   return cells;
 }
@@ -63,7 +67,8 @@ export function blastPlan(board, x, y, range) {
         into.push([a, b]);
       }
     }
-    for (const [a, b] of list) if (terrain[b][a] === CRATE) terrain[b][a] = FLOOR;
+    for (const [a, b] of list)
+      if (terrain[b][a] === CRATE || terrain[b][a] === HEDGE) terrain[b][a] = FLOOR;
   };
   strike(cells, null);
   while (pending.length) {
@@ -112,8 +117,26 @@ export function walkingDistances(board, x, y) {
   return distance;
 }
 
+/**
+ * Whether a hedge may grow back at x,y without boxing anyone in: afterwards every actor listed
+ * must still have a cell ESCAPE_WALK steps away, so a bomb can always open a way out. Charges
+ * already on the ground block the walk, so nobody is sealed in with a bomb either.
+ */
+export function hedgeFits(board, x, y, actors, bombs = []) {
+  const trial = board.map((row) => [...row]);
+  for (const b of bombs) trial[b.y][b.x] = WALL;
+  trial[y][x] = HEDGE;
+  return actors.every((a) => {
+    const start = trial[a.y][a.x];
+    trial[a.y][a.x] = FLOOR;
+    const room = Math.max(...walkingDistances(trial, a.x, a.y).values());
+    trial[a.y][a.x] = start;
+    return room >= ESCAPE_WALK;
+  });
+}
+
 // Garden select screen: a grid of numbered tiles (shared by hit testing and drawing).
-export const MENU = Object.freeze({ cols: 6, x0: 10, y0: 36, w: 70, h: 44, gapX: 8, gapY: 6 });
+export const MENU = Object.freeze({ cols: 8, x0: 11, y0: 36, w: 52, h: 44, gapX: 6, gapY: 6 });
 export const menuCell = (n) => ({
   x: MENU.x0 + ((n - 1) % MENU.cols) * (MENU.w + MENU.gapX),
   y: MENU.y0 + Math.floor((n - 1) / MENU.cols) * (MENU.h + MENU.gapY),

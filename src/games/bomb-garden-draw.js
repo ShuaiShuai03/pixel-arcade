@@ -12,6 +12,8 @@ import {
   WALL,
   CRATE,
   BARREL,
+  HEDGE,
+  SPROUT,
   key,
   blastPlan,
   menuCell,
@@ -106,7 +108,9 @@ function drawHud(ctx, v) {
   }
   drawPixelText(
     ctx,
-    env.t('WALLS / CRATES / BARRELS STOP JETS', '墙壁 / 木箱 / 堆肥桶可挡喷焰'),
+    v.garden.hedges
+      ? env.t('HEDGES STOP JETS, THEN REGROW', '树篱可挡喷焰，烧掉后会重长')
+      : env.t('WALLS / CRATES / BARRELS STOP JETS', '墙壁 / 木箱 / 堆肥桶可挡喷焰'),
     462,
     27,
     '#9ac5ac',
@@ -138,6 +142,15 @@ function drawTile(ctx, v, x, y) {
     rect(ctx, '#3b5b53', px + 4, py + 11, 8, 3);
     rect(ctx, '#3b5b53', px + 17, py + 21, 8, 3);
   }
+  if (cell === HEDGE) {
+    rect(ctx, '#1f4a2a', px + 2, py + 4, 26, 25);
+    rect(ctx, '#3f8a45', px + 3, py + 2, 24, 22);
+    rect(ctx, '#62b25a', px + 6, py + 5, 6, 5);
+    rect(ctx, '#62b25a', px + 16, py + 10, 7, 5);
+    rect(ctx, '#62b25a', px + 8, py + 15, 6, 5);
+    rect(ctx, '#d86a8a', px + 19, py + 4, 3, 3);
+    rect(ctx, '#d86a8a', px + 5, py + 19, 3, 3);
+  }
   if (cell === CRATE) {
     rect(ctx, '#654b36', px + 2, py + 5, 26, 24);
     rect(ctx, '#bc9359', px + 3, py + 3, 24, 21);
@@ -149,6 +162,24 @@ function drawTile(ctx, v, x, y) {
       rect(ctx, '#3c2a1a', px + 9, py + 7, 13, 14);
       drawPixelText(ctx, upgrade === 'range' ? '+' : 'B', px + 15, py + 8, '#ffe58a', 12, 'center');
     }
+  }
+}
+
+// A burnt hedge leaves a root; in its last SPROUT s it visibly grows back, and the count shows.
+function drawSprouts(ctx, v) {
+  for (const s of v.sprouts) {
+    const left = s.at - v.elapsed,
+      px = OX + s.x * CELL,
+      py = OY + s.y * CELL;
+    rect(ctx, '#3b2c22', px + 11, py + 22, 8, 3);
+    if (left > SPROUT) continue;
+    const grown = Math.max(0, Math.min(1, 1 - left / SPROUT)),
+      h = 4 + Math.round(grown * 14);
+    rect(ctx, '#3f8a45', px + 14, py + 24 - h, 2, h);
+    rect(ctx, '#62b25a', px + 9, py + 24 - h, 5, 3);
+    rect(ctx, '#62b25a', px + 16, py + 26 - h, 5, 3);
+    if (left > 0)
+      drawPixelText(ctx, String(Math.ceil(left)), px + 15, py + 2, '#b8f0a0', 9, 'center');
   }
 }
 
@@ -311,6 +342,7 @@ export function drawGame(ctx, v) {
       for (const [x, y] of list)
         rect(ctx, soon ? soonColor : farColor, OX + x * CELL + 12, OY + y * CELL + 12, 6, 6);
   }
+  drawSprouts(ctx, v);
   for (const b of v.bombs) drawBomb(ctx, v, b);
   for (const f of v.flames) drawFlame(ctx, f, v.elapsed);
   for (const f of v.fronts) {
@@ -322,7 +354,7 @@ export function drawGame(ctx, v) {
     rect(ctx, '#fff0b4', x - f.dx * 6 - 2, y - f.dy * 6 - 2, 4, 4);
   }
   for (const a of [...v.players, ...v.enemies]) if (a.alive) drawActor(ctx, v, a);
-  for (const p of v.particles) rect(ctx, '#be9359', p.x, p.y, 3, 3);
+  for (const p of v.particles) rect(ctx, p.leaf ? '#62b25a' : '#be9359', p.x, p.y, 3, 3);
   drawBanner(ctx, v);
   if (v.transition > 0 || v.respawn > 0) drawOverlay(ctx, v);
 }
