@@ -135,7 +135,10 @@ function hopFrom(model, node, move, lockedUntil) {
   }
   if (!model.standable(row, landing, node.t + FLIGHT)) return null;
   const x = stay(model, row, landing, node.t + FLIGHT, lockedUntil);
-  return x === null ? null : { row, x, t: lockedUntil, since: node.t + FLIGHT };
+  // A sideways hop along a stone keeps its sinking clock running.
+  const since = move.dy === 0 && model.stones(row) ? node.since : node.t + FLIGHT;
+  if (model.stones(row) && lockedUntil - since > STONE_LIMIT) return null;
+  return x === null ? null : { row, x, t: lockedUntil, since };
 }
 /** Minimal binary min-heap keyed on `f`. */
 function pushHeap(heap, node) {

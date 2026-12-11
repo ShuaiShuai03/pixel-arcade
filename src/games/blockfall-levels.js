@@ -329,9 +329,9 @@ export const LEVELS = deepFreeze([
       zh: '城市核心：六个标记行随地面上升，全速前进。',
     },
     goal: { kind: 'rubble' },
-    interval: 0.3,
+    interval: 0.28,
     rows: ['xxxxxxx.xx', 'xxx.xxxxxx', 'xxxxxxxxx.', '.xxxxxxxxx', 'xxxxx.xxxx', 'xx.xxxxxxx'],
-    rise: { every: 7, gaps: '50' },
+    rise: { every: 6, gaps: '50' },
   },
 ]);
 export const LEVEL_COUNT = LEVELS.length;

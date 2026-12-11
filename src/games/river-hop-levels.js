@@ -10,7 +10,7 @@ export const TURTLE_CYCLE = 8;
 export const TURTLE_WARN = 5.4;
 export const TURTLE_DIVE = 6.6;
 /** A stepping stone carries a frog this long, then sinks; it rises again after STONE_UNDER. */
-export const STONE_HOLD = 1.4;
+export const STONE_HOLD = 1.6;
 export const STONE_UNDER = 2.2;
 
 const freezeAll = (value) => {
@@ -475,10 +475,10 @@ export const LEVELS = freezeAll([
   ),
   level(
     { en: 'Wide Stones', zh: '宽石滩' },
-    { en: 'HOP TO STAY AFLOAT', zh: '跳一跳就不会沉' },
+    { en: 'LINE UP, THEN GO', zh: '对准了再走' },
     {
-      en: 'Every hop lets a stone bob back up. On a wide stone, hop sideways while you wait for a log.',
-      zh: '每跳一次，石头就会浮回原位。在宽石头上可以左右跳着等木头。',
+      en: 'On a wide stone you can hop sideways to line up with a log, but its sinking clock keeps running.',
+      zh: '在宽石头上可以左右跳，对准木头，但它的下沉计时不会停。',
     },
     3,
     [
@@ -554,9 +554,9 @@ export const LEVELS = freezeAll([
     },
     3,
     [
-      LOGS(80, 150, 40, 40),
-      STONES(44, [72, 168, 264, 360, 456]),
-      LOGS(80, 150, -42, 100),
+      LOGS(100, 160, 38, 40),
+      STONES(56, [48, 144, 240, 336, 432]),
+      LOGS(100, 160, -40, 100),
       CAR(44, 190, -66, 40),
       CAR(48, 200, 64, 120),
       CAR(44, 190, -68, 180),

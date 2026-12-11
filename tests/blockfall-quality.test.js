@@ -460,12 +460,21 @@ test('Blockfall a rubble goal ends only when the last marked cell is gone', () =
   for (let n = 0; n < 30; n++) stepBlock(s, 1 / 60, input());
   assert.ok(!s.board.flat().includes(8) && s.litTimer > 0);
 });
-test('Blockfall clearing the final burst wins the game', () => {
+test('Blockfall a burst lights district 20 and clearing the last marked rubble wins the game', () => {
   const s = fresh(5, 20);
   s.piece = pieceAt('I', 5, 0, true);
   stepBlock(s, 1 / 60, input([], ['Space']));
   for (let n = 0; n < 30; n++) stepBlock(s, 1 / 60, input());
-  assert.equal(s.phase, 'won');
+  assert.equal(s.phase, 'playing');
+  assert.ok(s.litTimer > 0, 'district 20 lights up and leads on: it is no longer the last one');
+  const last = fresh(5, LEVEL_COUNT);
+  last.board = Array.from({ length: 20 }, (_, y) =>
+    Array.from({ length: 10 }, (_, x) => (y >= 16 && x !== 7 ? 8 : 0)),
+  );
+  last.piece = pieceAt('I', 5, 0, true);
+  stepBlock(last, 1 / 60, input([], ['Space']));
+  for (let n = 0; n < 30; n++) stepBlock(last, 1 / 60, input());
+  assert.equal(last.phase, 'won');
 });
 test('Blockfall a limited supply counts down, uses the held piece last and then runs out', () => {
   const s = fresh(2, 6);

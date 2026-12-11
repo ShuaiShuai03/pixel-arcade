@@ -536,16 +536,24 @@ test('river: a sunken stone carries nobody until it resurfaces, then carries aga
   assert.equal(s.lives, 3, 'the resurfaced stone holds the next frog');
   assert.ok(stone.load > 0.45);
 });
-test('river: every hop lets a stone bob back up, so shuffling on a wide stone keeps a frog dry', () => {
+test('river: shuffling along a wide stone keeps its clock running, and leaving it resets it', () => {
   const { s, lane } = onStone(25, 72),
     stone = lane.objects[0];
   assert.ok(stone.w >= 90);
-  for (let n = 0; n < 8; n++) run(s, 0.45, [], [n % 2 ? 'ArrowLeft' : 'ArrowRight']);
-  assert.equal(s.lives, 4, `shuffled ${(8 * 0.45).toFixed(1)}s, more than ${STONE_HOLD}s`);
-  assert.equal(s.frog.row, lane.row);
-  assert.ok(stone.load < STONE_HOLD);
-  run(s, STONE_HOLD + 0.1);
-  assert.equal(s.lives, 3, 'standing still is what sinks it');
+  for (let n = 0; n < 8 && s.lives === 4; n++)
+    run(s, 0.45, [], [n % 2 ? 'ArrowLeft' : 'ArrowRight']);
+  assert.equal(s.lives, 3, 'sideways hops do not stop a stone from sinking');
+  assert.equal(s.lastCause, 'sunk');
+  const { s: away, lane: l2 } = onStone(25, 72);
+  run(away, 0.8);
+  assert.ok(l2.objects[0].load > 0.7);
+  l2.objects[0].load = 0.8;
+  away.lanes.find((l) => l.row === 2).objects = [{ id: 'deck', x: 0, w: 480 }];
+  away.lanes.find((l) => l.row === 2).speed = 0;
+  run(away, 0.5, [], ['ArrowUp']);
+  assert.equal(away.lives, 4);
+  assert.equal(away.frog.row, 2);
+  assert.equal(l2.objects[0].load, 0, 'the stone bobs back up once the frog settles elsewhere');
 });
 test('river: stones hold still, keep real gaps and stay JSON-safe in the snapshot', () => {
   for (let n = 21; n <= LEVEL_COUNT; n++) {
