@@ -576,7 +576,7 @@ const DEFS = [
   {
     name: ['Mirror Court', '镜面庭'],
     tip: [
-      'Plates stop enemy fire too: shelter behind one, then step out.',
+      'Plates block enemy fire: hide behind one, then step out.',
       '弹板也会挡住敌方炮弹：躲在它后面，再侧身出击。',
     ],
     theme: 0,
@@ -702,7 +702,7 @@ const DEFS = [
   {
     name: ['Glass Fortress', '玻璃要塞'],
     tip: [
-      'Armored heavies take three hits. Bank off plates to reach them.',
+      'Armored heavies take three hits: bank shots off plates.',
       '加厚的重型车要三发才击毁，借弹板打出角度。',
     ],
     theme: 5,
