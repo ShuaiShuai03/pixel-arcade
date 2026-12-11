@@ -1,5 +1,5 @@
 import { clamp } from '../shared/utils.js';
-import { LEVELS, LEVEL_COUNT, currentAt } from './raft-rush-levels.js';
+import { LEVELS, LEVEL_COUNT, currentAt, ferryAt } from './raft-rush-levels.js';
 import { MENU_COLUMNS, drawSelect, menuTarget } from './raft-rush-menu.js';
 import {
   PHYSICS,
@@ -23,8 +23,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Steer a log raft down twenty rivers. The current always carries you, and your paddling adds to it. Arrows push the raft, Space is a strong paddle stroke that spends stamina, and X holds the raft against the water so you can slow down. Pick up rescue flags, thread the rock gates, cross the back-currents and stop inside the dock marker at the end of each river. Hard hits on banks or rocks cost hull; the raft breaks apart when the hull is gone. Pick any unlocked river and continue where you left off.',
-    zh: '驾驶木筏漂流二十段河流。水流始终推着你前进，划桨的力量会叠加在水流之上：方向键推动木筏，空格是消耗体力的强力划桨，X 用来对抗水流减速。拾取救援旗帜，穿过岩石门，冲过逆流，并在每段河流终点的码头标记内停稳。撞上河岸或岩石过猛会损坏船体，船体耗尽木筏即解体。可选择任一已解锁的河流，并从上次进度继续。',
+    en: 'Steer a log raft down thirty rivers. The current always carries you, and your paddling adds to it. Arrows push the raft, Space is a strong paddle stroke that spends stamina, and X holds the raft against the water so you can slow down. Pick up rescue flags, thread the rock gates, cross the back-currents, slip past rope ferries that shuttle bank to bank, and stop inside the dock marker at the end of each river. Hard hits on banks, rocks or ferries cost hull; the raft breaks apart when the hull is gone. Pick any unlocked river and continue where you left off.',
+    zh: '驾驶木筏漂流三十段河流。水流始终推着你前进，划桨的力量会叠加在水流之上：方向键推动木筏，空格是消耗体力的强力划桨，X 用来对抗水流减速。拾取救援旗帜，穿过岩石门，冲过逆流，避开在两岸之间往返的绳索渡船，并在每段河流终点的码头标记内停稳。撞上河岸、岩石或渡船过猛会损坏船体，船体耗尽木筏即解体。可选择任一已解锁的河流，并从上次进度继续。',
   },
   keys: [
     { label: { en: 'Push the raft', zh: '推动木筏' }, keys: 'Arrows / WASD' },
@@ -53,7 +53,8 @@ const MAX_DT = 0.1;
 function readUnlocked(progress) {
   try {
     const n = Math.floor(Number(progress.unlocked()));
-    return Number.isFinite(n) ? clamp(n, 1, LEVEL_COUNT) : 1;
+    // One past the last river records a finished campaign; it still opens the select on the last.
+    return Number.isFinite(n) ? clamp(n, 1, LEVEL_COUNT + 1) : 1;
   } catch {
     return 1;
   }
@@ -87,13 +88,13 @@ export function createGame(env) {
   const t = env.t;
   let s = createRaftState(0),
     unlocked = env.progress ? readUnlocked(env.progress) : 1,
-    menu = unlocked > 1 ? { cursor: unlocked } : null,
+    menu = unlocked > 1 ? { cursor: Math.min(unlocked, LEVEL_COUNT) } : null,
     remainder = 0,
     spaceWasHeld = false,
     ended = false;
 
   function menuStep(input) {
-    const target = menuTarget(input, menu.cursor, unlocked);
+    const target = menuTarget(input, menu.cursor, Math.min(unlocked, LEVEL_COUNT));
     menu = { cursor: target.cursor };
     if (target.denied) env.sound('hit');
     else if (target.moved) env.sound('move');
@@ -137,6 +138,10 @@ export function createGame(env) {
     spaceWasHeld = spaceHeld;
     if (s.phase === 'playing') return;
     ended = true;
+    if (s.phase === 'won' && env.progress && unlocked <= LEVEL_COUNT) {
+      unlocked = LEVEL_COUNT + 1;
+      saveUnlocked(env.progress, unlocked);
+    }
     const won = s.phase === 'won',
       msg = TERMINAL_TEXT[s.phase];
     env.end({ won, score: s.score, message: t(msg.en, msg.zh) });
@@ -153,9 +158,15 @@ export function createGame(env) {
       levelName: level.name,
       tip: level.tip,
       totalLevels: LEVEL_COUNT,
-      unlocked,
+      unlocked: Math.min(unlocked, LEVEL_COUNT),
+      completed: unlocked > LEVEL_COUNT,
       menu: menu
-        ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
+        ? {
+            cursor: menu.cursor,
+            unlocked: Math.min(unlocked, LEVEL_COUNT),
+            total: LEVEL_COUNT,
+            columns: MENU_COLUMNS,
+          }
         : null,
       time: s.t,
       hull: s.hull,
@@ -175,6 +186,7 @@ export function createGame(env) {
       gates: level.gates,
       fields: level.fields,
       eddies: level.eddies,
+      ferries: level.ferries.map((f) => ({ ...f, ...ferryAt(f, s.t) })),
       river: { length: level.length, path: level.path },
       dock: {
         x0: level.dock.x0,

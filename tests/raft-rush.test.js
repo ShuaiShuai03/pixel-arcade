@@ -9,6 +9,7 @@ import {
   PHYSICS,
   LEVELS,
 } from '../src/games/raft-rush.js';
+import { FERRY_R, ferryAt } from '../src/games/raft-rush-levels.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const STEP = PHYSICS.step;
@@ -41,9 +42,11 @@ test('meta is bilingual, exposes every action to touch and never binds host keys
   }
   assert.ok(meta.touchControls.every((c) => c.label.en && c.label.zh));
   for (const reserved of ['KeyR', 'Escape', 'KeyP']) assert.ok(!codes.includes(reserved));
-  assert.equal(LEVELS.length, 20);
-  assert.match(meta.description.en, /twenty/);
-  assert.match(meta.description.zh, /二十/);
+  assert.equal(LEVELS.length, 30);
+  assert.match(meta.description.en, /thirty/);
+  assert.match(meta.description.zh, /三十/);
+  assert.match(meta.description.en, /ferries/);
+  assert.match(meta.description.zh, /渡船/);
 });
 
 test('invalid or oversized dt never advances state or consumes the paddle press', () => {
@@ -253,6 +256,74 @@ test('hard hits cost hull once per invulnerability window; gentle bumps do not',
   assert.ok(hard.invulnerable > 0);
 });
 
+test('rope ferries shuttle evenly bank to bank and always leave a lane at the far end', () => {
+  const ferried = LEVELS.filter((l) => l.ferries.length);
+  assert.deepEqual(
+    ferried.map((l) => LEVELS.indexOf(l) + 1),
+    [21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+  );
+  assert.ok(
+    LEVELS.slice(0, 20).every((l) => l.ferries.length === 0),
+    'old rivers are unchanged',
+  );
+  for (const level of ferried)
+    for (const f of level.ferries) {
+      const { cy, half } = level.centre(f.x),
+        speed = (2 * (f.y1 - f.y0)) / f.period;
+      assert.equal(f.r, FERRY_R);
+      // A lane between the barge at the end of its run and the bank fits the raft with room.
+      assert.ok(f.y0 - f.r - (cy - half) >= 2 * PHYSICS.radius + 8, `ferry ${f.x}: top lane`);
+      assert.ok(cy + half - (f.y1 + f.r) >= 2 * PHYSICS.radius + 8, `ferry ${f.x}: bottom lane`);
+      let prev = ferryAt(f, 0);
+      for (let t = 0.01; t < 2 * f.period; t += 0.01) {
+        const b = ferryAt(f, t);
+        assert.ok(b.y >= f.y0 - 1e-9 && b.y <= f.y1 + 1e-9);
+        assert.ok(Math.abs(b.y - prev.y) <= speed * 0.01 + 1e-6, 'moves without jumps');
+        assert.equal(Math.abs(b.vy), speed);
+        assert.equal(b.x, f.x);
+        prev = b;
+      }
+      assert.ok(Math.abs(ferryAt(f, f.period).y - ferryAt(f, 0).y) < 1e-6, 'periodic');
+      // The surrounding rocks never close the lanes: nothing else sits on the ferry's line.
+      assert.ok(level.rocks.every((r) => Math.abs(r.x - f.x) > r.r + f.r + 2 * PHYSICS.radius));
+    }
+});
+
+test('a ferry shoves a raft it meets and hits as hard as the two close on each other', () => {
+  const index = 25,
+    level = LEVELS[index],
+    f = level.ferries[0],
+    // River time when the barge is in the middle of its run, heading down (+y).
+    downAt = ((((0.25 - f.phase) % 1) + 1) % 1) * f.period;
+  const speed = (2 * (f.y1 - f.y0)) / f.period;
+  // side +1: the raft starts below the barge (the barge comes at it); -1: above (the barge leaves).
+  const meet = (side, vy) => {
+    const s = createRaftState(index);
+    s.t = downAt;
+    const y = ferryAt(f, downAt).y + side * (f.r + PHYSICS.radius + 2);
+    place(s, f.x, y, currentAt(level, f.x, y).vx, vy);
+    return { s, events: run(s, NONE, 0.4) };
+  };
+  assert.ok(speed < level.safeImpact, 'a barge alone never breaks a resting raft');
+  const still = meet(1, 0);
+  assert.equal(still.s.hull, 3, 'a barge drifting into a resting raft only shoves it');
+  assert.ok(still.s.vy > 0, 'the raft is pushed the way the barge moves');
+  const head = meet(1, -(level.safeImpact - speed + 16));
+  assert.ok(level.safeImpact - speed + 16 < level.safeImpact, 'slower than a hurting rock bump');
+  assert.equal(head.s.hull, 2, 'paddling into an oncoming barge adds its speed to the bump');
+  assert.ok(head.events.includes('hit'));
+  const chase = meet(-1, level.safeImpact + 10);
+  assert.equal(chase.s.hull, 3, 'catching a barge that moves away bumps only at the difference');
+  const early = createRaftState(20),
+    f21 = LEVELS[20].ferries[0],
+    t21 = ((((0.25 - f21.phase) % 1) + 1) % 1) * f21.period,
+    b21 = ferryAt(f21, t21);
+  early.t = t21;
+  place(early, f21.x, b21.y + f21.r + PHYSICS.radius + 2, 40, -60);
+  run(early, NONE, 0.4);
+  assert.equal(early.hull, 3, 'the first ferry river forgives the same bump');
+});
+
 test('mastery rivers break the hull on lighter bumps than the early rivers', () => {
   const bump = (index, speed) => {
     const level = LEVELS[index],
@@ -356,8 +427,8 @@ test('the last dock wins exactly once and the win freezes the state', () => {
 
 test('status is a bilingual one-line string with a goal', () => {
   const st = createGame(harness().env).getState().status;
-  assert.match(st.en, /^Level 1\/20 · Flags 0\/4 \(need 3\) · Hull 3 · .+/);
-  assert.match(st.zh, /^第 1\/20 关 · 旗帜 0\/4（需 3）· 船体 3 · .+/);
+  assert.match(st.en, /^Level 1\/30 · Flags 0\/4 \(need 3\) · Hull 3 · .+/);
+  assert.match(st.zh, /^第 1\/30 关 · 旗帜 0\/4（需 3）· 船体 3 · .+/);
   assert.equal(typeof st.en, 'string');
 });
 

@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, LEVELS } from '../src/games/raft-rush.js';
+import { ferryAt } from '../src/games/raft-rush-levels.js';
+import { menuCell } from '../src/games/raft-rush-menu.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const COUNT = LEVELS.length;
 const IDS = Array.from({ length: COUNT }, (_, i) => i + 1);
-const MASTERY = IDS.slice(15);
+const MASTERY = [16, 17, 18, 19, 20, 26, 27, 28, 29, 30];
+const FERRY_TEACHING = [21, 22, 23, 24, 25];
+const GENTLE = IDS.filter((n) => !MASTERY.includes(n));
 const MID = [7, 8, 9, 10, 13, 14];
 const RATES = [30, 60, 120];
 const DELAYS = [0.25, 0.35];
@@ -44,12 +48,15 @@ function open(level, { lang = 'en', seed = 1, progress = memoryStore(level) } = 
 // brakes before the dock and settles inside the marker.
 //   dead:  false = it does not correct for its own delay (a sloppier pilot)
 //   stroke: false = it never uses the paddle stroke
+//   dodge: false = it ignores the rope ferries
 // ---------------------------------------------------------------------------------------------
 const AIM_SPEED = 3;
 const AIM_CAP = 85;
 const KEY_BAND = 18;
 const DRAG = 2.2;
 const THRUST = 200;
+const FERRY_PASS = 34;
+const LANE = 14;
 const mulberry = (seed) => () => {
   seed = (seed + 0x6d2b79f5) >>> 0;
   let z = Math.imul(seed ^ (seed >>> 15), seed | 1);
@@ -67,7 +74,7 @@ function pathAt(path, x, k) {
   }
   return path[path.length - 1][k];
 }
-function makePilot({ delay, seed = 1, jitter = 0, dead = true, stroke = true }) {
+function makePilot({ delay, seed = 1, jitter = 0, dead = true, stroke = true, dodge = true }) {
   const rng = mulberry(seed * 31 + 7),
     ring = [],
     cmds = [],
@@ -122,9 +129,37 @@ function makePilot({ delay, seed = 1, jitter = 0, dead = true, stroke = true }) 
         ty = r.y + (ty >= r.y ? 1 : -1) * (r.r + 24);
       }
     }
+    // Ferries: predict where each barge will be while the raft passes it (from the late snapshot) and
+    // take the nearest line that stays clear for the whole pass; brake when no line is clear yet. A
+    // flag or gate before the barge comes first.
+    let blocked = false,
+      lane = 18;
+    for (const f of dodge ? seen.ferries : []) {
+      const dx = f.x - ex;
+      if (dx < -FERRY_PASS || dx > 220 || (next && next.x < f.x - 40)) continue;
+      const fy = pathAt(seen.river.path, f.x, 1),
+        fh = pathAt(seen.river.path, f.x, 2),
+        arrive = seen.time + (dead ? delay : 0) + Math.max(0, dx) / Math.max(25, evx),
+        clear = (y) => {
+          for (let k = -4; k <= 4; k++)
+            if (Math.abs(ferryAt(f, arrive + k * 0.15).y - y) < f.r + p.r + 6) return false;
+          return true;
+        };
+      if (clear(ty)) continue;
+      // Crossing the barge's track costs extra, and close in there is no time to cross it at all.
+      const side = Math.sign(ey - ferryAt(f, arrive).y) || 1,
+        cost = (y) => Math.abs(y - ty) + (Math.sign(y - ferryAt(f, arrive).y) === side ? 0 : 60);
+      let best = null;
+      for (let y = fy - fh + LANE; y <= fy + fh - LANE; y += 2) {
+        if (!clear(y) || (dx < 90 && Math.sign(y - ferryAt(f, arrive).y) !== side)) continue;
+        if (best === null || cost(y) < cost(best)) best = y;
+      }
+      if (best === null) blocked = dx > FERRY_PASS;
+      else [ty, lane] = [best, LANE];
+    }
     const cy = pathAt(seen.river.path, ex, 1),
       half = pathAt(seen.river.path, ex, 2);
-    ty = Math.max(cy - half + 18, Math.min(cy + half - 18, ty));
+    ty = Math.max(cy - half + lane, Math.min(cy + half - lane, ty));
     const wanted = Math.max(-AIM_CAP, Math.min(AIM_CAP, (ty - ey) * AIM_SPEED)),
       settling = !needMore && ex >= dock.x0 - 10,
       held = [],
@@ -136,6 +171,7 @@ function makePilot({ delay, seed = 1, jitter = 0, dead = true, stroke = true }) 
     const missed =
       needMore && fl.count + fl.list.filter((f, i) => !fl.got[i] && f.x > ex - 18).length < fl.need;
     if (missed) held.push(LEFT);
+    else if (blocked) held.push('KeyX');
     else if ((p.vx < 14 || w.vx < 20) && !(!needMore && ex >= dock.x0)) {
       held.push(RIGHT);
       const ready = seen.stamina >= 40 && seen.cooldown <= 0 && clock - lastStroke > 0.5;
@@ -180,8 +216,8 @@ const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 // ---------------------------------------------------------------------------------------------
 // Level data
 // ---------------------------------------------------------------------------------------------
-test('twenty data-driven rivers on a teaching, combination and mastery curve with frozen data', () => {
-  assert.equal(COUNT, 20);
+test('thirty data-driven rivers on a teaching, combination and mastery curve with frozen data', () => {
+  assert.equal(COUNT, 30);
   assert.ok(
     Object.isFrozen(LEVELS) && LEVELS.every((l) => Object.isFrozen(l) && Object.isFrozen(l.rocks)),
   );
@@ -213,16 +249,30 @@ test('twenty data-driven rivers on a teaching, combination and mastery curve wit
   }
   const curve = (ids, pick) => ids.map((n) => pick(LEVELS[n - 1]));
   assert.ok(
-    Math.max(...curve(IDS.slice(0, 5), (l) => l.flow[1][1])) <= 62,
+    Math.max(...curve([...IDS.slice(0, 5), ...FERRY_TEACHING], (l) => l.flow[1][1])) <= 62,
     'teaching water is slow',
   );
   assert.ok(Math.min(...curve(MASTERY, (l) => l.flow[1][1])) >= 98, 'mastery water is fast');
   assert.ok(MASTERY.every((n) => LEVELS[n - 1].need === LEVELS[n - 1].flags.length));
   assert.ok(MASTERY.every((n) => LEVELS[n - 1].safeImpact <= 60));
-  assert.ok(IDS.slice(0, 15).every((n) => LEVELS[n - 1].safeImpact === 100));
+  assert.ok(GENTLE.every((n) => LEVELS[n - 1].safeImpact === 100));
   const narrowest = (ids) =>
     Math.min(...ids.flatMap((n) => LEVELS[n - 1].gates.map((g) => g.y1 - g.y0)));
-  assert.ok(narrowest(MASTERY) <= 62 && narrowest(MASTERY) < narrowest(IDS.slice(0, 15)) - 15);
+  assert.ok(narrowest(MASTERY) <= 62 && narrowest(MASTERY) < narrowest(GENTLE) - 15);
+  // Ferries: one alone first, then two, then with gates, a back-current and a side current; the
+  // mastery rivers run them faster and the finale has three with every other feature.
+  const ferries = (n) => LEVELS[n - 1].ferries;
+  assert.equal(ferries(21).length, 1);
+  assert.ok(FERRY_TEACHING.every((n) => ferries(n).every((f) => f.period >= 4)));
+  assert.ok([26, 27, 28, 29, 30].every((n) => ferries(n).every((f) => f.period < 4)));
+  assert.ok(LEVELS[22].gates.length && LEVELS[23].fields.length && LEVELS[24].fields[0].vy);
+  const finale = LEVELS[29];
+  assert.ok(
+    finale.ferries.length === 3 &&
+      finale.gates.length &&
+      finale.eddies.length &&
+      finale.fields.length,
+  );
 });
 
 test('tips describe what each river actually does', () => {
@@ -233,9 +283,14 @@ test('tips describe what each river actually does', () => {
       side = l.fields.some((f) => f.vy !== 0),
       swirl = l.eddies.length > 0;
     if (weir) assert.match(tip(n), /back-current|Space|stroke/i, `weir tip ${n}`);
-    if (!weir && side && n < 16) assert.match(tip(n), /[Ss]ide current/, `side tip ${n}`);
-    if (swirl && n < 16) assert.match(tip(n), /[Ww]hirlpool/, `whirl tip ${n}`);
-    if (n >= 16) assert.match(tip(n), /^(Mastery|Finale)/, `mastery tip ${n}`);
+    if (!weir && side && !MASTERY.includes(n))
+      assert.match(tip(n), /[Ss]ide current/, `side tip ${n}`);
+    if (swirl && !MASTERY.includes(n)) assert.match(tip(n), /[Ww]hirlpool/, `whirl tip ${n}`);
+    if (MASTERY.includes(n)) assert.match(tip(n), /^(Mastery|Finale)/, `mastery tip ${n}`);
+    if (l.ferries.length) {
+      assert.match(tip(n), /ferr/i, `ferry tip ${n}`);
+      assert.match(LEVELS[n - 1].tip.zh, /渡船/, `ferry tip zh ${n}`);
+    }
     if (l.need < l.flags.length) assert.doesNotMatch(tip(n), /no flag may be missed/i);
   }
   for (const n of [3, 7, 14]) assert.match(tip(n), /gate|gap/i, `gate tip ${n}`);
@@ -245,6 +300,8 @@ test('tips describe what each river actually does', () => {
   assert.match(tip(4), /Space/);
   assert.match(tip(15), /stamina/);
   assert.match(tip(19), /brake/);
+  assert.match(tip(21), /behind/);
+  assert.match(tip(22), /X/);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -275,15 +332,15 @@ test('the full campaign is won in one run with exactly one end and a frozen win'
   const { g, h } = open(1),
     dt = 1 / 60,
     decide = makePilot({ delay: 0.25, seed: 3, jitter: 6 });
-  for (let frame = 0; frame < 60 * 1200 && g.getState().phase === 'playing'; frame++) {
+  for (let frame = 0; frame < 60 * 1800 && g.getState().phase === 'playing'; frame++) {
     g.update(dt, decide(g.getState(), dt));
   }
   const S = g.getState();
   assert.equal(S.phase, 'won');
   assert.equal(h.ends.length, 1);
   assert.equal(h.ends[0].won, true);
-  assert.equal(h.ends[0].message, 'You docked all twenty rivers!');
-  assert.ok(h.ends[0].score > 3000);
+  assert.equal(h.ends[0].message, 'You docked all thirty rivers!');
+  assert.ok(h.ends[0].score > 4500);
   assert.equal(h.sounds.at(-1), 'win');
   const frozen = JSON.stringify(S);
   g.update(dt, input([RIGHT], ['Space']));
@@ -377,7 +434,7 @@ test('an idle player is safe and can read the opening: no hull is lost, nothing 
   for (const n of IDS) {
     const { g } = open(n),
       { ctx, drawn } = textCanvas();
-    for (let i = 0; i < 60 * (n <= 15 ? 8 : 3); i++) g.update(1 / 60, input([], []));
+    for (let i = 0; i < 60 * (GENTLE.includes(n) ? 8 : 3); i++) g.update(1 / 60, input([], []));
     const S = g.getState();
     assert.equal(S.hull, 3, `river ${n}`);
     assert.equal(S.phase, 'playing');
@@ -396,7 +453,7 @@ test('river select: shown only with progress, clamped to unlocked rivers, keys a
   const store = memoryStore(5),
     { g, h } = open(1, { progress: store });
   let S = g.getState();
-  assert.deepEqual([S.menu.cursor, S.menu.unlocked, S.menu.total], [5, 5, 20]);
+  assert.deepEqual([S.menu.cursor, S.menu.unlocked, S.menu.total], [5, 5, COUNT]);
   g.update(1 / 60, input([], [RIGHT]));
   assert.equal(g.getState().menu.cursor, 5, 'cannot move past the unlocked river');
   g.update(1 / 60, input([], [LEFT]));
@@ -412,11 +469,12 @@ test('river select: shown only with progress, clamped to unlocked rivers, keys a
   );
   g.update(1 / 60, input([], [LEFT]));
   const before = h.sounds.length;
-  g.update(1 / 60, input([], [], { x: 11 + 4 * 94 + 5, y: 28 + 3 * 46 + 5, clicked: true }));
-  assert.equal(g.getState().menu.cursor, 4, 'locked river 20 does not start');
+  const tap = (n) => ({ x: menuCell(n).x + 5, y: menuCell(n).y + 5, clicked: true });
+  g.update(1 / 60, input([], [], tap(COUNT)));
+  assert.equal(g.getState().menu.cursor, 4, 'locked river 30 does not start');
   assert.equal(h.sounds.at(-1), 'hit');
   assert.ok(h.sounds.length > before);
-  g.update(1 / 60, input([], [], { x: 11 + 1 * 94 + 5, y: 28 + 5, clicked: true }));
+  g.update(1 / 60, input([], [], tap(2)));
   S = g.getState();
   assert.equal(S.menu, null);
   assert.equal(S.level, 2, 'tapping river 2 starts it');
@@ -446,12 +504,87 @@ test('clearing a river unlocks the next one; a win and a loss unlock nothing mor
   assert.equal(again.getState().menu.cursor, 2, 'the next visit continues at river 2');
 });
 
+test('an old save that finished river 20 opens it, and clearing it opens the new ferry rivers', () => {
+  const store = memoryStore(20),
+    h = harness(),
+    g = createGame({ ...h.env, progress: store }),
+    dt = 1 / 60,
+    decide = makePilot({ delay: 0.25, seed: 2 });
+  assert.equal(g.getState().menu.cursor, 20);
+  g.update(dt, input([], ['Space']));
+  for (let i = 0; i < 60 * 150 && g.getState().level === 20; i++)
+    g.update(dt, decide(g.getState(), dt));
+  assert.deepEqual(store.unlocks, [21]);
+  const S = g.getState();
+  assert.equal(S.level, 21);
+  assert.equal(S.ferries.length, 1, 'river 21 brings the first ferry');
+  assert.match(S.prompt.text.en, /ferry/);
+  const again = createGame({ ...h.env, progress: store });
+  assert.equal(again.getState().menu.cursor, 21);
+  assert.equal(again.getState().completed, false);
+});
+
+test('winning the last river records the finished campaign, which reopens on river 30', () => {
+  const store = memoryStore(COUNT),
+    { g, h } = open(COUNT, { progress: store }),
+    dt = 1 / 60,
+    decide = makePilot({ delay: 0.25, seed: 3, jitter: 6 });
+  for (let i = 0; i < 60 * 150 && g.getState().phase === 'playing'; i++)
+    g.update(dt, decide(g.getState(), dt));
+  assert.equal(g.getState().phase, 'won');
+  assert.equal(h.ends.length, 1);
+  assert.deepEqual(store.unlocks, [COUNT + 1]);
+  assert.equal(g.getState().unlocked, COUNT);
+  assert.equal(g.getState().completed, true);
+  const back = createGame({ ...harness().env, progress: store }),
+    B = back.getState();
+  assert.deepEqual([B.menu.cursor, B.menu.unlocked, B.unlocked, B.completed], [30, 30, 30, true]);
+  back.update(1 / 60, input([], [RIGHT]));
+  assert.equal(back.getState().menu.cursor, COUNT);
+  const { ctx, drawn } = textCanvas();
+  back.draw(ctx);
+  assert.equal(drawn.filter((d) => d.text === 'CLEARED').length, COUNT);
+  back.update(1 / 60, input([], ['Space']));
+  assert.equal(back.getState().level, COUNT);
+});
+
+test('a pilot that ignores the ferries runs into them, and on the mastery rivers it costs hull', () => {
+  const contacts = (n, seed) => {
+    const { g } = open(n),
+      dt = 1 / 60,
+      decide = makePilot({ delay: 0.25, seed, jitter: 8, dodge: false });
+    let count = 0,
+      touching = false;
+    for (let frame = 0; frame < 60 * 150; frame++) {
+      const S = g.getState();
+      if (S.phase !== 'playing' || S.level > n) break;
+      const now = S.ferries.some(
+        (b) => Math.hypot(S.player.x - b.x, S.player.y - b.y) < b.r + S.player.r + 0.5,
+      );
+      if (now && !touching) count++;
+      touching = now;
+      g.update(dt, decide(S, dt));
+    }
+    return count;
+  };
+  for (const n of FERRY_TEACHING) assert.ok(contacts(n, 1) + contacts(n, 2) >= 2, `river ${n}`);
+  const careless = [26, 27, 28, 29, 30].map((n) =>
+    playLevel(n, { delay: 0.25, seed: n + 60, jitter: 8, dodge: false }),
+  );
+  assert.ok(careless.every((r) => r.hits >= 1));
+  assert.ok(mean(careless.map((r) => r.hits)) >= 1.5);
+  const careful = [26, 27, 28, 29, 30].map((n) =>
+    playLevel(n, { delay: 0.25, seed: n + 60, jitter: 8 }),
+  );
+  assert.ok(careful.every((r) => r.cleared && r.hits === 0));
+});
+
 test('broken or hostile progress stores never stop the game and are clamped', () => {
   const cases = [
     [() => 'abc', 1],
     [() => -5, 1],
     [() => 0, 1],
-    [() => 99, 20],
+    [() => 99, COUNT],
     [() => 2.7, 2],
     [() => NaN, 1],
     [() => null, 1],
@@ -572,13 +705,13 @@ test('losing ends once in English and Chinese and the terminal state is frozen',
   }
   assert.equal(messages.en, 'The raft broke apart.');
   assert.equal(messages.zh, '木筏解体了。');
-  const zh = open(20, { lang: 'zh' }),
+  const zh = open(COUNT, { lang: 'zh' }),
     dt = 1 / 60,
     decide = makePilot({ delay: 0.25, seed: 4, jitter: 6 });
   for (let i = 0; i < 60 * 150 && zh.g.getState().phase === 'playing'; i++)
     zh.g.update(dt, decide(zh.g.getState(), dt));
   assert.equal(zh.h.ends.length, 1);
-  assert.equal(zh.h.ends[0].message, '二十条河流全部靠岸成功！');
+  assert.equal(zh.h.ends[0].message, '三十条河流全部靠岸成功！');
   assert.equal(zh.h.ends[0].won, true);
 });
 
@@ -629,7 +762,9 @@ test('every opening frame shows its tip, fits the canvas and is localized', () =
         `tip ${lang} ${n}`,
       );
       assert.ok(
-        drawn.some((d) => d.text.startsWith(lang === 'en' ? `Level ${n}/20` : `第 ${n}/20 关`)),
+        drawn.some((d) =>
+          d.text.startsWith(lang === 'en' ? `Level ${n}/${COUNT}` : `第 ${n}/${COUNT} 关`),
+        ),
       );
       const S = g.getState();
       assert.ok(S.player.x - S.camera.x < 100 && S.flags.list[0].x < S.camera.x + 480);
@@ -651,7 +786,7 @@ test('the river select, hud, goal line and every moving state fit in both langua
       );
       assert.ok(g.getState().status[lang].includes(String(unlocked)));
     }
-    for (const n of [1, 4, 11, 20]) {
+    for (const n of [1, 4, 11, 20, 30]) {
       const { g } = open(n, { lang }),
         { ctx, drawn } = textCanvas(),
         dt = 1 / 60,
@@ -678,7 +813,7 @@ test('the raft always stays between the HUD bands during legal and random play',
     assert.ok(S.player.y - S.player.r >= 28 && S.player.y + S.player.r <= 292, `y ${S.player.y}`);
     assert.ok(S.player.x - S.player.r - S.camera.x >= -0.01);
   };
-  for (const n of [1, 9, 17, 20]) {
+  for (const n of [1, 9, 17, 20, 24, 30]) {
     const { g } = open(n),
       dt = 1 / 60,
       decide = makePilot({ delay: 0.25, jitter: 8 });
