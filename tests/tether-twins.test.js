@@ -1243,10 +1243,12 @@ test('vertical flaps work the same way, and the cable tension never drags a robo
   assert.ok(s.robots[1].y < up[0].y - RULES.robot / 2 + 1e-6, `up through: ${s.robots[1].y}`);
   run(s, 120, ['KeyS']);
   assert.ok(s.robots[1].y <= up[0].y - RULES.robot / 2 + 1e-6, `not back down: ${s.robots[1].y}`);
-  // reeling in pulls the robots together; it never pulls one back through a flap
+  // a cable shorter than the robots' distance pulls them together; it never drags one back
+  // through a flap (the robot past the '>' flap stays on its side)
   const r = raw(20);
-  put(r, 0, 280, 146);
+  put(r, 0, 252, 146);
   put(r, 1, 120, 146);
-  run(r, 240, ['KeyF']);
-  assert.ok(r.robots[0].x >= 240 + RULES.robot / 2 - 1e-6);
+  r.len = 110;
+  run(r, 120);
+  assert.ok(r.robots[0].x >= 240 + RULES.robot / 2 - 1e-6, `stayed past: ${r.robots[0].x}`);
 });

@@ -559,7 +559,7 @@ test('quality: clearing a level unlocks the next one, and a throwing store canno
   }
 });
 
-test('quality: an old save that finished the 20-level campaign opens on the first pillar hall', () => {
+test('quality: an old save that finished the 20-level campaign opens on level 20, one step from the pillar halls', () => {
   // before this expansion a full clear saved 20; the select starts there and level 21 is one step away
   const old = startAt(1, { progress: store(20) }).game.getState();
   assert.equal(old.menu.cursor, 20);
