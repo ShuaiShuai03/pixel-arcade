@@ -694,3 +694,12 @@ test('invader a returning player on encounter 20 continues into the shield encou
   zh.draw(ctx);
   assert.ok(s.enemies.length > 0);
 });
+test('invader the fleet’s own rounds pass through projectors, so only the player can drop a screen', () => {
+  for (const n of [27, 30]) {
+    const s = createInvaderState(n);
+    s.invulnerable = 1e9;
+    for (let i = 0; i < 60 * 20; i++) stepInvaders(s, 1 / 60, input(), seeded(n));
+    assert.equal(s.enemies.filter((e) => e.role === 'projector').length, 2, `encounter ${n}`);
+    assert.equal(s.enemies.find((e) => e.role === 'commander').shielded, true);
+  }
+});

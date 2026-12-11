@@ -145,8 +145,8 @@ export const SECTOR_TEXT = [
   row(
     'Regent Carrier',
     '摄政航母',
-    'The final carrier uses every volley: turrets first, then the core, charges ready.',
-    '最终航母会用出所有齐射：先打炮塔再打核心，随时准备拦截弹。',
+    'A heavy carrier fires five volleys: turrets first, then the core, charges ready.',
+    '重型航母会用出五种齐射：先打炮塔再打核心，随时准备拦截弹。',
   ),
   row(
     'Drift Field',

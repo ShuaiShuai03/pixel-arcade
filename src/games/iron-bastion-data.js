@@ -576,8 +576,8 @@ const DEFS = [
   {
     name: ['Mirror Court', '镜面庭'],
     tip: [
-      'Enemy shells bounce too. Cover beside a plate is not safe.',
-      '敌方炮弹也会反弹，弹板旁的掩体并不安全。',
+      'Plates stop enemy fire too: shelter behind one, then step out.',
+      '弹板也会挡住敌方炮弹：躲在它后面，再侧身出击。',
     ],
     theme: 0,
     cover: [
@@ -597,7 +597,10 @@ const DEFS = [
   },
   {
     name: ['Bank Shot Alley', '折射巷'],
-    tip: ['Steel hides the gunners. Bounce a shell around it.', '钢墙挡住炮手，让炮弹反弹绕过去。'],
+    tip: [
+      'Gunners hold the middle. Bounce shots off the side plates.',
+      '炮手守在中路，借左右弹板反弹打击。',
+    ],
     theme: 1,
     cover: [
       '...................',
@@ -698,7 +701,10 @@ const DEFS = [
   },
   {
     name: ['Glass Fortress', '玻璃要塞'],
-    tip: ['Armored heavies take three hits behind plates.', '加厚的重型车在弹板后要三发才击毁。'],
+    tip: [
+      'Armored heavies take three hits. Bank off plates to reach them.',
+      '加厚的重型车要三发才击毁，借弹板打出角度。',
+    ],
     theme: 5,
     cover: [
       '...................',

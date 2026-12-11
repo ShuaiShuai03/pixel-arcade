@@ -7,7 +7,11 @@ const EPSILON = 1e-10;
 const MAX_EVENT_LOOPS = 128;
 const SHELL_PAIR_RADIUS = 4;
 const EVENT_PRIORITY = { shell: 0, tile: 1, base: 2, tank: 3, wall: 4, expire: 5 };
-export const MAX_BOUNCES = 3; // a shell that has already ricocheted this often is stopped by a plate
+export const MAX_BOUNCES = 3;
+const SHELL_LIFE = 3.5;
+// A rebound only strikes its own tank once the shell has flown this long, so a point-blank
+// shot into a plate is visibly thrown back instead of vanishing inside the hull.
+const SHOOTER_GRACE = 0.12; // a shell that has already ricocheted this often is stopped by a plate
 
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -82,8 +86,8 @@ export function ricochet(b, t) {
   if (into < 0) {
     b.vx -= 2 * into * nx;
     b.vy -= 2 * into * ny;
+    b.bounces = (b.bounces ?? 0) + 1;
   }
-  b.bounces = (b.bounces ?? 0) + 1;
 }
 
 export function bodyFree(s, x, y, r = R) {
@@ -226,7 +230,7 @@ export function fireShell(s, a, owner, env) {
     mass: SHELL_MASS,
     owner,
     shooter: a.id,
-    life: 3.5,
+    life: SHELL_LIFE,
   });
   // The stored round was already moving with the vehicle. Ejection removes
   // its mass and momentum from the loaded hull in every inertial frame.
@@ -264,7 +268,7 @@ export function stepShells(s, dt, env, starts = new Map()) {
       add(sweepCircleRect(b.x, b.y, b.vx * left, b.vy * left, SHELL_R, BASE) * left, 'base', b);
       // After a ricochet a shell can strike the tank that fired it.
       for (const a of bodies)
-        if (a.id !== b.shooter || b.bounces) {
+        if (a.id !== b.shooter || (b.bounces && b.life < SHELL_LIFE - SHOOTER_GRACE)) {
           const old = starts.get(a.id) || a,
             mvx = (a.x - old.x) / dt,
             mvy = (a.y - old.y) / dt,

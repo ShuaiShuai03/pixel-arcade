@@ -117,8 +117,9 @@ export function projectilePhase(s, dt) {
           };
           add(spriteContactTime(p, hull, MASKS.player, travel), { kind: 'ship', p });
         }
+        // Projectors are tuned to their own fleet's rounds, which pass through them.
         for (const e of s.enemies)
-          if (e.hp > 0 && e.id !== p.owner)
+          if (e.hp > 0 && e.id !== p.owner && !(hostile && e.role === 'projector'))
             add(spriteContactTime(p, targetRect(e), MASKS[e.role] || MASKS.scout, travel), {
               kind: 'enemy',
               p,
