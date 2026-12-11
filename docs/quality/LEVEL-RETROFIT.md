@@ -24,7 +24,7 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | dash-duelist     |             20 | `LEVELS`         |   S    | done (final review)          |
 | tether-twins     |             20 | `ROOMS`          |   S    | done (final review)          |
 | vine-warden      |             20 | `LEVELS`         |   S    | done (final review)          |
-| river-hop        |             20 | `LEVELS`         |   S    | done (final review)          |
+| river-hop        |             30 | `LEVELS`         |   S    | expanded (expansion batch 5) |
 | snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)              |
 | starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1) |
 | meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2) |
@@ -33,8 +33,8 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | sky-raiders      |             34 | `SECTORS`        |   M    | expanded (expansion batch 4) |
 | iron-bastion     |             34 | `FIELDS`         |   M    | expanded (expansion batch 4) |
 | orbit-invaders   |             30 | `LEVELS`         |   M    | expanded (expansion batch 4) |
-| bubble-pop       |             20 | `LEVELS`         |   M    | done (final review)          |
-| blockfall        |             20 | `LEVELS`         |   M    | done (final review)          |
+| bubble-pop       |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
+| blockfall        |             30 | `LEVELS`         |   M    | expanded (expansion batch 5) |
 | gem-match        |             20 | `LEVELS`         |   M    | done (final review)          |
 | minefield        |             20 | `LEVELS`         |   M    | done (final review)          |
 | memory-grove     |             20 | `LEVELS`         |   M    | done (final review)          |

@@ -18,9 +18,9 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Neon Snake     | Steer through thirty gardens of gates, underpasses and portals           | 1       |
 | Starbreaker    | Break through thirty orbital fields, from reactors to steel vaults       | 1       |
 | Orbit Invaders | Protect the moon colony through 30 encounters and shield projectors      | 1       |
-| River Hop      | Time real hops across traffic, logs, diving turtles and a cable ferry    | 1       |
+| River Hop      | Hop 30 crossings of traffic, turtles, a ferry and sinking stones         | 1       |
 | Meteor Drift   | Blast through thirty-two asteroid sectors, some bent by gravity wells    | 1       |
-| Blockfall      | Build lines, excavate rubble, and power three city districts             | 1       |
+| Blockfall      | Build lines, dig rubble and outpace a rising floor in 30 districts       | 1       |
 | Gem Match      | Match shapes, collect specimens, and restore garden soil                 | 1       |
 | Crate Keeper   | Plan eight warehouses with animated pushes, undo, and optional hints     | 1       |
 | Minefield      | Deduce safe ground across a camp, split quarry, and ridge sectors        | 1       |
@@ -29,7 +29,7 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Paddle Duel    | Win a seven-point match against a friend or a four-tier computer         | 1 or 2  |
 | Pinball Pocket | Work the flippers, finish missions, and shoot the ramp for jackpots      | 1       |
 | Dungeon Dash   | Clear thirty chambers, blast powder kegs, and reach the vault            | 1       |
-| Bubble Pop     | Bank capsules, match symbols and drain groups across three air tables    | 1       |
+| Bubble Pop     | Bank capsules, match symbols and burst puffers in 30 caverns             | 1       |
 | Pixel Parkour  | Run through a three-lane rail yard, upgrade gear, and complete missions  | 1       |
 
 The collection uses original code and artwork inspired by classic game mechanics. It does not include the assets or characters of commercial arcade games.

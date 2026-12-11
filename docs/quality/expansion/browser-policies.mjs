@@ -146,4 +146,42 @@ export const POLICIES = {
       await io.hold(tick % 2 ? 'ArrowLeft' : 'ArrowRight', 300);
     },
   },
+  'river-hop': {
+    seconds: 240,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Crossing 30\/30/,
+    async step(io) {
+      tick++;
+      // Space starts the chosen crossing (it does nothing in play); then hop straight up into
+      // the river until the frogs run out.
+      await io.press('Space');
+      await io.press(tick % 7 === 0 ? 'ArrowLeft' : 'ArrowUp');
+      await io.wait(300);
+    },
+  },
+  'bubble-pop': {
+    seconds: 400,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Cavern 30\/30/,
+    async step(io) {
+      tick++;
+      // Fire mostly straight up so misses lower the pusher until the rack reaches the line.
+      if (tick % 5 === 0) await io.hold(tick % 10 ? 'ArrowLeft' : 'ArrowRight', 200);
+      await io.press('Space');
+      await io.wait(450);
+    },
+  },
+  blockfall: {
+    seconds: 240,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /District 30\/30/,
+    async step(io) {
+      // Hard-drop every piece where it spawns: the stack and the rising floor reach the roof.
+      await io.press('Space');
+      await io.wait(250);
+    },
+  },
 };

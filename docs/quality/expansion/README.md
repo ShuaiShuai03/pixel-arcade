@@ -30,12 +30,12 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 10  | Sky Raiders       | levels    | 24 → 34               | Sky mines that blast rounds and raiders and chain; ramming one hurts        | done (batch 4) |
 | 11  | Iron Bastion      | levels    | 24 → 34               | Ricochet plates that bounce every shell, banked shots and own rebounds      | done (batch 4) |
 | 12  | Orbit Invaders    | levels    | 20 → 30               | Shield projectors that screen nearby ships until shot down                  | done (batch 4) |
-| 13  | River Hop         | levels    | 20                    |                                                                             | next (batch 5) |
-| 14  | Bubble Pop        | levels    | 20                    |                                                                             | next (batch 5) |
-| 15  | Blockfall         | levels    | 20                    |                                                                             | next (batch 5) |
-| 16  | Gem Match         | levels    | 20                    |                                                                             | remaining      |
-| 17  | Minefield         | levels    | 20                    |                                                                             | remaining      |
-| 18  | Crate Keeper      | levels    | 20                    |                                                                             | remaining      |
+| 13  | River Hop         | levels    | 20 → 30               | Stepping stones that sink under a standing frog, then rise again            | done (batch 5) |
+| 14  | Bubble Pop        | levels    | 20 → 30               | Puffers that burst when a match touches them and pop the ring around them   | done (batch 5) |
+| 15  | Blockfall         | levels    | 20 → 30               | A rising floor that pushes up a gapped rubble row every few pieces          | done (batch 5) |
+| 16  | Gem Match         | levels    | 20                    |                                                                             | next (batch 6) |
+| 17  | Minefield         | levels    | 20                    |                                                                             | next (batch 6) |
+| 18  | Crate Keeper      | levels    | 20                    |                                                                             | next (batch 6) |
 | 19  | Memory Grove      | levels    | 20                    |                                                                             | remaining      |
 | 20  | Lantern Climber   | non-level | one tower             |                                                                             | remaining      |
 | 21  | Gravity Courier   | levels    | 20                    |                                                                             | remaining      |
@@ -81,3 +81,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 2](batch-02/ACCEPTANCE.md): Meteor Drift, Paddle Duel, Pixel Rally.
 - [Batch 3](batch-03/ACCEPTANCE.md): Dungeon Dash, Ember Knights, Bomb Garden.
 - [Batch 4](batch-04/ACCEPTANCE.md): Sky Raiders, Iron Bastion, Orbit Invaders.
+- [Batch 5](batch-05/ACCEPTANCE.md): River Hop, Bubble Pop, Blockfall.
