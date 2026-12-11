@@ -5,7 +5,7 @@
 //   chalkW[:a:b]  chalkE[:a:b]   chalk on the west / east face, a..b pixels below the roof
 //   slickW[:a:b]  slickE[:a:b]   slick face (no wall-run, no kick)
 //   slickB:a:b           slick on the left boundary wall, a..b pixels below the first roof
-//   spring[:x0:x1]       springboard on the roof (offsets; default: the last 40 px before the edge)
+//   spring[:x0:x1]       springboard on the roof (offsets; default: the last 40 px up to the edge)
 //   goal                 the beacon stands on this roof
 export const BOTTOM = 440;
 const BASE_ROOF = 240;
@@ -42,7 +42,7 @@ function buildSolids(parts) {
         low = rise > 0 ? rise + (gap > 0 ? 60 : 0) : 60;
       if (kind === 'pad') roof.pads.push([x + (a ?? PAD_INSET), x + (b ?? w - PAD_INSET)]);
       else if (kind === 'spring')
-        roof.springs.push([x + (a ?? Math.max(0, w - SPRING_REACH)), x + (b ?? w - PAD_INSET)]);
+        roof.springs.push([x + (a ?? Math.max(0, w - SPRING_REACH)), x + (b ?? w)]);
       else if (kind.startsWith('chalk'))
         roof.chalk[face].push([y + (a ?? CHALK_TOPOUT), y + (b ?? low)]);
       else if (kind === 'slickB') boundarySlick.push([y + a, y + b]);
@@ -528,7 +528,7 @@ export const COURSES = deepFreeze([
       [102, 10, 30, 'spring'],
       [110, -10, 70, 'pad', 'spring'],
       [108, 0, 30, 'spring'],
-      [108, 0, 30],
+      [108, 0, 30, 'spring'],
       [70, 0, 100, 'goal'],
     ],
   ),

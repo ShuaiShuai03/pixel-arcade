@@ -1202,8 +1202,8 @@ test('hooking while standing under a moving anchor never sinks the climber into 
 // Cracked anchors (routes 21-30)
 // ---------------------------------------------------------------------------------------------
 /** Hooks the cracked anchor on route 23 from the start cairn, reels in and records each event. */
-function crackedRun(hz, seconds = 6) {
-  const { g, h } = startAt(23),
+function crackedRun(hz, seconds = 6, level = 23) {
+  const { g, h } = startAt(level),
     events = [];
   let prev = g.getState();
   for (let k = 0; k < hz * seconds; k++) {
@@ -1294,4 +1294,15 @@ test('an old save at route 20 opens route 21, and finishing the campaign stores 
   const back = startAt(1, { store: done }).g.getState();
   assert.equal(back.unlocked, LEVEL_COUNT);
   assert.equal(back.menu.cursor, LEVEL_COUNT);
+});
+test('after a crumble the aim prefers a sound anchor over another cracked one', () => {
+  const { events } = crackedRun(60, 6, 24),
+    snap = events.find((e) => e.s.lastEvent === 'snap');
+  assert.ok(snap, 'route 24: the cracked anchor crumbles');
+  const sound = snap.s.anchors.filter((a) => a.eligible && !a.brittle);
+  assert.ok(sound.length, 'a sound anchor is in reach');
+  assert.ok(
+    sound.some((a) => a.id === snap.s.target),
+    `target ${snap.s.target}`,
+  );
 });

@@ -718,3 +718,20 @@ test('the spring prompt and coil draw in both languages and fit the bottom bar',
     assertLanguage(drawn, lang);
   }
 });
+test('a jump from the very edge of a spring roof still springs', () => {
+  const { g } = open(22);
+  const edge = g.getState().springs[0].x1;
+  let s = g.getState();
+  for (let k = 0; k < 600 && s.player.x + s.player.w / 2 < edge + 1; k++) {
+    g.update(1 / 120, input(['ArrowRight']));
+    s = g.getState();
+  }
+  assert.ok(
+    s.player.ground && s.player.x + s.player.w / 2 > edge,
+    'centre past the edge, on the roof',
+  );
+  g.update(1 / 120, input(['ArrowRight'], ['Space']));
+  s = g.getState();
+  assert.equal(s.springJumps, 1);
+  assert.ok(s.player.vy < -400, `vy ${s.player.vy}`);
+});

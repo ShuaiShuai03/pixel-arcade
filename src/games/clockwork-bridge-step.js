@@ -442,9 +442,11 @@ function keyAction(s) {
       s.stats.rejected++;
       say(s, 'Drop keys on solid ground', '请在稳固地面上放下钥匙');
     } else {
-      const sup = supportOf(s),
+      // On a weight plate the key goes onto the plate, even when the player also overhangs a deck.
+      const plate = plateUnderPlayer(s),
+        sup = plate ? { id: -1, rect: { x: plate.x, w: plate.w } } : supportOf(s),
         x = sup ? clampSpan(c.x - KEY_SIZE / 2, sup.rect.x, sup.rect.x + sup.rect.w - KEY_SIZE) : 0,
-        spot = { x, y: p.y + p.h - KEY_SIZE, w: KEY_SIZE, h: KEY_SIZE };
+        spot = { x, y: (plate ? plate.y : p.y + p.h) - KEY_SIZE, w: KEY_SIZE, h: KEY_SIZE };
       if (!sup || allRects(s).some((r) => overlaps(spot, r))) {
         s.stats.rejected++;
         say(s, 'No room to drop the key here', '这里放不下钥匙');

@@ -730,3 +730,31 @@ test('the plate prompt and plate rods draw in both languages', () => {
       assertLanguage(drawn, lang, `plate ${n}`);
     }
 });
+test('a key dropped while straddling a plate and a deck lands on the plate', () => {
+  const { g } = open(21),
+    step = (held = [], pressed = []) => g.update(1 / 60, input(held, pressed)),
+    centre = () => g.getState().player.x + 7;
+  while (centre() > 50) step(['ArrowLeft']);
+  while (centre() < 50) step(['ArrowRight']);
+  step([], ['KeyZ']);
+  for (let i = 0; i < 20; i++) step();
+  assert.ok(g.getState().carryingKey);
+  while (centre() < 107) step(['ArrowRight']);
+  for (let i = 0; i < 60 * 3; i++) step();
+  while (centre() < 122) step(['ArrowRight']);
+  for (let i = 0; i < 30; i++) step();
+  let st = g.getState();
+  assert.equal(st.plates[0].pressed, 1);
+  assert.equal(st.bridges[0].phase, 'retracted', 'the lift came down beside the plate');
+  assert.ok(st.player.x + st.player.w > 120, 'the player overhangs the lift');
+  step([], ['KeyZ']);
+  for (let i = 0; i < 10; i++) step();
+  st = g.getState();
+  const key = st.keys[0];
+  assert.ok(key.state === 'floor' && key.x >= 94 && key.x + key.w <= 120, `key at ${key.x}`);
+  for (let i = 0; i < 60; i++) step(['ArrowLeft']);
+  for (let i = 0; i < 60 * 3; i++) step();
+  st = g.getState();
+  assert.equal(st.plates[0].pressed, 1, 'the key keeps the plate down');
+  assert.equal(st.bridges[0].phase, 'retracted');
+});

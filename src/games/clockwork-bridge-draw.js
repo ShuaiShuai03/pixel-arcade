@@ -219,11 +219,12 @@ function drawGearsAndPads(ctx, s) {
     }
   }
   for (const q of s.plates ?? []) {
+    // The plate is set into the floor, so feet and keys rest on its top. Weighted, it sinks a
+    // little and shows a down arrow; a free plate shows an up arrow.
     const down = q.pressed ? 2 : 0;
-    // A plate sinks when weighted and shows a down arrow; a free plate shows an up arrow.
-    fillRect(ctx, INK, q.x - 1, q.y - 5, q.w + 2, 5);
-    fillRect(ctx, q.pressed ? '#7be28a' : BRASS, q.x, q.y - 4 + down, q.w, 4 - down);
-    fillRect(ctx, q.pressed ? '#d6ffd6' : BRASS_LIGHT, q.x, q.y - 4 + down, q.w, 1);
+    fillRect(ctx, INK, q.x - 1, q.y, q.w + 2, 5);
+    fillRect(ctx, q.pressed ? '#7be28a' : BRASS, q.x, q.y + down, q.w, 4 - down);
+    fillRect(ctx, q.pressed ? '#d6ffd6' : BRASS_LIGHT, q.x, q.y + down, q.w, 1);
     const cx = Math.round(q.x + q.w / 2),
       ay = q.y - 14;
     fillRect(ctx, INK, cx - 5, ay - 1, 11, 8);

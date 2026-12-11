@@ -225,10 +225,10 @@ export const padUnder = (s) => {
 export const springUnder = (s) => {
   const p = s.player;
   if (!p.ground) return null;
-  const cx = p.x + p.w / 2;
+  // Any part of the runner's feet on the coil counts, so a jump from the very edge still springs.
   return (
     SPRINGS[s.course - 1].find(
-      (q) => cx >= q.x0 && cx <= q.x1 && Math.abs(p.y + p.h - q.y) <= EPS,
+      (q) => p.x + p.w > q.x0 + EPS && p.x < q.x1 - EPS && Math.abs(p.y + p.h - q.y) <= EPS,
     ) || null
   );
 };

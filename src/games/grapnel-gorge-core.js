@@ -152,7 +152,10 @@ export function snapAnchor(s, env) {
   s.broken[s.rope.id] = s.routeTime + REFORM_TIME;
   s.rope = null;
   // Aim at the best sound anchor still in reach, so one press of Space catches it.
-  const next = selected(s);
+  const sound = available(s)
+      .filter((q) => q.eligible && !q.brittle)
+      .sort((a, b) => Math.abs(a.x - s.player.x - 70) - Math.abs(b.x - s.player.x - 70))[0],
+    next = sound || selected(s);
   if (next) s.target = next.id;
   s.flash = { x: a.x, y: a.y, time: 0.65, type: 'snap' };
   s.lastEvent = 'snap';
