@@ -27,7 +27,7 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 | Memory Grove   | Remember free pairs, ordered pairs, and triples in three clearings      | 1       |
 | Pixel Rally    | Steer through traffic, collect coins, and reach the finish              | 1       |
 | Paddle Duel    | Win a seven-point match against a friend or the computer                | 1 or 2  |
-| Pinball Pocket | Launch three balls, work the flippers, and chase a high score           | 1       |
+| Pinball Pocket | Work the flippers, finish missions, and shoot the ramp for jackpots     | 1       |
 | Dungeon Dash   | Clear five chambers, collect keys, and reach the vault                  | 1       |
 | Bubble Pop     | Bank capsules, match symbols and drain groups across three air tables   | 1       |
 | Pixel Parkour  | Run through a three-lane rail yard, upgrade gear, and complete missions | 1       |
