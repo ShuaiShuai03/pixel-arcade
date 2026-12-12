@@ -90,7 +90,9 @@ export function reach(shape, x, y, w, h) {
 }
 
 // --- Board parsing --------------------------------------------------------------------------
-// Layout rows: '.' tile, 'L' locked tile (changed by neighbours, never pressed), '#' hole.
+// Layout rows: '.' tile, 'L' locked tile (changed by neighbours, never pressed), '#' hole, and on
+// three-phase boards 'R' a reverse tile: pressable, but every press that reaches it turns it one
+// phase back instead of on (in the modular arithmetic below, a step of phases - 1).
 // Target rows: a phase digit per tile and '#' for each hole.
 // The start is the target with the `scramble` presses taken back out: [x, y, count] triples.
 // So every board is solvable by construction, and the solver finds its true minimum.
@@ -109,7 +111,8 @@ export function parseBoard(def) {
   layout.forEach((row, y) => {
     if (row.length !== w || targetRows[y]?.length !== w) throw new Error(`Board ${name} is ragged`);
     [...row].forEach((ch, x) => {
-      if (!'.L#'.includes(ch)) throw new Error(`Unknown layout symbol "${ch}"`);
+      if (!'.L#R'.includes(ch)) throw new Error(`Unknown layout symbol "${ch}"`);
+      if (ch === 'R' && phases !== 3) throw new Error(`Board ${name} reverses on two phases`);
       const shape = shapeRows ? shapeRows[y][x] : def.shape;
       if (ch !== '#' && !SHAPE_KEYS.includes(shape)) throw new Error(`Unknown shape "${shape}"`);
       const digit = targetRows[y][x];
@@ -117,7 +120,12 @@ export function parseBoard(def) {
         throw new Error(`Board ${name} target and holes differ`);
       const phase = ch === '#' ? 0 : Number(digit);
       if (!(phase >= 0 && phase < phases)) throw new Error(`Board ${name} has a bad target phase`);
-      cells.push({ hole: ch === '#', locked: ch === 'L', shape: ch === '#' ? null : shape });
+      cells.push({
+        hole: ch === '#',
+        locked: ch === 'L',
+        reverse: ch === 'R',
+        shape: ch === '#' ? null : shape,
+      });
       target.push(phase);
     });
   });
@@ -129,13 +137,15 @@ export function parseBoard(def) {
           .filter((j) => !cells[j].hole)
           .sort((a, b) => a - b),
   );
+  // How far one press turns each tile: one phase on, or one back on a reverse tile.
+  const turn = cells.map((c) => (c.reverse ? phases - 1 : 1));
   const start = [...target];
   for (const [x, y, n] of scramble) {
     const i = y * w + x;
     if (!cells[i] || cells[i].hole || cells[i].locked)
       throw new Error(`Board ${name} scrambles ${x},${y}`);
     if (!(n >= 1 && n < phases)) throw new Error(`Board ${name} scramble count ${n}`);
-    for (const j of influence[i]) start[j] = (start[j] + phases * 4 - n) % phases;
+    for (const j of influence[i]) start[j] = (start[j] + phases * 4 - n * turn[j]) % phases;
   }
   const board = {
     name: { en: def.name[0], zh: def.name[1] },
@@ -147,6 +157,7 @@ export function parseBoard(def) {
     target,
     start,
     influence,
+    turn,
     scramble: scramble.map(([x, y, n]) => [x, y, n]),
     mixed: Boolean(shapeRows),
     slack: def.slack ?? null,
@@ -182,7 +193,7 @@ function prepare(board) {
     line[n + r] = 1;
     return line;
   });
-  cols.forEach((j, c) => board.influence[j].forEach((i) => (M[rowOf.get(i)][c] = 1)));
+  cols.forEach((j, c) => board.influence[j].forEach((i) => (M[rowOf.get(i)][c] = board.turn[i])));
   const pivots = [];
   let rank = 0;
   for (let c = 0; c < n && rank < m; c++) {
@@ -272,10 +283,12 @@ export const isMatched = (board, cells) => cells.every((v, i) => v === board.tar
 export const mismatches = (board, cells) => cells.filter((v, i) => v !== board.target[i]).length;
 export const pressable = (board, i) => !board.cells[i].hole && !board.cells[i].locked;
 
-// A press adds one phase to the whole influence set; undo takes it back out.
+// A press turns the whole influence set one phase (a reverse tile one phase back); undo takes it
+// back out.
 export function pressed(board, cells, i, step = 1) {
   const out = [...cells];
-  for (const j of board.influence[i]) out[j] = (out[j] + step + board.phases) % board.phases;
+  const p = board.phases;
+  for (const j of board.influence[i]) out[j] = (out[j] + step * board.turn[j] + 2 * p) % p;
   return out;
 }
 

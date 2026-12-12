@@ -5,7 +5,7 @@ import { RULES, SHAPE_NAMES, reach } from './phase-tiles-rules.js';
 const CELL = RULES.cell;
 const GRID_TOP = 44;
 const GRID_AREA_H = 248;
-export const MENU = Object.freeze({ x: 16, y: 66, w: 56, h: 44 });
+export const MENU = Object.freeze({ x: 16, y: 58, w: 56, h: 44 });
 const DX = [1, 0, -1, 0];
 const DY = [0, 1, 0, -1];
 
@@ -128,7 +128,19 @@ function drawTile(ctx, s, i, x, y, matched) {
   drawTargetMark(ctx, x + 5, y + 5, 7, board.target[i]);
   if (matched) drawFrame(ctx, x + 2, y + 2, CELL - 4, 2, C.good);
   if (cell.locked) drawLock(ctx, x + 23, y + 23);
+  if (cell.reverse) drawReverse(ctx, x + 22, y + 23);
   if (board.mixed) drawShape(ctx, cell.shape, x + 3, y + 23, 2, '#f1edff', '#ffffff');
+}
+
+// A reverse tile: a small hooked arrow pointing back, in the bottom right corner (where a locked
+// tile has its padlock; a reverse tile is never locked).
+export function drawReverse(ctx, x, y) {
+  rect(ctx, x, y, 11, 9, C.ink);
+  rect(ctx, x + 3, y + 2, 6, 1, '#ffd36e');
+  rect(ctx, x + 8, y + 2, 1, 5, '#ffd36e');
+  rect(ctx, x + 3, y + 6, 6, 1, '#ffd36e');
+  rect(ctx, x + 2, y + 5, 1, 3, '#ffd36e');
+  rect(ctx, x + 1, y + 6, 1, 1, '#ffd36e');
 }
 
 function drawArrow(ctx, cx, cy, dir, color) {
@@ -159,7 +171,8 @@ function drawCursor(ctx, s, o, previewSet) {
   for (const j of previewSet) {
     const px = o.x + (j % s.board.w) * CELL;
     const py = o.y + Math.floor(j / s.board.w) * CELL;
-    const next = (s.cells[j] + 1) % s.board.phases;
+    // (a reverse tile previews the phase before its own: a press turns it back)
+    const next = (s.cells[j] + s.board.turn[j]) % s.board.phases;
     drawFrame(ctx, px + 1, py + 1, CELL - 2, 2, C.preview);
     rect(ctx, px + 10, py + 10, 16, 16, C.ink);
     rect(ctx, px + 11, py + 11, 14, 14, C.phase[next]);
@@ -320,5 +333,5 @@ export function drawMenu(ctx, s, lang, boards) {
     text(ctx, String(n), x + MENU.w / 2, y + 14, open ? C.text : '#3a3666', 14, 'center');
   });
   const pick = boards[s.menu.sel - 1];
-  text(ctx, pick.name[lang], 240, 262, C.text, 12, 'center');
+  text(ctx, pick.name[lang], 240, 290, C.text, 12, 'center');
 }
