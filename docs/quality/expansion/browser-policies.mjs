@@ -620,4 +620,53 @@ export const POLICIES = {
       await io.hold(pick(['ArrowLeft', 'ArrowRight']), 400);
     },
   },
+  stacksmith: {
+    // Job 23 (the first glass crate) opens from the saved progress. Blind dropping without
+    // letting the swing die down tips the loads off the stack until the tries run out.
+    seconds: 300,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Job 32\/32 Glass Hall/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.hold(pick(['ArrowLeft', 'ArrowRight']), 300 + (tick % 3) * 200);
+      await io.press('Space');
+      if (tick % 4 === 0) await io.press('KeyX');
+      await io.wait(600);
+    },
+  },
+  'traffic-conductor': {
+    // Shift 21 (the first level crossing) opens from the saved progress. Signals left alone, or
+    // flipped blindly, break the wait limits and strikes end the shift.
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Shift 30\/30 {2}Out 0\/\d+ {2}Strikes 0\/3/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 3 === 0) await io.press(pick(['ArrowLeft', 'ArrowRight']));
+      if (tick % 4 === 0) await io.press('Space');
+      if (tick % 9 === 0) await io.press('KeyX');
+      await io.wait(500);
+    },
+  },
+  'mirror-lab': {
+    // Room 23 (the first colour filter) has no turn budget, so blind turning never loses: the
+    // session turns mirrors blind for a fixed time and must stay error-free.
+    seconds: 150,
+    endless: true,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Room 32\/32 · Turns 0\/13 · Lit 0\/\d/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']));
+      await io.press('Space');
+      if (tick % 7 === 0) await io.press('KeyZ');
+      await io.wait(250);
+    },
+  },
 };

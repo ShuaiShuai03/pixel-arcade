@@ -1549,11 +1549,17 @@ test('draw: a pump drips while on and shows a shut valve bar while off; sauce is
   const s = shift(23);
   const near = (q) => Math.abs(q.x - cx(8)) <= 12 && Math.abs(q.y - cy(4)) <= 12;
   let rects = at(s);
-  assert.ok(rects.some((q) => q.fill === '#d0d4da' && near(q)), 'off: the valve bar');
+  assert.ok(
+    rects.some((q) => q.fill === '#d0d4da' && near(q)),
+    'off: the valve bar',
+  );
   assert.ok(!rects.some((q) => q.fill === '#c0392b' && near(q)));
   s.jn[0] = 1;
   rects = at(s);
-  assert.ok(rects.some((q) => q.fill === '#c0392b' && near(q)), 'on: a drip');
+  assert.ok(
+    rects.some((q) => q.fill === '#c0392b' && near(q)),
+    'on: a drip',
+  );
   assert.ok(!rects.some((q) => q.fill === '#d0d4da' && near(q)));
   place(s, 'bread', 12, 4, { sauce: true });
   rects = at(s);

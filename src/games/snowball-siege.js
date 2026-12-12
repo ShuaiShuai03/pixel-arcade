@@ -2371,10 +2371,7 @@ export const PROMPTS = freeze({
   pickup: ['Grab fruit and power-ups they drop', '拾取敌人掉落的水果和道具'],
   hurry: ['Linger and the Ember Wraith comes', '磨蹭的话余烬幽灵会来'],
   vent: ['Vents drop snowballs out of the floor', '格栅会让雪球掉出地板'],
-  coal: [
-    'Hot coals melt snow fast: hit foes once off them',
-    '炭火让雪化得快：等敌人离开炭火再打',
-  ],
+  coal: ['Hot coals melt snow fast: hit foes once off them', '炭火让雪化得快：等敌人离开炭火再打'],
   golem: ['Roll its minions into the Kiln Golem', '把小怪做成雪球撞向窑炉巨像'],
   wyrm: ['Roll a ball into the Wyrm when stunned', '飞蛇晕倒时用雪球撞它'],
   queen: ['Dodge the fire, roll balls at the Queen', '躲开火雨，用雪球撞女王'],

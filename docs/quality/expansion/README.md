@@ -60,9 +60,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 40  | Rail Switch       | levels    | 20 → 30               | Spring points that snap back after each train: re-flip them every time      | done (batch 14) |
 | 41  | Tilt Lab          | levels    | 22 → 32               | Warp tubes: a marble entering one mouth rolls out of its twin, same speed   | done (batch 14) |
 | 42  | Snowball Siege    | levels    | 30 → 40 floors        | Hot coals that melt snowed foes and resting snowballs fast                  | done (batch 14) |
-| 43  | Stacksmith        | levels    | 22                    |                                                                             | remaining       |
-| 44  | Traffic Conductor | levels    | 20                    |                                                                             | remaining       |
-| 45  | Mirror Lab        | levels    | 22                    |                                                                             | remaining       |
+| 43  | Stacksmith        | levels    | 22 → 32               | Glass crates: light, but crack under more than 14 t resting on one crate    | done (batch 15) |
+| 44  | Traffic Conductor | levels    | 20 → 30               | Level crossings: barriers close an exit road while each train passes        | done (batch 15) |
+| 45  | Mirror Lab        | levels    | 22 → 32               | Blue and gold filters: tinted sensors light only to their own colour        | done (batch 15) |
 | 46  | Circuit Weaver    | levels    | 24                    |                                                                             | remaining       |
 | 47  | Tide Lock         | levels    | 22                    |                                                                             | remaining       |
 | 48  | Phase Tiles       | levels    | 26                    |                                                                             | remaining       |
