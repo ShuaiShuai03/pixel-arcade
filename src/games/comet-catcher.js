@@ -475,7 +475,7 @@ const LEVEL_DEFS = [
     0,
     [ride(80, 200, 3, { sizes: [1] }, 40, 3), ride(280, 400, 3, { sizes: [2, 3] }, 40, 3)],
     {
-      xs: [150, 320, 230, 130, 350, 210, 300, 180, 260, 330],
+      xs: [150, 320, 230, 130, 350, 210, 300, 180, 260, 330, 240, 160],
       size: [1, 2, 1, 3],
       vx: [0, 90, -90],
       heat: [20, 20, 95],
@@ -801,7 +801,9 @@ function think(s) {
     const b = holdBin(target);
     const m = meet(target);
     const bx = m.here.x;
-    const here = Math.abs(net.x - bx) <= R.reach - 4;
+    // A moving cart is met at its stop: a net that only overtakes it on the way is not "here".
+    const within = (x) => Math.abs(net.x - x) <= R.reach - 4;
+    const here = within(bx) && (!m.here.moving || within(m.x));
     const accItems = items.filter((i) => accepts(b, i));
     const hotHere = accItems.some((i) => i.heat > R.safeHeat);
     // A resting bin that stays long enough to cool the load beside it.
@@ -851,7 +853,13 @@ function lineCandidate(s) {
 function updateLine(s) {
   const next = lineCandidate(s);
   if (s.line && next[0] === s.line.en) return;
-  if (s.line && s.line.age < R.promptHold) return;
+  // An unload line drops at once when no bin is in reach any more, so X is never asked for
+  // over nothing (a cart can roll out from under a waiting net).
+  const stale =
+    s.line?.en === PROMPTS.unload[0] &&
+    !s.menu &&
+    !LEVELS[s.level].bins.some((b) => Math.abs(binAt(b, s.clock).x - s.net.x) <= R.reach);
+  if (s.line && s.line.age < R.promptHold && !stale) return;
   s.line = { en: next[0], zh: next[1], age: 0 };
 }
 

@@ -1784,6 +1784,26 @@ test('the guide sends a full net to the next stop of a riding cart, then says wa
     assert.ok(p.en.length <= 50 && p.zh.length <= 30);
 });
 
+test('a net that overtakes a riding cart is not told to unload, and a held unload line drops once no bin is in reach', () => {
+  const s = shuttleState(23, 6, [{}, {}, {}, {}]);
+  s.ticks = 5;
+  advance(s, 1 / 60, input(), noop);
+  let st = snapshotOf(s);
+  assert.ok(st.bins[0].moving);
+  s.net.x = Math.round(st.bins[0].x); // right over the cart, far from its next stop
+  s.ticks = 5;
+  advance(s, 1 / 60, input(), noop);
+  st = snapshotOf(s);
+  assert.doesNotMatch(st.prompt.en, /Unload/);
+  assert.match(st.prompt.en, /Meet the moving bin/);
+  // An unload line still inside its hold time is replaced at once when nothing is in reach.
+  s.line = { en: '[X] Unload into this bin', zh: '[X] 向这个收集箱卸货', age: 0 };
+  s.net.x = 40;
+  s.ticks = 5;
+  advance(s, 1 / 60, input(), noop);
+  assert.doesNotMatch(snapshotOf(s).prompt.en, /Unload/);
+});
+
 test('a shuttle is drawn on a rail with a post at each stop, wheels and an arrow while it rides', () => {
   const s = shuttleState(23, 6);
   const { rects } = drawPrepared(s);
