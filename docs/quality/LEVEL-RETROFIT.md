@@ -32,8 +32,10 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | comet-catcher    |             32 | `LEVEL_DEFS`     |   M    | expanded (expansion batch 13) |
 | conveyor-chef    |             32 | `SHIFTS`         |   M    | expanded (expansion batch 13) |
 | firefly-trail    |             34 | `MEADOWS`        |   M    | expanded (expansion batch 13) |
+| rail-switch      |             30 | `LEVELS`         |   M    | expanded (expansion batch 14) |
+| tilt-lab         |             32 | `LABS`           |   M    | expanded (expansion batch 14) |
 | river-hop        |             30 | `LEVELS`         |   S    | expanded (expansion batch 5)  |
-| snowball-siege   |             30 | `FLOORS`         |   M    | done (batch 16)               |
+| snowball-siege   |             40 | `FLOORS`         |   M    | expanded (expansion batch 14) |
 | starbreaker      |             30 | `LEVELS`         |   M    | expanded (expansion batch 1)  |
 | meteor-drift     |             32 | `LEVELS`         |   M    | expanded (expansion batch 2)  |
 | ember-knights    |             30 | `STAGES`         |   M    | expanded (expansion batch 3)  |
@@ -53,4 +55,4 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 
 Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower; expansion batch 7 added ascent chains, embers and summit medals). Pixel Parkour is a separate project.
 
-Echo Hunter and Magnet Marauder shipped with 20 and 25 levels and were expanded in expansion batch 11; Frost Forge and Mimic Vault shipped with 22 levels and Orbit Gardener with 24, and all three were expanded in expansion batch 12. Comet Catcher and Conveyor Chef shipped with 22 levels and Firefly Trail with 24, and all three were expanded in expansion batch 13.
+Echo Hunter and Magnet Marauder shipped with 20 and 25 levels and were expanded in expansion batch 11; Frost Forge and Mimic Vault shipped with 22 levels and Orbit Gardener with 24, and all three were expanded in expansion batch 12. Comet Catcher and Conveyor Chef shipped with 22 levels and Firefly Trail with 24, and all three were expanded in expansion batch 13. Rail Switch shipped with 20 timetables, Tilt Lab with 22 labs and Snowball Siege with 30 floors, and all three were expanded in expansion batch 14.

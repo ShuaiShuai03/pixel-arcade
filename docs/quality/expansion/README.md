@@ -57,9 +57,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 37  | Comet Catcher     | levels    | 22 → 32               | Shuttle bins that ride a rail between two stops: meet the cart at its stop  | done (batch 13) |
 | 38  | Conveyor Chef     | levels    | 22 → 32               | Sauce pumps on the belt: X turns one on and what leaves it gets sauced      | done (batch 13) |
 | 39  | Firefly Trail     | levels    | 24 → 34               | Blinking fireflies, caught only while they glow; a dark one is startled     | done (batch 13) |
-| 40  | Rail Switch       | levels    | 20                    |                                                                             | remaining       |
-| 41  | Tilt Lab          | levels    | 22                    |                                                                             | remaining       |
-| 42  | Snowball Siege    | levels    | 30 floors             |                                                                             | remaining       |
+| 40  | Rail Switch       | levels    | 20 → 30               | Spring points that snap back after each train: re-flip them every time      | done (batch 14) |
+| 41  | Tilt Lab          | levels    | 22 → 32               | Warp tubes: a marble entering one mouth rolls out of its twin, same speed   | done (batch 14) |
+| 42  | Snowball Siege    | levels    | 30 → 40 floors        | Hot coals that melt snowed foes and resting snowballs fast                  | done (batch 14) |
 | 43  | Stacksmith        | levels    | 22                    |                                                                             | remaining       |
 | 44  | Traffic Conductor | levels    | 20                    |                                                                             | remaining       |
 | 45  | Mirror Lab        | levels    | 22                    |                                                                             | remaining       |

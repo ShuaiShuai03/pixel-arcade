@@ -577,4 +577,47 @@ export const POLICIES = {
       await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 450);
     },
   },
+  'rail-switch': {
+    // Timetable 21 (the first spring point) opens from the saved progress. Blind flipping of
+    // whichever junction is selected sends trains the wrong way, so strikes end the shift.
+    seconds: 300,
+    progress: 21,
+    lastLevel: 30,
+    lastLevelPattern: /Timetable 30\/30 {2}Delivered 0\/15 {2}Strikes 0\/3/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 2 === 0) await io.press(pick(['ArrowLeft', 'ArrowRight']));
+      await io.press('Space');
+      await io.wait(450);
+    },
+  },
+  'tilt-lab': {
+    // Lab 23 (the first warp tube) opens from the saved progress. Blind tilting rolls the marble
+    // into the holes scattered off the route until its lives run out.
+    seconds: 300,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Lab 32\/32 Warp Finale/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 500);
+    },
+  },
+  'snowball-siege': {
+    // Floor 31 (the first hot coals) opens from the saved progress. Blind running, jumping and
+    // throwing meets the walkers and the Ember Wraith until the lives run out.
+    seconds: 400,
+    progress: 31,
+    lastLevel: 40,
+    lastLevelPattern: /Floor 40\/40 · Lives 5/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 2 === 0) await io.press('KeyX');
+      if (tick % 3 === 0) await io.press('ArrowUp');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight']), 400);
+    },
+  },
 };
