@@ -10,7 +10,7 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 
 | Game           | What you play                                                            | Players |
 | -------------- | ------------------------------------------------------------------------ | ------- |
-| Snowball Siege | Freeze, deliberately kick, and clear six frostbound chambers             | 1       |
+| Snowball Siege | Snow foes and roll them across forty floors, some glowing with hot coals | 1       |
 | Ember Knights  | Duel thirty castle champions over fire grates, or a friend best of three | 1 or 2  |
 | Bomb Garden    | Bomb through thirty-two gardens of crates and regrowing hedges           | 1 or 2  |
 | Iron Bastion   | Defend a beacon across 34 fields, banking shells off ricochet plates     | 1       |
