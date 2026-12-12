@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Run a rail yard through 20 timetables. Trains leave their portals on schedule and each must reach the platform that shows its own colour and cargo symbol. Arrow keys select a junction, Space or Enter flips it (a junction is locked while a train is on it) and X previews the route of the next train to use the selected junction. Set the points before the train arrives: a train sent to the wrong platform, two trains meeting head-on or on a crossing, or a fast train catching a slow one each cost a strike, and the third strike ends the timetable. Deliver the quota to clear a timetable: Spare shows how many more trains you can still lose, and every strike is explained on screen. A train that circles a loop for more than 2 minutes is written off as late and costs a strike too. Loops, passing loops, timed signals and express trains join in later, and from timetable 13 on the dispatcher calls a flip only 2 to 3 seconds before it is due, so read the board ahead. You can also tap a junction: once to select it, again to flip it.',
-    zh: '在 20 张时刻表里调度铁路编组场。列车按时刻表从入口出发，必须开到标有自己颜色和货物符号的站台。方向键选择道岔，空格或回车扳动道岔（有列车在上面时道岔会锁定），X 键预览下一列经过选中道岔的列车的路线。要在列车到达前扳好道岔：开错站台、两列车迎面相撞或在交叉口相撞、快车追尾慢车，每次都扣一次失误，三次失误则本张时刻表失败。送达指定数量即可过关：屏幕上的“余量”表示还能损失几列车，每次失误都会说明原因。列车在环线上绕行超过 2 分钟会被撤销，同样扣一次失误。后面会出现环线、会让线、定时信号灯和特快列车，从第 13 张时刻表起，调度员只在道岔该扳前 2 到 3 秒才报出，要提前看懂线路。也可以直接点按道岔：点一次选中，再点一次扳动。',
+    en: 'Run a rail yard through 30 timetables. Trains leave their portals on schedule and each must reach the platform that shows its own colour and cargo symbol. Arrow keys select a junction, Space or Enter flips it (a junction is locked while a train is on it) and X previews the route of the next train to use the selected junction. Set the points before the train arrives: a train sent to the wrong platform, two trains meeting head-on or on a crossing, or a fast train catching a slow one each cost a strike, and the third strike ends the timetable. Deliver the quota to clear a timetable: Spare shows how many more trains you can still lose, and every strike is explained on screen. A train that circles a loop for more than 2 minutes is written off as late and costs a strike too. Loops, passing loops, timed signals and express trains join in later, and from timetable 13 on the dispatcher calls a flip only 2 to 3 seconds before it is due, so read the board ahead. From timetable 21 pink coils mark spring points: they snap back to their rest setting as soon as each train has passed, so flip them again for every train that needs the other way. You can also tap a junction: once to select it, again to flip it.',
+    zh: '在 30 张时刻表里调度铁路编组场。列车按时刻表从入口出发，必须开到标有自己颜色和货物符号的站台。方向键选择道岔，空格或回车扳动道岔（有列车在上面时道岔会锁定），X 键预览下一列经过选中道岔的列车的路线。要在列车到达前扳好道岔：开错站台、两列车迎面相撞或在交叉口相撞、快车追尾慢车，每次都扣一次失误，三次失误则本张时刻表失败。送达指定数量即可过关：屏幕上的“余量”表示还能损失几列车，每次失误都会说明原因。列车在环线上绕行超过 2 分钟会被撤销，同样扣一次失误。后面会出现环线、会让线、定时信号灯和特快列车，从第 13 张时刻表起，调度员只在道岔该扳前 2 到 3 秒才报出，要提前看懂线路。从第 21 张时刻表起，粉色线圈标出弹簧道岔：每列车开过后它会立刻弹回原位，所以每列要走另一边的车都得重新扳动。也可以直接点按道岔：点一次选中，再点一次扳动。',
   },
   keys: [
     { label: { en: 'Select a junction', zh: '选择道岔' }, keys: 'Arrows / WASD' },
@@ -63,10 +63,11 @@ export const RULES = Object.freeze({
   introTime: 4.5,
   msgTime: 1.2,
   wreckTime: 1.2,
+  snapTime: 0.6,
   ghostStep: 1 / 40,
   planSpan: 400,
   planSlip: 0.1,
-  menuCols: 5,
+  menuCols: 6,
   tapReach: 1.2,
   scoreDeliver: 100,
   scoreExpress: 50,
@@ -195,6 +196,7 @@ export function compileLevel(def, index = 0) {
           stem,
           br: t.br,
           init: def.init?.[t.ch] ?? 0,
+          spring: (def.spring ?? '').includes(t.ch),
         });
       }
     } else if (t.ch === '=' || t.ch === '!') {
@@ -209,6 +211,8 @@ export function compileLevel(def, index = 0) {
     }
   }
   if (sigs.length !== (def.sig?.length ?? 0)) fail('signal timings do not match signal tiles');
+  for (const id of def.spring ?? '')
+    if (!junctions.some((j) => j.id === id)) fail(`spring ${id} is not a junction`);
   const trains = def.trains
     .map(([t, p, d, k, need = ''], i) => {
       if (portals[p] === undefined || platforms[d] === undefined)
@@ -300,6 +304,8 @@ function newWorld(L, timetable = L.trains) {
     L,
     t: 0,
     sw: L.junctions.map((j) => j.init),
+    // Spring points a train has just taken: they snap back to their rest setting once clear.
+    sprung: L.junctions.map(() => false),
     trains: timetable.map((d, i) => ({
       i,
       d,
@@ -411,6 +417,7 @@ function arrive(w, tr, log) {
     const b = w.rec && seq ? Number(seq[Math.min(pass, seq.length - 1)]) : w.sw[ji];
     w.rec?.push({ j: ji, tr: tr.i, n: pass, eta: w.t, need: b });
     tr.pc[ji] = pass + 1;
+    if (L.junctions[ji].spring && w.sprung) w.sprung[ji] = true;
     return b;
   };
   tr.to = tile.arms[exitDir(tile, entry, pick)];
@@ -509,6 +516,19 @@ function stepWorld(w, dt, real, log) {
     moveTrain(w, tr, dt, log);
   }
   if (real) collisions(w, log);
+  if (!w.rec) springBack(w, log);
+}
+
+// Spring points return to their rest setting as soon as the train that took them has cleared.
+function springBack(w, log) {
+  w.L.junctions.forEach((j, ji) => {
+    if (!w.sprung[ji] || locked(w, ji)) return;
+    w.sprung[ji] = false;
+    if (w.sw[ji] !== j.init) {
+      w.sw[ji] = j.init;
+      log?.push({ k: 'spring', j: ji });
+    }
+  });
 }
 
 // The dispatcher's plan: when every unfinished train will reach each facing junction and which
@@ -614,10 +634,9 @@ function jitteredTimetable(L, random) {
 }
 
 // True when the authored routes, run on this timetable, reach every platform with no strike.
-function runsClean(L, timetable) {
+export function runsClean(L, timetable = L.trains, log = [], rec = []) {
   const w = newWorld(L, timetable);
-  w.rec = [];
-  const log = [];
+  w.rec = rec;
   while (w.t < RULES.planSpan && w.trains.some(alive)) {
     stepWorld(w, STEP, true, log);
     if (log.some((e) => e.k !== 'spawn' && e.k !== 'deliver')) return false;
@@ -649,6 +668,7 @@ function loadLevel(s, index) {
   s.clear = 0;
   s.preview = false;
   s.wrecks = [];
+  s.snaps = [];
   s.msg = {
     en: `Timetable ${index + 1}: ${L.name[0]}`,
     zh: `第 ${index + 1} 张时刻表：${L.name[1]}`,
@@ -754,6 +774,8 @@ function tick(s, emit) {
     const tr = w.trains[e.tr];
     if (e.k === 'spawn') {
       if (Math.abs((s.plan.spawn[e.tr] ?? w.t) - w.t) > RULES.planSlip) s.dirty = true;
+    } else if (e.k === 'spring') {
+      s.snaps.push({ j: e.j, age: 0 });
     } else if (e.k === 'deliver') {
       s.delivered++;
       s.stats.delivered++;
@@ -775,6 +797,8 @@ function tick(s, emit) {
     }
   }
   for (const k of s.wrecks) k.age += STEP;
+  for (const k of s.snaps) k.age += STEP;
+  s.snaps = s.snaps.filter((k) => k.age < RULES.snapTime);
   s.wrecks = s.wrecks.filter((k) => k.age < RULES.wreckTime);
   if (s.strikes >= RULES.lives) lose(s, 'strikes');
   else if (s.delivered >= s.L.quota) clearLevel(s, emit);
@@ -784,7 +808,8 @@ function tick(s, emit) {
 function clearLevel(s, emit) {
   s.stats.cleared++;
   s.score += RULES.scoreClear + (RULES.lives - s.strikes) * RULES.scoreLife;
-  saveLevel(s.progress, Math.min(s.levels.length, s.level + 2));
+  // A finished campaign stores one past the end, so a later expansion opens its first new level.
+  saveLevel(s.progress, s.level + 2);
   emit('win');
   if (s.level + 1 >= s.levels.length) {
     s.phase = 'won';
@@ -887,7 +912,7 @@ function menuInput(s, input, emit) {
   }
 }
 
-export const MENU = Object.freeze({ x: 60, y: 70, w: 72, h: 44 });
+export const MENU = Object.freeze({ x: 60, y: 48, w: 60, h: 40 });
 function menuCellAt(px, py) {
   const col = Math.floor((px - MENU.x) / MENU.w);
   const row = Math.floor((py - MENU.y) / MENU.h);
@@ -1013,6 +1038,8 @@ export function snapshotOf(s) {
       exit: DIR_NAME[j.br[w.sw[i]]],
       locked: locked(w, i),
       selected: i === s.sel,
+      spring: j.spring,
+      rest: DIR_NAME[j.br[j.init]],
     })),
     signals: L.sigs.map((g) => ({ x: g.x, y: g.y, green: signalGreen(g, w.t) })),
     portals: Object.entries(L.portals).map(([id, cell]) => ({
@@ -1134,6 +1161,17 @@ function drawTile(ctx, s, t, tick) {
     const off = ji >= 0 && d !== t.stem && d !== t.br[s.w.sw[ji]];
     drawArm(ctx, x, y, d, off ? '#5b5f68' : '#d5d9e0');
   });
+  if (ji >= 0 && s.L.junctions[ji].spring) {
+    // Spring points carry a pink coil in the corner: they snap back after every train.
+    for (const [cx, cy, w] of [
+      [1, 1, 4],
+      [4, 2, 1],
+      [1, 3, 4],
+      [1, 4, 1],
+      [1, 5, 4],
+    ])
+      box(ctx, '#ff7eb6', x + cx, y + cy, w, 1);
+  }
   if (t.kind === 'platform') {
     const k = Number(t.ch) - 1;
     box(ctx, '#10151d', x + 2, y + 2, 12, 12);
@@ -1311,6 +1349,19 @@ export function drawGame(ctx, s, env) {
     const r = 4 + Math.floor(k.age * 10);
     box(ctx, k.age < 0.6 ? '#ffd36e' : '#e5484d', px(k.x) - r, py(k.y) - 1, r * 2, 2);
     box(ctx, k.age < 0.6 ? '#ffd36e' : '#e5484d', px(k.x) - 1, py(k.y) - r, 2, r * 2);
+  }
+  for (const k of s.snaps) {
+    const q = s.L.junctions[k.j];
+    const r = 9 + Math.floor(k.age * 10);
+    const cx = px(q.x) + 8;
+    const cy = py(q.y) + 8;
+    for (const [dx, dy] of [
+      [-r, -1],
+      [r - 2, -1],
+      [-1, -r],
+      [-1, r - 2],
+    ])
+      box(ctx, '#ff7eb6', cx + dx, cy + dy, 2, 2);
   }
   drawHud(ctx, s, env);
   if (s.msg.age < s.msg.dur || s.clear > 0) {
@@ -2193,6 +2244,462 @@ export const LEVELS = [
       [101.75, 'b', '5', 'x', 'B:1 D:1 Z:1'],
       [103.25, 'a', '2', 's', 'A:1 B:0 G:1'],
       [118.5, 'a', '2', 'x', 'A:1 B:1 G:1 D:0'],
+    ],
+  },
+  // Timetables 21-30: spring points snap back after every train.
+  {
+    name: ['Spring Points', '弹簧道岔'],
+    tip: [
+      'A pink coil marks spring points: after each train they snap back to their rest setting, so flip them again for every train.',
+      '粉色线圈表示弹簧道岔：每列车开过后它会自动弹回原位，所以每列车都要重新扳动。',
+    ],
+    stem: { A: 'W' },
+    init: { A: 1 },
+    spring: 'A',
+    quota: 8,
+    horizon: 3,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '.............F-------2........',
+      '.............|................',
+      '.......a-----A-------1........',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '2', 'n', 'A:0'],
+      [9, 'a', '2', 'n', 'A:0'],
+      [14, 'a', '1', 's', 'A:1'],
+      [21, 'a', '2', 'n', 'A:0'],
+      [24, 'a', '2', 'n', 'A:0'],
+      [29, 'a', '1', 'n', 'A:1'],
+      [34, 'a', '1', 's', 'A:1'],
+      [41, 'a', '2', 'n', 'A:0'],
+      [44, 'a', '2', 'n', 'A:0'],
+    ],
+  },
+  {
+    name: ['Coil and Lever', '弹簧与拉杆'],
+    tip: [
+      'Only the coil springs back: junction B stays wherever you leave it.',
+      '只有带线圈的道岔会弹回：道岔 B 扳到哪里就停在哪里。',
+    ],
+    stem: { A: 'W', B: 'W' },
+    init: { A: 1, B: 0 },
+    spring: 'A',
+    horizon: 3,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '........F---------------3.....',
+      '........|.....................',
+      '....a---A-----B--------1......',
+      '..............|...............',
+      '..............L--------2......',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '3', 'n', 'A:0'],
+      [9, 'a', '2', 'n', 'A:1 B:1'],
+      [14, 'a', '3', 'n', 'A:0'],
+      [19, 'a', '1', 'n', 'A:1 B:0'],
+      [24, 'a', '3', 'n', 'A:0'],
+      [28, 'a', '3', 's', 'A:0'],
+      [33, 'a', '2', 'n', 'A:1 B:1'],
+      [38, 'a', '3', 'n', 'A:0'],
+      [43, 'a', '1', 'x', 'A:1 B:0'],
+    ],
+  },
+  {
+    name: ['Spring Siding', '弹簧侧线'],
+    tip: [
+      'The loop entry springs back to the main line, so every slow train needs its own flip into the loop.',
+      '侧线入口会弹回正线，所以每列慢车都要单独扳进侧线。',
+    ],
+    stem: { A: 'W', m: 'E', B: 'W' },
+    init: { A: 1 },
+    spring: 'A',
+    horizon: 3,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '.....F-----------7............',
+      '.....|...........|............',
+      '.a---A-----------m----B----1..',
+      '......................|.......',
+      '......................L----2..',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '1', 's', 'A:0 B:0'],
+      [9, 'a', '2', 'x', 'A:1 B:1'],
+      [13, 'a', '1', 'x', 'A:1 B:0'],
+      [19, 'a', '1', 'n', 'A:1 B:0'],
+      [22, 'a', '2', 's', 'A:0 B:1'],
+      [27, 'a', '1', 'x', 'A:1 B:0'],
+      [31, 'a', '2', 'x', 'A:1 B:1'],
+      [33, 'a', '1', 's', 'A:0 B:0'],
+      [38, 'a', '1', 'n', 'A:1 B:0'],
+      [46, 'a', '2', 's', 'A:0 B:1'],
+      [53, 'a', '2', 'x', 'A:1 B:1'],
+      [57, 'a', '1', 'x', 'A:1 B:0'],
+      [61, 'a', '1', 'n', 'A:1 B:0'],
+    ],
+  },
+  {
+    name: ['Spring Diamond', '弹簧菱形'],
+    tip: [
+      'Cross-town trains cannot wait. When one is due at the diamond, flip the spring to the bypass: it returns to the main line by itself.',
+      '横穿列车不会停。它快到菱形交叉口时，把弹簧道岔扳向绕行线，它会自己弹回正线。',
+    ],
+    stem: { P: 'W', m: 'E', Y: 'W' },
+    init: { Y: 1 },
+    spring: 'P',
+    horizon: 3,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '...........b..................',
+      '...........|..................',
+      '...........|..................',
+      '...........|..................',
+      '.a---P-----+-----m----Y----1..',
+      '.....|.....|.....|....|.......',
+      '.....|.....|.....|....L----3..',
+      '.....|.....2.....|............',
+      '.....|...........|............',
+      '.....L-----------J............',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '1', 'n', 'P:1 Y:0'],
+      [8.25, 'b', '2', 'n', ''],
+      [10, 'a', '3', 'x', 'P:0 Y:1'],
+      [16, 'a', '3', 'n', 'P:1 Y:1'],
+      [20.5, 'b', '2', 'x', ''],
+      [24, 'a', '3', 'n', 'P:0 Y:1'],
+      [31, 'a', '1', 'x', 'P:0 Y:0'],
+      [36, 'a', '1', 's', 'P:1 Y:0'],
+      [43.5, 'b', '2', 'n', ''],
+      [47.5, 'a', '3', 'x', 'P:0 Y:1'],
+      [50, 'a', '3', 'n', 'P:1 Y:1'],
+      [54.6, 'b', '2', 'x', ''],
+      [58, 'a', '3', 'n', 'P:0 Y:1'],
+    ],
+  },
+  {
+    name: ['Spring Meeting', '弹簧会车'],
+    tip: [
+      'One track, both ways. Both loop ends spring back to the main line: flip one of them for each train that must wait in the loop.',
+      '一条线路双向行车。会让线两端都会弹回正线：每列要进侧线等待的列车，都要扳动其中一个道岔。',
+    ],
+    stem: { q: 'E', A: 'W', B: 'E', r: 'W' },
+    init: { A: 1, B: 1 },
+    spring: 'AB',
+    quota: 11,
+    horizon: 3,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '...........................1..',
+      '...........F---------7.....|..',
+      '...........|.........|.....|..',
+      '.a--q------A---------B-----r-b',
+      '....|.........................',
+      '....2.........................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '1', 'n', 'A:1'],
+      [7, 'b', '2', 'n', 'B:0'],
+      [22, 'b', '2', 's', 'B:1'],
+      [25, 'a', '1', 'n', 'A:0'],
+      [48, 'a', '1', 'x', 'A:1'],
+      [50, 'b', '2', 'n', 'B:0'],
+      [66, 'b', '2', 'n', 'B:1'],
+      [68, 'a', '1', 'n', 'A:0'],
+      [84, 'a', '1', 's', 'A:1'],
+      [88, 'b', '2', 'x', 'B:0'],
+      [111, 'b', '2', 'n', 'B:1'],
+      [113, 'a', '1', 'x', 'A:0'],
+    ],
+  },
+  {
+    name: ['Spring Lamp', '弹簧信号灯'],
+    tip: [
+      'The lamp still holds cross trains, and the spring still snaps back: flip it again for every bypass train.',
+      '信号灯照样拦住横穿列车，弹簧道岔照样会弹回：每列走绕行线的车都要重新扳。',
+    ],
+    stem: { P: 'W', m: 'E', Y: 'W', Z: 'S' },
+    init: { P: 1, Y: 0, Z: 1 },
+    spring: 'P',
+    sig: [
+      [12, 5, 6],
+      [12, 5, 0],
+    ],
+    quota: 13,
+    horizon: 2,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '.......F---------7............',
+      '.......|.........|............',
+      '.......|.....2...|............',
+      '.......|.....|...|............',
+      '.......|.....Z--4|...3........',
+      '.......|.....|...|...|........',
+      '...a---P--=--+---m---Y----1...',
+      '.............|................',
+      '.............!................',
+      '.............|................',
+      '.............c................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'c', '4', 'n', 'Z:1'],
+      [6.75, 'c', '2', 's', 'Z:0'],
+      [9.5, 'a', '1', 's', 'P:1 Y:1'],
+      [14.5, 'a', '1', 'x', 'P:0 Y:1'],
+      [18.5, 'c', '4', 'n', 'Z:1'],
+      [23.5, 'c', '4', 'n', 'Z:1'],
+      [28, 'a', '3', 'n', 'P:1 Y:0'],
+      [30.25, 'a', '1', 's', 'P:1 Y:1'],
+      [34.75, 'a', '1', 'x', 'P:0 Y:1'],
+      [37.25, 'c', '2', 'x', 'Z:0'],
+      [42.25, 'a', '3', 'n', 'P:0 Y:0'],
+      [44.75, 'a', '1', 'n', 'P:0 Y:1'],
+      [48.5, 'c', '4', 'n', 'Z:1'],
+      [54, 'a', '3', 's', 'P:1 Y:0'],
+    ],
+  },
+  {
+    name: ['Spring Ladder', '弹簧梯线'],
+    tip: [
+      'Two coils on the ladder: A and G spring back to the straight road after every train.',
+      '梯线上有两个线圈：A 和 G 每过一列车都会弹回直行线。',
+    ],
+    stem: { A: 'W', m: 'E', B: 'W', q: 'E', G: 'W', n: 'E', D: 'W', r: 'E' },
+    init: { A: 1, B: 0, G: 0, D: 1 },
+    spring: 'AG',
+    quota: 13,
+    horizon: 3,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '...c-------n---D---------3....',
+      '...........|...|..............',
+      '...b---m---B---q---G-----2....',
+      '.......|...........|..........',
+      '...a---A-----------r-----1....',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'b', '1', 'n', 'B:1 G:1'],
+      [9.75, 'a', '1', 'x', 'A:0 B:1 G:1'],
+      [14.75, 'a', '3', 's', 'A:0 B:0 D:0'],
+      [17, 'c', '1', 'x', 'D:1 G:1'],
+      [22, 'a', '2', 'n', 'A:0 B:1 G:0'],
+      [26.25, 'b', '1', 'n', 'B:1 G:1'],
+      [28.75, 'a', '2', 'n', 'A:0 B:1 G:0'],
+      [32.25, 'b', '2', 's', 'B:1 G:0'],
+      [36.25, 'a', '2', 's', 'A:0 B:1 G:0'],
+      [42, 'b', '1', 's', 'B:1 G:1'],
+      [46.25, 'c', '2', 's', 'D:1 G:0'],
+      [51.5, 'c', '1', 's', 'D:1 G:1'],
+      [55.75, 'c', '1', 's', 'D:1 G:1'],
+      [58.5, 'a', '3', 's', 'A:0 B:0 D:0'],
+      [63.75, 'b', '2', 's', 'B:1 G:0'],
+    ],
+  },
+  {
+    name: ['Spring Rush', '弹簧高峰'],
+    tip: [
+      'Rush hour with a coil at B: let it carry the straight trains and flip it only for platform 2.',
+      '高峰时段，B 带线圈：直行列车交给它，只在去 2 号站台时扳动。',
+    ],
+    stem: { m: 'E', n: 'E', A: 'W', B: 'W', C: 'W' },
+    init: { A: 0, B: 0, C: 0 },
+    spring: 'B',
+    quota: 14,
+    horizon: 2.5,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '...............3.......F---4..',
+      '...............|.......|......',
+      '.c---------n---A---B---C---1..',
+      '...........|.......|..........',
+      '.b---7.....|.......2..........',
+      '.....|.....|..................',
+      '.a---m-----J..................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '2', 's', 'A:1 B:1'],
+      [8.5, 'c', '2', 'n', 'A:1 B:1'],
+      [14.25, 'b', '2', 'n', 'A:1 B:1'],
+      [17.25, 'b', '2', 'n', 'A:1 B:1'],
+      [22.5, 'c', '1', 's', 'A:1 B:0 C:1'],
+      [26, 'a', '2', 's', 'A:1 B:1'],
+      [30, 'b', '2', 's', 'A:1 B:1'],
+      [31.75, 'c', '2', 'n', 'A:1 B:1'],
+      [33.25, 'b', '3', 's', 'A:0'],
+      [35.25, 'b', '3', 's', 'A:0'],
+      [38.25, 'c', '3', 'n', 'A:0'],
+      [40.75, 'a', '4', 's', 'A:1 B:0 C:0'],
+      [44.5, 'b', '3', 's', 'A:0'],
+      [48.5, 'b', '2', 's', 'A:1 B:1'],
+      [51.25, 'b', '2', 's', 'A:1 B:1'],
+    ],
+  },
+  {
+    name: ['Spring Pass', '弹簧山口'],
+    tip: [
+      'Both climbs spring back to the valley road: each train over the pass needs its own flip.',
+      '两段上坡都会弹回山谷线路：每列翻越山口的车都要单独扳一次。',
+    ],
+    stem: { A: 'E', B: 'W', C: 'E', K: 'E', N: 'E', G: 'W', D: 'E' },
+    init: { A: 1, B: 0, C: 0, K: 1, N: 0, G: 1, D: 0 },
+    spring: 'BG',
+    quota: 11,
+    horizon: 2.5,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '.........1..2..F---7..........',
+      '......b--K--N--G---D--7.......',
+      '......................|.......',
+      '......a--A--B---C-----J.......',
+      '.........3..L---J.............',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'a', '1', 'x', 'B:0 D:1 N:1 K:0'],
+      [8.5, 'b', '3', 'x', 'G:0 C:1 A:0'],
+      [14.5, 'a', '2', 'n', 'B:1 D:1 N:0'],
+      [18.75, 'b', '3', 's', 'G:0 C:1 A:0'],
+      [23.25, 'a', '2', 'x', 'B:0 D:1 N:0'],
+      [32.5, 'b', '3', 'n', 'G:0 C:1 A:0'],
+      [37, 'b', '3', 's', 'G:1 C:1 A:0'],
+      [39.5, 'b', '3', 's', 'G:1 C:1 A:0'],
+      [42, 'b', '3', 's', 'G:1 C:1 A:0'],
+      [47.25, 'b', '3', 's', 'G:1 C:1 A:0'],
+      [51, 'b', '3', 's', 'G:1 C:1 A:0'],
+      [53.25, 'b', '3', 's', 'G:1 C:1 A:0'],
+      [62, 'b', '3', 's', 'G:1 C:1 A:0'],
+    ],
+  },
+  {
+    name: ['Spring Terminal', '弹簧总站'],
+    tip: [
+      'Lamps, loops and three coils: B, X and Z snap back, the rest stay put. Read the board early.',
+      '信号灯、环线加三个线圈：B、X、Z 会弹回，其余道岔保持不动。提前看清全局。',
+    ],
+    stem: { A: 'W', m: 'E', B: 'W', q: 'E', G: 'W', n: 'E', D: 'W', r: 'E', X: 'W', Z: 'W' },
+    init: { A: 1, X: 0, B: 1, G: 1, D: 1, Z: 1 },
+    spring: 'BXZ',
+    sig: [
+      [9, 5, 0],
+      [9, 5, 3],
+      [9, 5, 6],
+    ],
+    quota: 15,
+    horizon: 2.5,
+    map: [
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+      '........................5.....',
+      'c-------n---D-------=---Z---3.',
+      '........|...|.................',
+      'b---m---B---q---G---=-------2.',
+      '....|...........|.............',
+      'a---A-----------r---=---X---1.',
+      '........................4.....',
+      '..............................',
+      '..............................',
+      '..............................',
+      '..............................',
+    ],
+    trains: [
+      [4, 'c', '5', 's', 'D:0 Z:0'],
+      [6, 'a', '1', 'x', 'A:1 X:0'],
+      [8.5, 'a', '2', 'x', 'A:0 B:1 G:0'],
+      [13.5, 'b', '1', 'x', 'B:1 G:1 X:0'],
+      [17.5, 'a', '1', 's', 'A:1 X:0'],
+      [21.5, 'a', '3', 'n', 'A:0 B:0 D:0 Z:1'],
+      [23.75, 'c', '3', 's', 'D:0 Z:1'],
+      [28.5, 'a', '3', 's', 'A:0 B:0 D:0 Z:1'],
+      [32.25, 'c', '1', 'n', 'D:1 G:1 X:0'],
+      [38, 'b', '4', 'n', 'B:1 G:1 X:1'],
+      [43, 'a', '1', 'x', 'A:0 B:0 D:1 G:1 X:0'],
+      [46.75, 'a', '5', 'n', 'A:0 B:0 D:0 Z:0'],
+      [52.5, 'b', '4', 'x', 'B:1 G:1 X:1'],
+      [55.25, 'a', '4', 'x', 'A:1 X:1'],
+      [56.75, 'b', '5', 'n', 'B:0 D:0 Z:0'],
+      [61, 'b', '4', 'x', 'B:1 G:1 X:1'],
     ],
   },
 ];
