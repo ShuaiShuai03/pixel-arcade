@@ -22,11 +22,13 @@ import {
 } from '../src/games/phase-tiles.js';
 import { BOARD_DEFS } from '../src/games/phase-tiles-boards.js';
 import { SHAPE_NAMES } from '../src/games/phase-tiles-rules.js';
+import { C, MENU, drawReverse } from '../src/games/phase-tiles-draw.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 // The fewest presses each board needs, as recorded from the solver. A board edit must update it.
 const OPTIMAL = [
-  1, 2, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 12, 12, 13, 14,
+  1, 2, 4, 5, 5, 5, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 12, 12, 13, 14, 13, 14, 14,
+  15, 15, 16, 16, 17, 18, 19,
 ];
 const KEY_OF = { '→': 'ArrowRight', '←': 'ArrowLeft', '↑': 'ArrowUp', '↓': 'ArrowDown' };
 const CJK = /[一-鿿]/;
@@ -653,7 +655,8 @@ test('a press changes exactly the previewed influence set by one phase; holes ne
       const preview = before.preview.map((p) => p.y * board.w + p.x).sort((a, b) => a - b);
       const changed = now.map((v, k) => (v === was[k] ? -1 : k)).filter((k) => k >= 0);
       assert.deepEqual(changed, preview, `board ${level}: the press changes the previewed tiles`);
-      for (const k of preview) assert.equal(now[k], (was[k] + 1) % board.phases);
+      // (one phase on, or one back on a reverse tile)
+      for (const k of preview) assert.equal(now[k], (was[k] + board.turn[k]) % board.phases);
       assert.deepEqual(preview, [...board.influence[i]]);
       presses++;
     }
@@ -1118,8 +1121,8 @@ test('board select by tap: the first tap selects, the second starts, locked boar
   h.env.progress = { unlocked: () => 4, unlock() {} };
   const g = createGame(h.env);
   const tile = (n) => ({
-    x: 16 + ((n - 1) % RULES.menuCols) * 56 + 20,
-    y: 66 + Math.floor((n - 1) / RULES.menuCols) * 44 + 20,
+    x: MENU.x + ((n - 1) % RULES.menuCols) * MENU.w + 20,
+    y: MENU.y + Math.floor((n - 1) / RULES.menuCols) * MENU.h + 20,
     clicked: true,
   });
   g.update(1 / 60, input([], [], tile(2)));
@@ -1131,11 +1134,15 @@ test('board select by tap: the first tap selects, the second starts, locked boar
   g.update(1 / 60, input([], [], tile(2)));
   assert.equal(g.getState().menu, null);
   assert.equal(g.getState().level, 2);
-  assert.equal(menuCellAt(16, 66, BOARD_COUNT), 1);
-  assert.equal(menuCellAt(16 + 56 * 8, 66, BOARD_COUNT), -1);
+  assert.equal(menuCellAt(MENU.x, MENU.y, BOARD_COUNT), 1);
+  assert.equal(menuCellAt(MENU.x + MENU.w * 8, MENU.y, BOARD_COUNT), -1);
   assert.equal(
-    menuCellAt(16 + 56 * 2 + 1, 66 + 44 * 3 + 1, BOARD_COUNT),
+    menuCellAt(MENU.x + MENU.w * 2 + 1, MENU.y + MENU.h * 3 + 1, BOARD_COUNT),
     BOARD_COUNT >= 27 ? 27 : -1,
+  );
+  assert.equal(
+    menuCellAt(MENU.x + MENU.w * 4 + 1, MENU.y + MENU.h * 4 + 1, BOARD_COUNT),
+    37 <= BOARD_COUNT ? 37 : -1,
   );
   assert.equal(menuCellAt(0, 0, BOARD_COUNT), -1);
   assert.equal(menuCellAt(20, 10, BOARD_COUNT), -1);
@@ -1180,7 +1187,7 @@ test('progress is read safely: no store, junk values and a throwing store all st
   }
 });
 
-test('clearing a board unlocks the next one but never beyond the last', () => {
+test('clearing a board unlocks the next one, and the last stores one past it', () => {
   const { g, h } = open(3);
   playPlan(g, BOARDS[2]);
   idle(g, 1.2);
@@ -1188,7 +1195,8 @@ test('clearing a board unlocks the next one but never beyond the last', () => {
   const last = open(BOARD_COUNT);
   playPlan(last.g, BOARDS[BOARD_COUNT - 1]);
   idle(last.g, 3);
-  assert.deepEqual(last.h.calls, [BOARD_COUNT]);
+  // (a finished run stores one past the last board; reads clamp it)
+  assert.deepEqual(last.h.calls, [BOARD_COUNT + 1]);
 });
 
 // --- time, determinism and robustness --------------------------------------------------------
@@ -1661,8 +1669,8 @@ test('several mastery boards leave no spare press, and the others keep a small s
 });
 
 test('an exact board is still clearable at its budget, and one wasted press then an undo is forgiven', () => {
-  const { g, h } = open(26);
-  const board = BOARDS[25];
+  const { g, h } = open(BOARD_COUNT);
+  const board = BOARDS[BOARD_COUNT - 1];
   assert.equal(board.budget, board.optimal);
   const turns = plan(board);
   walkTo(g, turns[0].x, turns[0].y);
@@ -1744,4 +1752,140 @@ test('the ghost mark on a tile and the target card show the target phase as a ba
     ghost.map((r) => r.x - (o.x + 5)).sort((a, b) => a - b),
     [1, 3, 5],
   );
+});
+
+// ---------------------------------------------------------------------------------------------
+// Reverse tiles (boards 27 on)
+// ---------------------------------------------------------------------------------------------
+const tiny = (layout, phases = 3) =>
+  parseBoard({
+    name: ['Tiny', '小'],
+    tip: ['t', '提'],
+    phases,
+    shape: 'p',
+    layout,
+    target: layout.map((r) => r.replace(/[^#]/g, '0')),
+    scramble: [[0, 0, 1]],
+  });
+
+test('a reverse tile turns one phase back under any press, and only boards of three phases have them', () => {
+  assert.throws(() => tiny(['.R.'], 2), /reverses on two phases/);
+  const b = tiny(['.R.', '...']);
+  assert.ok(b.cells[1].reverse && !b.cells[0].reverse);
+  assert.deepEqual([...b.turn], [1, 2, 1, 1, 1, 1]);
+  // pressing the corner reaches the corner, the reverse tile beside it and the tile below
+  const after = pressed(b, [0, 0, 0, 0, 0, 0], 0);
+  assert.deepEqual(after, [1, 2, 0, 1, 0, 0]);
+  assert.deepEqual(pressed(b, after, 0, -1), [0, 0, 0, 0, 0, 0], 'undo takes it back out');
+  // the scramble was taken out the same way, so the start is one press of the corner away... back
+  assert.deepEqual(b.start, [2, 1, 0, 2, 0, 0]);
+  assert.equal(solveFrom(b, b.start).cost, 1);
+});
+
+test('the solver stays exact with reverse tiles: it matches a brute force over every press count', () => {
+  const b = parseBoard({
+    name: ['Brute', '穷举'],
+    tip: ['t', '提'],
+    phases: 3,
+    shape: 'p',
+    layout: ['R.R', '.R.', 'L.#'],
+    target: ['012', '201', '10#'],
+    scramble: [
+      [0, 0, 2],
+      [1, 1, 1],
+      [2, 0, 1],
+      [1, 2, 2],
+    ],
+  });
+  const spots = b.cells.map((c, i) => i).filter((i) => pressable(b, i));
+  let best = Infinity;
+  const counts = Array(spots.length).fill(0);
+  for (let code = 0; code < 3 ** spots.length; code++) {
+    let rest = code;
+    let cells = b.start;
+    let cost = 0;
+    spots.forEach((i, k) => {
+      counts[k] = rest % 3;
+      rest = Math.floor(rest / 3);
+      cost += counts[k];
+      for (let t = 0; t < counts[k]; t++) cells = pressed(b, cells, i);
+    });
+    if (isMatched(b, cells)) best = Math.min(best, cost);
+  }
+  assert.equal(solveFrom(b, b.start).cost, best);
+  assert.equal(b.optimal, best);
+});
+
+test('boards 27 on bring reverse tiles in alone, then mix them, and they change every answer', () => {
+  const rev = BOARDS.filter((b) => b.cells.some((c) => c.reverse));
+  assert.equal(rev.length, 10);
+  assert.equal(BOARDS.indexOf(rev[0]), 26);
+  assert.ok(!rev[0].mixed && rev[0].cells.every((c) => c.shape === 'p' && !c.hole && !c.locked));
+  const last = rev.at(-1);
+  assert.equal(last, BOARDS.at(-1));
+  assert.ok(last.mixed && last.cells.some((c) => c.hole) && last.cells.some((c) => c.locked));
+  // read as if no tile reversed, the board's best answer would not match it
+  for (const b of rev) {
+    const def = BOARD_DEFS[BOARDS.indexOf(b)];
+    const plain = parseBoard({
+      ...def,
+      layout: def.layout.map((r) => r.replaceAll('R', '.')),
+      scramble: [def.scramble[0]],
+    });
+    const naive = solveFrom(plain, b.start);
+    if (!naive) continue;
+    let cells = b.start;
+    naive.vector.forEach((n, i) => {
+      for (let t = 0; t < n; t++) cells = pressed(b, cells, i);
+    });
+    assert.equal(isMatched(b, cells), false, b.name.en);
+  }
+});
+
+test('the snapshot marks reverse tiles and the picture draws a back arrow on each', () => {
+  const { g } = open(27);
+  const st = g.getState();
+  const board = BOARDS[26];
+  assert.equal(
+    st.reverse.join('').split('R').length - 1,
+    board.cells.filter((c) => c.reverse).length,
+  );
+  const ctx = mockContext();
+  g.draw(ctx);
+  const rects = [];
+  drawReverse({ fillRect: (...a) => rects.push(a), set fillStyle(v) {} }, 0, 0);
+  assert.ok(rects.length >= 5);
+  assert.ok(JSON.stringify(open(1).g.getState().reverse).indexOf('R') < 0);
+});
+
+test('the press preview shows a reverse tile turning back, as the press will', () => {
+  const { g } = open(27);
+  const board = BOARDS[26];
+  const i = board.cells.findIndex((c) => c.reverse);
+  walkTo(g, i % board.w, Math.floor(i / board.w));
+  const st = g.getState();
+  const cells = decode(st.board);
+  assert.ok(st.preview.some((p) => p.y * board.w + p.x === i));
+  const fills = [];
+  let style = null;
+  const ctx = new Proxy(mockContext(), {
+    get(target, key) {
+      if (key === 'fillRect') return (...a) => fills.push([style, ...a]);
+      const v = target[key];
+      return typeof v === 'function' ? v.bind(target) : v;
+    },
+    set(target, key, value) {
+      if (key === 'fillStyle') style = value;
+      target[key] = value;
+      return true;
+    },
+  });
+  g.draw(ctx);
+  const o = layoutOf(board);
+  const px = o.x + (i % board.w) * RULES.cell + 11;
+  const py = o.y + Math.floor(i / board.w) * RULES.cell + 11;
+  const swatch = fills.find((f) => f[1] === px && f[2] === py && f[3] === 14 && f[4] === 14);
+  const back = pressed(board, cells, i)[i];
+  assert.equal(back, (cells[i] + 2) % 3);
+  assert.equal(swatch?.[0], C.phase[back]);
 });

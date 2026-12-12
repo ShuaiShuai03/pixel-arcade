@@ -257,8 +257,129 @@ const BOARD_DEFS = [
     ],
     { budget: 35 },
   ),
+  // Boards 25-34: gears.
+  board(
+    ['Gear Pair', '齿轮成对'],
+    ['Tiles with the same cog turn together', '同色齿轮的块会一起转动'],
+    [
+      'L3 L2 T2 L2 L1 L0 L3 L1',
+      'L0 L0 T2 L3 I1 T3 L1 I0',
+      'T1 T2 L3 L0b L3 L0 L1 .',
+      'S5E L1 K5E L2a I1 L0a L1b L3',
+      'L2 L2 I1 L3 I1 S9N K9N L3',
+    ],
+  ),
+  board(
+    ['Geared Detour', '齿轮绕行'],
+    ['The short way needs a turn its gear will not allow', '近路要的转法，齿轮不允许'],
+    [
+      '. I0 I0 L3 I1 I1 L2 S9S',
+      'L0 L1 L0 L3a L3 L1 L2a L3',
+      'T2 K9E L2 L2 L1 L2 L2b L2',
+      'L0 L0 I1 . . L2 L1 L1b',
+      'L0 L3 . L1 L2 S5E L3 K5N',
+    ],
+  ),
+  board(
+    ['Two Gears', '两组齿轮'],
+    ['Each press turns both tiles of a gear', '每按一次，齿轮上的两块一起转'],
+    [
+      'L0 L3a L2 L3 . L3 L0a L0',
+      'I0 K5N L1 L3 L3 I1 S9N T3',
+      'I1 L0 L1 L0 L3b L1b K9W L2',
+      'L3 L2 I1 I1 L3 L0 L2 L1',
+      'L1 S5N L0 . L3 L1 T3 L2',
+    ],
+  ),
+  board(
+    ['Gear Budget', '齿轮预算'],
+    ['A gear turns two tiles for one press: count them', '齿轮一次转两块：算好次数'],
+    [
+      '. I0 I0 L3 I1 I1 L2 S9S',
+      'L0 L1 L0 L3a L3 L1 L2a L3',
+      'T2 K9E L2 L2 L1 L2 L2b L2',
+      'L0 L0 I1 . . L2 L1 L1b',
+      'L0 L3 . L1 L2 S5E L3 K5N',
+    ],
+    { budget: 18 },
+  ),
+  board(
+    ['Three Volts, Three Gears', '三压三齿'],
+    ['The gears tie the three networks together', '齿轮把三张线网绑在一起'],
+    [
+      'L2 L1 L2 S5E L2 . K3S L1',
+      'L3 L0 K9S L3 I1 I0 L3 L3',
+      'L2 L1 L3 L1 L1a I0b L3 S3N',
+      '. L2 L1c L2a I0 L0 L3c K5W',
+      'L1 . L0 L2 T1 I1b T1 .',
+      'I1 I1 I0 L2 L2 S9N I0 L1',
+    ],
+  ),
+  board(
+    ['Wide Gears', '宽板齿轮'],
+    ['Nine columns, three gears, one way to wire them', '九列宽，三组齿轮，只有一种接法'],
+    [
+      '. L1 T0 T2 L2 L0 L1 K9S I0',
+      'L1 L2 L1 L3 I1 K5W T3 I1b L0',
+      'S5E L3a L0 I1b L1 S9S L0 L1 L2',
+      '. L2 T0 L0c L1 L1c L3a L0 L3',
+      'I1 K5E L3 L0 T3 L3 L3 L0 L0',
+    ],
+  ),
+  board(
+    ['Locked Gears', '锁与齿轮'],
+    ['Locks stay put; geared tiles never turn alone', '锁住的块不动，带齿轮的块不会单独转'],
+    [
+      'L1 I1 L3b K3S I1 L3 I1 . L0',
+      'I1 I1 L1 L3! K9E L3 L1 S5S T2',
+      'L3 L0a L2 L3 T1 I1c L2 L1 L1',
+      'L0 I0 L3a S9W I1 I1 I0 L1 I0!',
+      'I0 I1 L3 I0c I0 L3 I1 I0 I0!',
+      'T1 L1b S3W L0 L3 T2 L0 L0 K5N',
+    ],
+  ),
+  board(
+    ['Gearbox', '齿轮箱'],
+    ['Three voltages, and every gear crosses two networks', '三种电压，齿轮横跨不同线网'],
+    [
+      'L3 S3S T2 I1 L0 L0 I1 L3',
+      'I0 L0 I1 I0 L1a L1c S9W I0',
+      'T3 L0 L1 L0 L3 L3c L1 I1',
+      'L0 L1 L3a S5W . I1 K3S I0',
+      'L2 L1 L1 I0 I0 L0 L3 I0',
+      'L3 L3b K5W L1 I1 K9E I0 L2b',
+    ],
+  ),
+  board(
+    ['Tight Gears', '紧凑齿轮'],
+    ['Locks, gears and a tight budget', '锁、齿轮加上紧张的预算'],
+    [
+      '. I0 L3 L0 . L1 L1 I1 L1',
+      'L2 L2 K3N I1c T3 L0 L1 I1 I1',
+      'L3 S3E I0c L1 T3 I1 L2 S9W I1',
+      'T3 L2 L1a S5W L0 L2b L3a L2 L2',
+      'L3 I1 L0! I1! I1! L0b K5S I1 L3',
+      'L2 . I1 L3 I1 L3 L2 K9N T1',
+    ],
+    { budget: 29 },
+  ),
+  board(
+    ['Grand Gearwork', '齿轮大工坊'],
+    ['Gears, bridges, locks, three voltages and a budget', '齿轮、桥、锁、三种电压和预算'],
+    [
+      'L2a I0c I0 L2 K9E L0 L1 L0 L3',
+      'I0 L1 L3b X I0 X L0 I1 L3',
+      'I0! L1 L2d I1 T3 I1c K3N K9S L1',
+      'S5N I0 L0d L0a L2 L1 T1 L0 I1',
+      'L1! L3 L0 L2 L2 I0 X I1 L2',
+      'S3N I1 T0 L1 L2 S9E L1b L2 K5N',
+    ],
+    { budget: 32 },
+  ),
   // END BOARDS
 ];
 
 export const BOARDS = deepFreeze(BOARD_DEFS.map(parseBoard));
+// The source rows of every board, for tools and tests that rebuild a board.
+export const BOARD_ROWS = deepFreeze(BOARD_DEFS.map((d) => d.rows.slice()));
 export const BOARD_COUNT = BOARDS.length;

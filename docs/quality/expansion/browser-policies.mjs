@@ -669,4 +669,51 @@ export const POLICIES = {
       await io.wait(250);
     },
   },
+  'circuit-weaver': {
+    // Board 25 (the first gears) has no press budget, so blind turning never loses: the session
+    // turns tiles blind for a fixed time and must stay error-free.
+    seconds: 150,
+    endless: true,
+    progress: 25,
+    lastLevel: 34,
+    lastLevelPattern: /Gears, bridges, locks, three voltages and a budget/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']));
+      await io.press('Space');
+      if (tick % 9 === 0) await io.press('KeyZ');
+      await io.wait(250);
+    },
+  },
+  'tide-lock': {
+    // Lock 23 (the first cargo quay): blind valve and gate toggling for a fixed time. It may sink
+    // the fleet (a loss) or simply run out the clock; either way the page must stay error-free.
+    seconds: 150,
+    endless: true,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Lock 32\/32 Grand Exchange/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'KeyX', 'Space', 'Space']));
+      await io.wait(400);
+    },
+  },
+  'phase-tiles': {
+    // Board 27 (the first reverse tiles) allows two spare presses: blind pressing runs out of
+    // presses and loses the board.
+    seconds: 150,
+    progress: 27,
+    lastLevel: 36,
+    lastLevelPattern: /Board 36\/36 · Presses 0\/19/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']));
+      await io.press('Space');
+      await io.wait(250);
+    },
+  },
 };
