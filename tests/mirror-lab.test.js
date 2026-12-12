@@ -17,11 +17,14 @@ import {
   gridOrigin,
   cellAt,
   menuCellAt,
+  MENU,
 } from '../src/games/mirror-lab.js';
 import { harness, input, mockContext } from './harness.js';
 
 // The fewest turns each room needs, as recorded from the solver. A room edit must update this table.
-const OPTIMAL = [1, 2, 2, 2, 2, 4, 4, 4, 5, 5, 5, 6, 6, 5, 6, 6, 6, 7, 8, 8, 9, 10];
+const OPTIMAL = [
+  1, 2, 2, 2, 2, 4, 4, 4, 5, 5, 5, 6, 6, 5, 6, 6, 6, 7, 8, 8, 9, 10, 6, 5, 6, 6, 7, 8, 8, 9, 9, 11,
+];
 const TUTORIAL_ROOMS = 5; // rooms 1 to 5 teach the controls with 1 to 4 switches
 const KEY_OF = { '→': 'ArrowRight', '←': 'ArrowLeft', '↑': 'ArrowUp', '↓': 'ArrowDown' };
 
@@ -143,6 +146,14 @@ test('the rooms teach distinct ideas: ordered sensors, crystals, shutters, split
   assert.ok(count((r) => r.cells.some((c) => c.fixed && c.k === 'mirror')) >= 1);
   assert.ok(count((r) => r.budget !== null) >= 4);
   assert.ok(count((r) => r.sensors >= 2) >= 8);
+  // Colour filters arrive at room 23, are taught alone and then remixed with the older ideas.
+  const tinted = (r) => r.sensorColor.some(Boolean);
+  assert.equal(ROOMS.findIndex(tinted), 22);
+  assert.ok(ROOMS.slice(22).every(tinted));
+  assert.ok(ROOMS.slice(22).every((r) => kinds(r, 'filter') > 0));
+  assert.ok(ROOMS.slice(25).some((r) => r.ordered) && ROOMS.slice(25).some((r) => r.budget));
+  const finale = ROOMS[ROOM_COUNT - 1];
+  assert.ok(finale.ordered && finale.budget && kinds(finale, 'shutter') && kinds(finale, 'crystal'));
   // No inert switches from room 6 on: every switch must matter, so each room has one solved setting.
   // Rooms 1 to 5 are the recorded tutorials and may have spare switches.
   ROOMS.forEach((room, i) => {
@@ -161,7 +172,13 @@ test('the difficulty curve rises: later thirds need more turns than earlier thir
   assert.ok(first < mid && mid < last, `${first} ${mid} ${last}`);
   assert.equal(OPTIMAL[0], 1);
   assert.ok(OPTIMAL[ROOM_COUNT - 1] >= 8);
-  OPTIMAL.forEach((n, i) => i && assert.ok(n >= OPTIMAL[i - 1] - 1, `room ${i + 1} dips`));
+  // The colour-filter rooms (23 on) start a new arc that eases in, then climbs to the finale.
+  const ARC = 22;
+  OPTIMAL.forEach(
+    (n, i) => i && i !== ARC && assert.ok(n >= OPTIMAL[i - 1] - 1, `room ${i + 1} dips`),
+  );
+  assert.equal(Math.max(...OPTIMAL.slice(ARC)), OPTIMAL[ROOM_COUNT - 1]);
+  assert.ok(OPTIMAL[ROOM_COUNT - 1] > OPTIMAL[ARC - 1]);
 });
 
 // --- optics ----------------------------------------------------------------------------------
@@ -318,6 +335,55 @@ test('ordered sensors register only for a beam that has already passed the lower
   assert.equal(skip.lit[1], -1);
 });
 
+test('a filter tints a plain beam, passes its own colour and stops the other one', () => {
+  // A plain beam turns blue in a blue filter and lights the blue sensor behind it.
+  const blue = traceBeam(small(['>.B.1.'], { colors: { 1: 'B' } }), 0);
+  assert.equal(blue.solved, true);
+  const tones = (r) => r.steps.map((st) => st.c);
+  assert.deepEqual(tones(blue).slice(0, 3), [0, 0, 1]);
+  // Without the filter the plain beam reaches the blue sensor but does not light it.
+  const plain = traceBeam(small(['>...1.'], { colors: { 1: 'B' } }), 0);
+  assert.deepEqual(plain.lit, [-1]);
+  assert.ok(plain.steps.some((st) => st.x === 4));
+  // A gold filter stops a blue beam: nothing beyond it is reached, a crystal there stays dark.
+  const blocked = traceBeam(small(['>B.G.1X'], {}), 0);
+  assert.deepEqual(blocked.lit, [-1]);
+  assert.equal(blocked.crystals.length, 0);
+  const last = blocked.steps.at(-1);
+  assert.deepEqual([last.x, last.cin, last.outs.length], [3, 1, 0]);
+  // The same colour passes again, and a plain sensor accepts any colour.
+  const twice = traceBeam(small(['>G.G1.2'], { colors: { 2: 'G' } }), 0);
+  assert.equal(twice.solved, true);
+  // A mirror and a splitter keep the colour of the beam they turn.
+  const turned = traceBeam(small(['>B/.', '..1.', '..2.'], { colors: { 2: 'B' } }), 1);
+  assert.equal(turned.solved, true);
+  const split = traceBeam(small(['>Gs.1', '..2..'], { colors: { 1: 'G', 2: 'G' } }), 1);
+  assert.equal(split.solved, true);
+  // Ordered rooms: a sensor lit in the wrong colour does not count towards the order.
+  const order = small(['>2B1.2'], { ordered: true, colors: { 2: 'B' } });
+  assert.deepEqual(
+    traceBeam(order, 0).lit.map((t) => t >= 0),
+    [true, true],
+  );
+  const early = small(['>1.2B'], { ordered: true, colors: { 2: 'B' } });
+  assert.deepEqual(
+    traceBeam(early, 0).lit.map((t) => t >= 0),
+    [true, false],
+  );
+  // The beam state includes its colour, so a loop is still caught with filters in the ring.
+  const ring = traceBeam(small(['.....', '>cBb.', '..a.a'].map((r) => r)), 0);
+  assert.ok(Number.isFinite(ring.maxT) && ring.steps.length < 80);
+});
+
+test('parseRoom keeps sensor colours and rejects bad ones; rowsAt shows filters', () => {
+  const room = small(['>B.1G2'], { colors: { 2: 'G' } });
+  assert.deepEqual(room.sensorColor, [0, 2]);
+  assert.deepEqual(rowsAt(room, 0), ['>B.1G2']);
+  assert.throws(() => small(['>B.1'], { colors: { 1: 'R' } }), /bad sensor colour/);
+  assert.throws(() => small(['>B.1'], { colors: { 2: 'B' } }), /bad sensor colour/);
+  assert.deepEqual(small(['>.1']).sensorColor, [0]);
+});
+
 test('rowsAt shows the current setting of every mirror, splitter and shutter', () => {
   const room = small(['>/\\sta', '_=bcd1']);
   assert.deepEqual(rowsAt(room, 0), ['>/\\sta', '_=bcd1']);
@@ -354,7 +420,7 @@ test('every room is solvable and a scripted shortest solution clears it in the g
     idle(g, 4);
     const after = g.getState();
     if (i + 1 < ROOM_COUNT) assert.equal(after.level, i + 2, `room ${i + 1} advances`);
-    assert.ok(h.calls.includes(Math.min(ROOM_COUNT, i + 2)));
+    assert.ok(h.calls.includes(i + 2));
     assert.equal(ENDS(h), i + 1 < ROOM_COUNT ? 0 : 1);
   });
 });
@@ -501,6 +567,12 @@ test('the default prompt states the goal of the room in both languages', () => {
   const crystals = goalLine(ROOMS[6]);
   assert.match(crystals[0], /^Light the sensor, keep crystals dark/);
   assert.match(crystals[1], /别照亮水晶/);
+  // Colour rooms say so, and a single tinted sensor names its colour.
+  assert.match(goalLine(ROOMS[22])[0], /^Light all 2 by colour/);
+  assert.match(goalLine(ROOMS[22])[1], /按颜色点亮全部 2 个/);
+  assert.match(goalLine(ROOMS[24])[0], /^Light the sensor blue/);
+  assert.match(goalLine(ROOMS[24])[1], /用蓝光点亮传感器/);
+  assert.match(goalLine(ROOMS[ROOM_COUNT - 1])[0], /^Light 1-3 in order by colour, no crystals/);
   ROOMS.forEach((room) => {
     const [en, zh] = goalLine(room);
     assert.ok(en.length <= 55 && [...zh].length <= 40, `room ${room.name.en}`);
@@ -870,8 +942,8 @@ test('room select by tap: the first tap selects, the second starts, locked rooms
   h.env.progress = { unlocked: () => 4, unlock() {} };
   const g = createGame(h.env);
   const tile = (n) => ({
-    x: 48 + ((n - 1) % RULES.menuCols) * 64 + 20,
-    y: 74 + Math.floor((n - 1) / RULES.menuCols) * 44 + 20,
+    x: MENU.x + ((n - 1) % RULES.menuCols) * MENU.w + 20,
+    y: MENU.y + Math.floor((n - 1) / RULES.menuCols) * MENU.h + 20,
     clicked: true,
   });
   g.update(1 / 60, input([], [], tile(2)));
@@ -883,12 +955,19 @@ test('room select by tap: the first tap selects, the second starts, locked rooms
   g.update(1 / 60, input([], [], tile(2)));
   assert.equal(g.getState().menu, null);
   assert.equal(g.getState().level, 2);
-  assert.equal(menuCellAt(48, 74), 1);
-  assert.equal(menuCellAt(48 + 64 * 6, 74), -1);
+  const cols = RULES.menuCols;
+  assert.equal(menuCellAt(MENU.x, MENU.y), 1);
+  assert.equal(menuCellAt(MENU.x + MENU.w * cols, MENU.y), -1);
+  assert.equal(menuCellAt(MENU.x + MENU.w * (cols - 1) + 1, MENU.y + MENU.h * 3 + 1), cols * 4);
+  // the cell after the last room is a gap, not a room
+  const gap = ROOM_COUNT;
   assert.equal(
-    menuCellAt(48 + 64 * 5 + 1, 74 + 44 * 3 + 1),
-    ROOM_COUNT > 18 ? (18 + 6 > ROOM_COUNT ? -1 : 24) : -1,
+    menuCellAt(MENU.x + (gap % cols) * MENU.w + 1, MENU.y + Math.floor(gap / cols) * MENU.h + 1),
+    -1,
   );
+  // every room fits on the canvas above the padlock note
+  assert.ok(MENU.y + Math.ceil(ROOM_COUNT / cols) * MENU.h <= 270);
+  assert.ok(MENU.x + cols * MENU.w <= 480);
   assert.equal(menuCellAt(0, 0), -1);
 });
 
@@ -933,7 +1012,8 @@ test('clearing a room unlocks the next one but never beyond the last', () => {
   const last = open(ROOM_COUNT);
   playPlan(last.g, ROOMS[ROOM_COUNT - 1]);
   idle(last.g, 3);
-  assert.deepEqual(last.h.calls, [ROOM_COUNT]);
+  // the finished bench stores one past the last room; reads clamp it to the last room
+  assert.deepEqual(last.h.calls, [ROOM_COUNT + 1]);
 });
 
 // --- time, determinism and robustness --------------------------------------------------------
