@@ -1254,7 +1254,7 @@ test('draw is safe on every kind of load and on the sea, wind and menu helpers',
     g.draw(ctx);
   }
   assert.ok(ctx.calls.fills > 0);
-  assert.equal(typeof S.MENU_ROWS, 'number');
+  assert.equal(S.MENU_ROWS, Math.ceil(S.LEVEL_COUNT / S.RULES.menuCols));
 });
 
 test('sounds are only the allowed names', () => {

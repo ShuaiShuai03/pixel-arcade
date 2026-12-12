@@ -79,8 +79,11 @@ export const RULES = Object.freeze({
   pedGap: 14,
   spare: 3,
   railWarn: 5, // the crossing lights flash this long before the barrier comes down
-  railBar: 26, // distance of the barrier beyond the junction, on the exit road
+  railBar: 26, // distance of the track's centre beyond the junction, on the exit road
+  railGate: 10, // the barrier arms stand this far either side of the track's centre
   railStop: 2, // with this little left before the barrier falls, nobody turns into the exit
+  railTrack: 7, // the rails reach this far beyond the barrier line
+  railMargin: 0.5, // a driver who would clear the rails with less to spare than this waits
 });
 const STEP = RULES.step;
 const seeded = (seed) => () => {
@@ -532,6 +535,28 @@ function exitShut(w, lane) {
   const r = railState(w);
   return r.state === 'down' || r.eta <= RULES.railStop;
 }
+// Seconds to cover `d` from speed `v0`, accelerating at `a` up to `vm`; also the speed reached.
+function coverTime(v0, vm, a, d) {
+  const v = Math.min(v0, vm);
+  const ramp = Math.max(0, (vm * vm - v * v) / (2 * a));
+  if (d <= ramp) {
+    const end = Math.sqrt(v * v + 2 * a * d);
+    return { t: (end - v) / a, v: end };
+  }
+  return { t: (vm - v) / a + (d - ramp) / vm, v: vm };
+}
+// Whether a driver at the stop line, turning towards a crossing, could not get clear of the track
+// (rear past the rails) before the barrier falls. Such a driver waits instead of starting.
+function cannotClear(w, lane, v) {
+  if (lane.bar === undefined) return false;
+  const r = railState(w);
+  if (r.state === 'down') return true;
+  if (r.eta > RULES.railWarn + 4) return false;
+  const turn = Math.min(v.vmax, TURN_CAP[v.moves[v.mi]]);
+  const box = coverTime(v.v, turn, v.acc, v.path.len);
+  const out = coverTime(box.v, v.vmax, v.acc, lane.bar + RULES.railTrack + v.len);
+  return box.t + out.t + RULES.railMargin > r.eta;
+}
 export function lightOf(JW, d, m) {
   const sg = JW.sig;
   if (sg.stage !== 'green' && sg.stage !== 'yellow') return 'R';
@@ -674,8 +699,9 @@ function mayEnter(w, JW, lane, v) {
     }
   }
   const exit = exitLaneOf(w, JW, path);
-  // Nobody turns towards a closing level crossing: the driver waits at the stop line instead.
-  if (!v.commit && exitShut(w, exit)) return { go: false, blocked: false };
+  // Nobody turns towards a closing level crossing, nor starts across when they could not clear the
+  // rails before the barrier falls: the driver waits at the stop line instead, even on green.
+  if (exitShut(w, exit) || cannotClear(w, exit, v)) return { go: false, blocked: false };
   const rear = rearOf(exit);
   if (rear && rear.pos - rear.len < v.len + RULES.gap) return { go: false, blocked: false };
   return { go: true, blocked: false };
@@ -788,8 +814,9 @@ function computeMotion(w, dt) {
         }
       }
       // A lowered barrier is an obstacle for whoever can still stop before it.
-      if (lane.bar !== undefined && v.pos < lane.bar && railState(w).state === 'down') {
-        const gap = lane.bar - v.pos;
+      const gate = lane.bar - RULES.railGate;
+      if (lane.bar !== undefined && v.pos < gate && railState(w).state === 'down') {
+        const gap = gate - v.pos;
         if (gap > (v.v * v.v) / (2 * RULES.brake) && gap < g1) {
           g1 = gap;
           l1 = 0;
@@ -893,7 +920,8 @@ function checkStrikes(w, dt, log) {
     // train, not by the signals, so its clock pauses until the barrier lifts.
     const head = lane.vs[0];
     const JW = w.juncs[lane.jn];
-    const held = Boolean(head?.path && JW && exitShut(w, exitLaneOf(w, JW, head.path)));
+    const exit = head?.path && JW ? exitLaneOf(w, JW, head.path) : null;
+    const held = Boolean(exit && (exitShut(w, exit) || cannotClear(w, exit, head)));
     for (const v of lane.vs) {
       if (v.v < stoppedSpeed && !(held && v.k === 'amb')) v.wait += dt;
       const limit = waitLimit(L, v);
@@ -2157,7 +2185,7 @@ function drawRail(ctx, w, tick) {
   const flash = st.state !== 'open' && tick % 10 < 5;
   for (const side of [-1, 1]) {
     // posts sit beside the road on both banks of the track; the arm spans the road when down
-    const along2 = along + side * 10;
+    const along2 = along + side * RULES.railGate;
     const px = J.x + OUT[R.d][0] * along2 + (vertical ? 0 : 24);
     const py = J.y + OUT[R.d][1] * along2 + (vertical ? 24 : 0);
     box(ctx, '#0b0f16', px - 2, py - 2, 4, 4);
@@ -2501,11 +2529,11 @@ export function drawGame(ctx, g, env) {
       `Ambulance from the ${DIR_EN[a.d]}${where} in ${a.eta} s`,
       `救护车从${DIR_ZH[a.d]}侧驶来${where}，还有 ${a.eta} 秒`,
     );
-    box(ctx, tick % 8 < 4 ? '#7a1f24' : '#1f3a7a', 90, 29, 300, 13);
+    box(ctx, tick % 8 < 4 ? '#7a1f24' : '#1f3a7a', 60, 29, 360, 13);
     text(ctx, msg, 240, 30, '#ffffff', 10, 'center');
   } else if (railLine(w)) {
     const [en, zh] = railLine(w);
-    box(ctx, tick % 8 < 4 ? '#6b4a12' : '#3a2a0a', 90, 29, 300, 13);
+    box(ctx, tick % 8 < 4 ? '#6b4a12' : '#3a2a0a', 60, 29, 360, 13);
     text(ctx, env.t(en, zh), 240, 30, '#ffffff', 10, 'center');
   }
   if (s.msg.age < s.msg.dur || g.clear > 0) {
@@ -3266,7 +3294,7 @@ export const LEVELS = [
     busWait: 26,
     maxWait: 40,
     frac: 0.9,
-    seed: 26,
+    seed: 5,
   },
   {
     name: T('Station Road', '车站路'),
@@ -3341,7 +3369,7 @@ export const LEVELS = [
     },
     maxWait: 28,
     frac: 0.88,
-    seed: 4,
+    seed: 9,
   },
   {
     name: T('Westbound Line', '西行线'),

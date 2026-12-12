@@ -1207,7 +1207,61 @@ test('nobody turns towards a closed crossing, and nobody drives through a lowere
   }
 });
 
-test('an ambulance held behind a driver waiting for the train does not lose the shift', () => {
+test('whatever the signals do, nobody is on the rails while a train passes', () => {
+  // Drivers only start towards the crossing when they can clear the rails before the barrier falls,
+  // so slow trucks and buses that would still be crossing wait at the stop line instead.
+  let downFrames = 0;
+  for (let level = 21; level <= LEVEL_COUNT; level++) {
+    const L = COMPILED[level - 1];
+    const R = L.rail;
+    for (let seed = 1; seed <= 3; seed++)
+      for (const every of [0, 120, 360]) {
+        const s = newPlay(L, buildSchedule(L, seeded(seed)), true);
+        const out = s.w.lanes[L.junctions[R.jn].outLane[R.d]];
+        for (let f = 0; f < 60 * L.time && s.phase === 'playing'; f++) {
+          const keys = every && f % every === 30 ? ['Space'] : [];
+          advancePlay(s, 1 / 60, pressedOf(keys), () => {});
+          if (railState(s.w).state !== 'down') continue;
+          downFrames++;
+          for (const v of out.vs)
+            assert.ok(
+              v.pos <= out.bar - RULES.railTrack || v.pos - v.len >= out.bar + RULES.railTrack,
+              `shift ${level} seed ${seed} every ${every}: ${v.k} ${v.id} on the rails at ${v.pos.toFixed(1)}`,
+            );
+        }
+      }
+  }
+  assert.ok(downFrames > 60 * 60 * 10);
+});
+
+test('an ambulance queued behind a driver waiting for the train keeps its clock still', () => {
+  let held = 0;
+  for (const level of [22, 23, 25, 28, 29]) {
+    const L = COMPILED[level - 1];
+    const R = L.rail;
+    const railOut = L.junctions[R.jn].outLane[R.d];
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = newPlay(L, buildSchedule(L, seeded(seed)), true);
+      const lanes = s.w.lanes.filter((x) => x.kind === 'in' && x.jn === R.jn);
+      for (let f = 0; f < 60 * L.time && s.phase === 'playing'; f++) {
+        const before = new Map();
+        for (const x of lanes) {
+          const head = x.vs[0];
+          if (!head?.path || L.junctions[R.jn].outLane[head.path.e] !== railOut) continue;
+          if (railState(s.w).state !== 'down') continue;
+          for (const v of x.vs) if (v.k === 'amb' && v.v < 1) before.set(v, v.wait);
+        }
+        advancePlay(s, 1 / 60, pressedOf(f % 240 === 30 ? ['Space'] : []), () => {});
+        // The train may have cleared during the step; then the clock rightly runs again.
+        if (railState(s.w).state !== 'down') continue;
+        for (const [v, wait] of before) {
+          held++;
+          assert.equal(v.wait, wait, `shift ${level} seed ${seed}: the held ambulance's clock ran`);
+        }
+      }
+    }
+  }
+  assert.ok(held > 0, 'some ambulance was queued behind a driver waiting for a train');
   // Shift 28 sends four ambulances past a crossing; the controller clears it at every lag.
   const L = COMPILED[27];
   const sched = buildSchedule(L, seeded(L.seed));

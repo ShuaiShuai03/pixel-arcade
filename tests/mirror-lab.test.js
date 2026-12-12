@@ -20,6 +20,7 @@ import {
   MENU,
 } from '../src/games/mirror-lab.js';
 import { harness, input, mockContext } from './harness.js';
+import { ROOM_DEFS } from '../src/games/mirror-lab-rooms.js';
 
 // The fewest turns each room needs, as recorded from the solver. A room edit must update this table.
 const OPTIMAL = [
@@ -136,6 +137,17 @@ test('there are at least 20 rooms, each within the bench size, bilingual and wit
   assert.equal(names.size, ROOM_COUNT);
 });
 
+test('every tinted sensor matters: with colours ignored, its room gains extra solved settings', () => {
+  let tinted = 0;
+  ROOM_DEFS.forEach((def, i) => {
+    if (!def.colors) return;
+    tinted++;
+    const anyColour = parseRoom({ ...def, colors: undefined });
+    assert.ok(solveRoom(anyColour).wins > 1, `room ${i + 1}: its sensor colours change nothing`);
+  });
+  assert.equal(tinted, 10);
+});
+
 test('the rooms teach distinct ideas: ordered sensors, crystals, shutters, splitters, locks, decoys and budgets', () => {
   const kinds = (room, k) => room.cells.filter((c) => c.k === k).length;
   const count = (fn) => ROOMS.filter(fn).length;
@@ -153,7 +165,9 @@ test('the rooms teach distinct ideas: ordered sensors, crystals, shutters, split
   assert.ok(ROOMS.slice(22).every((r) => kinds(r, 'filter') > 0));
   assert.ok(ROOMS.slice(25).some((r) => r.ordered) && ROOMS.slice(25).some((r) => r.budget));
   const finale = ROOMS[ROOM_COUNT - 1];
-  assert.ok(finale.ordered && finale.budget && kinds(finale, 'shutter') && kinds(finale, 'crystal'));
+  assert.ok(
+    finale.ordered && finale.budget && kinds(finale, 'shutter') && kinds(finale, 'crystal'),
+  );
   // No inert switches from room 6 on: every switch must matter, so each room has one solved setting.
   // Rooms 1 to 5 are the recorded tutorials and may have spare switches.
   ROOMS.forEach((room, i) => {
