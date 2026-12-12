@@ -243,6 +243,11 @@ function drawShapeCard(ctx, s, lang, o) {
     drawBars(ctx, px + 8, 154, p + 1, C.ink);
   }
   text(ctx, lang === 'zh' ? '每按一次进一格' : 'each press: +1', cx, 174, C.dim, 10, 'center');
+  if (board.cells.some((c) => c.reverse)) {
+    // the reverse tiles' own rule, beside their back arrow
+    drawReverse(ctx, cx - 30, 188);
+    text(ctx, lang === 'zh' ? '退一格' : 'press: -1', cx + 8, 190, C.dim, 10, 'center');
+  }
 }
 
 // --- Screens --------------------------------------------------------------------------------
