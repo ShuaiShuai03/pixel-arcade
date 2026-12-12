@@ -54,4 +54,4 @@ Driven by `docs/quality/expansion/browser-check.mjs` in headless Chromium after 
 
 ## Suite
 
-After the review fixes the Traffic Conductor unit and quality files passed 64 of 64 and 16 of 16, and the Stacksmith and Mirror Lab files 145 of 145. `npm run check` passes. Full suite: see below.
+After the review fixes the Traffic Conductor unit and quality files passed 64 of 64 and 16 of 16, and the Stacksmith and Mirror Lab files 145 of 145. `npm run check` and `npm run format:check` (bar the uncommitted scratch folder) pass. The full suite on `b516a93` (all three games plus the review fixes) passed 3,836 of 3,836.
