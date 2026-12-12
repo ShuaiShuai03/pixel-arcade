@@ -37,6 +37,9 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 | stacksmith        |             32 | `LEVELS`         |   M    | expanded (expansion batch 15) |
 | traffic-conductor |             30 | `LEVELS`         |   M    | expanded (expansion batch 15) |
 | mirror-lab        |             32 | `ROOM_DEFS`      |   M    | expanded (expansion batch 15) |
+| circuit-weaver    |             34 | `BOARD_DEFS`     |   M    | expanded (expansion batch 16) |
+| tide-lock         |             32 | `LEVEL_DEFS`     |   M    | expanded (expansion batch 16) |
+| phase-tiles       |             36 | `BOARD_DEFS`     |   M    | expanded (expansion batch 16) |
 | river-hop         |             30 | `LEVELS`         |   S    | expanded (expansion batch 5)  |
 | snowball-siege    |             40 | `FLOORS`         |   M    | expanded (expansion batch 14) |
 | starbreaker       |             30 | `LEVELS`         |   M    | expanded (expansion batch 1)  |
@@ -58,4 +61,4 @@ Effort: S = level data only, M = data plus some mechanics or tests, L = structur
 
 Not level-based (no retrofit needed): pinball-pocket (one table), paddle-duel (single match), pixel-rally (one continuous course), lantern-climber (one continuous tower; expansion batch 7 added ascent chains, embers and summit medals). Pixel Parkour is a separate project.
 
-Echo Hunter and Magnet Marauder shipped with 20 and 25 levels and were expanded in expansion batch 11; Frost Forge and Mimic Vault shipped with 22 levels and Orbit Gardener with 24, and all three were expanded in expansion batch 12. Comet Catcher and Conveyor Chef shipped with 22 levels and Firefly Trail with 24, and all three were expanded in expansion batch 13. Rail Switch shipped with 20 timetables, Tilt Lab with 22 labs and Snowball Siege with 30 floors, and all three were expanded in expansion batch 14. Stacksmith shipped with 22 jobs, Traffic Conductor with 20 shifts and Mirror Lab with 22 rooms, and all three were expanded in expansion batch 15.
+Echo Hunter and Magnet Marauder shipped with 20 and 25 levels and were expanded in expansion batch 11; Frost Forge and Mimic Vault shipped with 22 levels and Orbit Gardener with 24, and all three were expanded in expansion batch 12. Comet Catcher and Conveyor Chef shipped with 22 levels and Firefly Trail with 24, and all three were expanded in expansion batch 13. Rail Switch shipped with 20 timetables, Tilt Lab with 22 labs and Snowball Siege with 30 floors, and all three were expanded in expansion batch 14. Stacksmith shipped with 22 jobs, Traffic Conductor with 20 shifts and Mirror Lab with 22 rooms, and all three were expanded in expansion batch 15. Circuit Weaver shipped with 24 boards, Tide Lock with 22 locks and Phase Tiles with 26 boards, and all three were expanded in expansion batch 16.

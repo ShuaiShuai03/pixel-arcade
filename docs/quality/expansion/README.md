@@ -63,9 +63,9 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 43  | Stacksmith        | levels    | 22 → 32               | Glass crates: light, but crack under more than 14 t resting on one crate    | done (batch 15) |
 | 44  | Traffic Conductor | levels    | 20 → 30               | Level crossings: barriers close an exit road while each train passes        | done (batch 15) |
 | 45  | Mirror Lab        | levels    | 22 → 32               | Blue and gold filters: tinted sensors light only to their own colour        | done (batch 15) |
-| 46  | Circuit Weaver    | levels    | 24                    |                                                                             | remaining       |
-| 47  | Tide Lock         | levels    | 22                    |                                                                             | remaining       |
-| 48  | Phase Tiles       | levels    | 26                    |                                                                             | remaining       |
+| 46  | Circuit Weaver    | levels    | 24 → 34               | Gears: tiles with the same gear letter turn together on every press         | done (batch 16) |
+| 47  | Tide Lock         | levels    | 22 → 32               | Cargo quays: a boat loads or unloads mid-route and its draught changes      | done (batch 16) |
+| 48  | Phase Tiles       | levels    | 26 → 36               | Reverse tiles: a press turns them one phase back instead of on              | done (batch 16) |
 | 49  | Weightworks       | levels    | 24                    |                                                                             | remaining       |
 | 50  | Pixel Parkour     | Rust/WASM | endless run           | Stability, feel and touch; rebuild per docs/PARKOUR.md                      | remaining       |
 
