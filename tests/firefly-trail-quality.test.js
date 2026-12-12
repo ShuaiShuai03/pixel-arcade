@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, RULES, LEVEL_COUNT } from '../src/games/firefly-trail.js';
+import { createGame, RULES, LEVEL_COUNT, LEVELS } from '../src/games/firefly-trail.js';
 import { harness, input, seeded } from './harness.js';
 
 const HZS = [30, 60, 120];
@@ -51,6 +51,7 @@ function humanRun(
     jitterDt = false,
     distract = 0,
     stubborn = false,
+    impatient = false,
     log,
   } = {},
 ) {
@@ -89,7 +90,8 @@ function humanRun(
       }
       held = [];
       if (pending && history[k].t >= pending.t) pending = null;
-      const move = obs.line.move;
+      // An impatient player presses Space as soon as the loop is round, glowing or not.
+      const move = impatient && /glows/.test(obs.line.en) ? 'space' : obs.line.move;
       const hint = obs.hint;
       let trailOn = obs.trail.on;
       if (pending?.kind === 'begin') trailOn = true;
@@ -186,8 +188,8 @@ test('a casual player (0.5-0.8 s, now and then distracted, dropping keys) clears
   console.log(`per-meadow wins, casual: ${report.join(' ')}`);
 });
 
-test('frame-rate sweep: five meadows at each rate with 30 seeds, fast and slow players', () => {
-  for (const level of [1, 5, 11, 17, 24])
+test('frame-rate sweep: six meadows at each rate with 30 seeds, fast and slow players', () => {
+  for (const level of [1, 5, 11, 17, 24, 29])
     for (const hz of HZS)
       for (const [delay, min] of [
         [FAST, 27],
@@ -200,14 +202,38 @@ test('frame-rate sweep: five meadows at each rate with 30 seeds, fast and slow p
       }
 });
 
-test('the whole 24-meadow campaign is won in at least 27 of 30 fast runs and 24 of 30 slow runs', () => {
+test('blinkers matter: a player who presses Space instead of waiting for the glow loses blinker meadows a patient one clears', () => {
+  const BLINK_FROM = 25;
+  let patient = 0;
+  let impatient = 0;
+  const weak = [];
+  for (let level = BLINK_FROM; level <= LEVEL_COUNT; level++) {
+    let p = 0;
+    let q = 0;
+    for (const hz of HZS)
+      for (let seed = 1; seed <= SEEDS; seed++) {
+        if (cleared(humanRun(seed + level * 100, hz, { level }))) p++;
+        if (cleared(humanRun(seed + level * 100, hz, { level, impatient: true }))) q++;
+      }
+    patient += p;
+    impatient += q;
+    if (q * 2 <= p) weak.push(level);
+  }
+  console.log(
+    `blinker meadows: patient ${patient}, impatient ${impatient}, lost by half on ${weak}`,
+  );
+  assert.ok(impatient <= patient * 0.85, `impatient ${impatient} vs patient ${patient}`);
+  assert.ok(weak.length >= 2, `only meadows ${weak} punish not waiting`);
+});
+
+test(`the whole ${LEVEL_COUNT}-meadow campaign is won in at least 27 of 30 fast runs and 24 of 30 slow runs`, () => {
   for (const [delay, min] of [
     [FAST, 27],
     [SLOW, 24],
   ]) {
     let wins = 0;
     for (let seed = 1; seed <= 30; seed++) {
-      const r = humanRun(seed, 60, { campaign: true, seconds: 2400, delay });
+      const r = humanRun(seed, 60, { campaign: true, seconds: 3600, delay });
       if (r.s.phase === 'won') {
         wins++;
         assert.equal(r.ends.length, 1);
@@ -240,7 +266,7 @@ test('every meadow has a scripted legal solution: a zero-lag planner replays thr
 test('perturbed input (dropped keys, irregular frame times) still clears representative meadows', () => {
   const cases = [{ drop: 0.1 }, { drop: 0.25 }, { jitterDt: true }];
   for (const c of cases)
-    for (const level of [1, 4, 6, 9, 13, 17, 21, 24]) {
+    for (const level of [1, 4, 6, 9, 13, 17, 21, 24, 26, 29, 32, 34]) {
       let wins = 0;
       const why = [];
       for (const hz of HZS)
@@ -254,14 +280,14 @@ test('perturbed input (dropped keys, irregular frame times) still clears represe
 });
 
 // Lines that may replace the one on screen at once: a moth warning or "press Space".
-const URGENT = /^(Press|Moth)/;
+const URGENT = /^(Press|Moth|Hold)/;
 
 test('prompts name keys, are held at least half a second and rarely flip straight back', () => {
   let changes = 0;
   let flips = 0;
   let minHold = Infinity;
   for (const hz of HZS)
-    for (const level of [1, 3, 4, 6, 8, 9, 11, 14, 16, 20, 24]) {
+    for (const level of [1, 3, 4, 6, 8, 9, 11, 14, 16, 20, 24, 25, 28, 31, 34]) {
       let last = null;
       let before = null;
       let changedAt = 0;
@@ -343,9 +369,11 @@ test('a literal prompt follower that never looks at a moth is never led into a h
           0,
           `meadow ${level} @${hz} Hz, lag ${lag}: led into ${r.hits} hit(s), ${r.cuts} cut(s)`,
         );
-        // A follower half a second behind the stalker's lure is never hurt, but its repeated late
-        // turns can spoil the lure until dawn; the dead-reckoning players above do finish it.
-        if (!(level === 18 && lag >= 0.5))
+        // A follower half a second behind a stalker's lure (meadows 18 and 33) is never hurt, but
+        // its repeated late turns can spoil the lure until dawn; the dead-reckoning players above
+        // do finish it.
+        const stalker = (LEVELS[level - 1].moths || []).some((m) => m.kind === 3);
+        if (!(stalker && lag >= 0.5))
           assert.ok(r.ok, `meadow ${level} @${hz} Hz, lag ${lag}: the follower did not finish`);
       }
 });
@@ -378,7 +406,7 @@ function literalRun(level, lag, idle) {
 }
 
 test('a follower that honours every wait in full clears the long-wait meadows with at least 5 s of dawn to spare', () => {
-  for (const level of [19, 23, 24]) {
+  for (const level of [19, 23, 24, 29, 34]) {
     const spare = [];
     for (let seed = 0; seed < 30; seed++) {
       const r = literalRun(level, 0.03 + ((seed * 7) % 12) * 0.05, (seed * 0.9) % 9);
@@ -392,7 +420,7 @@ test('a follower that honours every wait in full clears the long-wait meadows wi
 
 // The same follower, dropped into the meadow after a random walk (the lantern may stand anywhere,
 // for instance in the middle of a moth lane), once every moth is far away.
-const MOTH_MEADOWS = [5, 6, 11, 13, 14, 15, 17, 18, 19, 21, 22, 24];
+const MOTH_MEADOWS = [5, 6, 11, 13, 14, 15, 17, 18, 19, 21, 22, 24, 29, 32, 33, 34];
 
 function followFromAnywhere(level, hz, lag, seed) {
   const { g } = begin(level, seed);
@@ -767,7 +795,11 @@ test('free-play bots that ignore the prompt and guide win at most half the runs 
     report.push(`${name.padEnd(28)} ${row.join('')}`);
     // The greedy bot knows the light's reach, so it is only held to half of the late meadows.
     assert.ok(hard >= (options.limit ? 8 : 15), `${name}: only ${hard} meadows resist it`);
-    assert.ok(lateWins <= 8, `${name} wins ${lateWins} of the 16 late meadows at both rates`);
+    const late = LEVEL_COUNT - 8;
+    assert.ok(
+      lateWins <= late / 2,
+      `${name} wins ${lateWins} of the ${late} late meadows at both rates`,
+    );
   }
   console.log(`free-play wins out of 2 per meadow:\n${report.join('\n')}`);
 });
@@ -775,7 +807,7 @@ test('free-play bots that ignore the prompt and guide win at most half the runs 
 test('the drawn prompt line names a key, matches the state and fits the bottom band', () => {
   const KEY = /Space|Arrows/;
   for (const lang of ['en', 'zh'])
-    for (const level of [1, 5, 9, 24]) {
+    for (const level of [1, 5, 9, 24, 25]) {
       const seen = [];
       const state = {};
       const ctx = new Proxy(
