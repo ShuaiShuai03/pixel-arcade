@@ -7,6 +7,7 @@ import {
   allDocked,
   cloneWorld,
   depthOf,
+  needOf,
   gateLevel,
   headOf,
   levelOf,
@@ -30,7 +31,16 @@ import {
 import { controlLayout, drawGame, menuCellAt } from './tide-lock-draw.js';
 export * from './tide-lock-world.js';
 export * from './tide-lock-plan.js';
-export { textWidth, wrapText, controlLayout, menuCellAt } from './tide-lock-draw.js';
+export {
+  textWidth,
+  wrapText,
+  controlLayout,
+  menuCellAt,
+  MENU_X,
+  MENU_Y,
+  MENU_CELL,
+  MENU_ROW,
+} from './tide-lock-draw.js';
 
 const touch = (rows) => rows.map(([code, en, zh, side]) => ({ code, side, label: { en, zh } }));
 export const meta = {
@@ -40,8 +50,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Sail every cargo boat to its dock through 22 canal locks. Water only runs downhill through an open valve, at a speed set by the height difference, and a wide chamber drops less than a narrow one for the same volume. A gate opens only when the water on both sides is level, and a boat sails through only if both sides are at least as deep as its draught. Left and Right pick a valve, X picks a gate, Space opens or closes the selected one, and Enter resets the lock (press it twice once the water is moving; there is no undo, because the water and the tide cannot be rewound). You can also tap a valve or a gate, and tap it again to operate it. Water that leaves through the sea, a drain or over a wall is gone: in the later locks a reservoir holds just enough, so waste it and the line at the top tells you to reset. A boat left aground for three seconds damages the hull, again every three seconds until it floats, and three hulls are your whole fleet. In the first locks the line at the top names the next move; from lock 15 it only states the goal, and a yellow mark shows the water level the boat in hand needs. If no boat has moved for 75 seconds, the line gives the steps again.',
-    zh: '通过 22 座运河船闸，把每艘货船送到自己的码头。开着的阀门只会让水从高处流向低处，速度取决于水位差；同样体积的水，宽的水池下降得比窄的少。只有两侧水位齐平时闸门才能打开，且两侧水深都不小于船的吃水，船才能驶过。左右键选择阀门，X 键选择闸门，空格键开关所选的一个，回车键重置本座船闸（水开始流动后需连按两次；不能撤销，因为水和潮汐无法倒流）。也可以直接点按阀门或闸门，再点一次即可操作。流入大海、排水口或溢出墙头的水就没有了：后面的船闸里水库的水刚好够用，浪费之后顶部的提示会让你重置。船搁浅三秒会损坏船体，之后每三秒再损坏一次，直到浮起，三条船体就是你的全部船队。前面的船闸里顶部一行会提示下一步；从第 15 座起它只说明目标，黄色标记显示当前这艘船需要的水位。如果 75 秒内没有船移动，顶部一行会重新给出步骤。',
+    en: 'Sail every cargo boat to its dock through 32 canal locks. Water only runs downhill through an open valve, at a speed set by the height difference, and a wide chamber drops less than a narrow one for the same volume. A gate opens only when the water on both sides is level, and a boat sails through only if both sides are at least as deep as its draught. Left and Right pick a valve, X picks a gate, Space opens or closes the selected one, and Enter resets the lock (press it twice once the water is moving; there is no undo, because the water and the tide cannot be rewound). You can also tap a valve or a gate, and tap it again to operate it. Water that leaves through the sea, a drain or over a wall is gone: in the later locks a reservoir holds just enough, so waste it and the line at the top tells you to reset. A boat left aground for three seconds damages the hull, again every three seconds until it floats, and three hulls are your whole fleet. In the first locks the line at the top names the next move; from lock 15 it only states the goal, and a yellow mark shows the water level the boat in hand needs. If no boat has moved for 75 seconds, the line gives the steps again. From lock 23 some boats call at a cargo quay, marked by a small crane: loading makes a boat sit deeper, so it waits at the quay until the water there is deep enough, and every chamber after it must float the deeper hull; unloading makes it lighter at once.',
+    zh: '通过 32 座运河船闸，把每艘货船送到自己的码头。开着的阀门只会让水从高处流向低处，速度取决于水位差；同样体积的水，宽的水池下降得比窄的少。只有两侧水位齐平时闸门才能打开，且两侧水深都不小于船的吃水，船才能驶过。左右键选择阀门，X 键选择闸门，空格键开关所选的一个，回车键重置本座船闸（水开始流动后需连按两次；不能撤销，因为水和潮汐无法倒流）。也可以直接点按阀门或闸门，再点一次即可操作。流入大海、排水口或溢出墙头的水就没有了：后面的船闸里水库的水刚好够用，浪费之后顶部的提示会让你重置。船搁浅三秒会损坏船体，之后每三秒再损坏一次，直到浮起，三条船体就是你的全部船队。前面的船闸里顶部一行会提示下一步；从第 15 座起它只说明目标，黄色标记显示当前这艘船需要的水位。如果 75 秒内没有船移动，顶部一行会重新给出步骤。从第 23 座船闸起，有些船要在货运码头（有小吊车标记）停靠：装货后吃水变深，船会在码头等到水够深才离开，之后经过的每个水池都要浮得起更深的船身；卸货则会立刻变浅。',
   },
   keys: [
     { label: { en: 'Select a valve', zh: '选择阀门' }, keys: 'Left / Right' },
@@ -136,6 +146,8 @@ function describeWait(s, step) {
   const boatBits = c.gates.length;
   if (ev && ev.bit >= 1 << boatBits && ev.bit < 1 << (boatBits + 3 * c.boats.length))
     return { key: 'sail', ...tw('Wait: the boat is sailing', '等待：船正在航行') };
+  if (ev && ev.bit >= 1 << (boatBits + 3 * c.boats.length + c.valves.length))
+    return { key: 'cargo', ...tw('Wait: the cargo is being handled', '等待：正在装卸货物') };
   if (who.node >= 0) {
     const name = c.nodes[who.node].name;
     const rising = who.rising;
@@ -243,7 +255,9 @@ function provenHopeless(w) {
   // (a boat already crossing into its dock gets there even while dragging the bottom)
   return c.boats.some(
     (b, k) =>
-      !w.boats[k].docked && w.boats[k].cross?.to !== b.to && c.nodes[b.to].fl + b.d > top + 1e-9,
+      !w.boats[k].docked &&
+      w.boats[k].cross?.to !== b.to &&
+      c.nodes[b.to].fl + (b.load ? b.load.d : b.d) > top + 1e-9,
   );
 }
 
@@ -523,12 +537,19 @@ function goalLine(s) {
   const boat = s.c.boats[k];
   const up = s.c.nodes[boat.to].h0 > s.c.nodes[boat.from].h0;
   const name = s.c.nodes[boat.to].name;
+  // a boat that still has its quay ahead says so, since its draught changes there
+  const quay = boat.load && !s.w.boats[k].laden ? s.c.nodes[boat.load.at].name : null;
+  const loads = boat.load && boat.load.d > boat.d;
+  // (a numbered chamber reads 'at Lock 1', a named one 'at the Lock')
+  const at = quay && /\d$/.test(quay[0]) ? quay[0] : `the ${quay?.[0]}`;
+  const en = quay ? `, ${loads ? 'loading' : 'unloading'} at ${at}` : '';
+  const zh = quay ? `，途经${quay[1]}${loads ? '装货' : '卸货'}` : '';
   return {
     key: `goal:${k}`,
     kind: 'watch',
     ...tw(
-      `${up ? 'Lift' : 'Lower'} boat ${k + 1} to the ${name[0]}`,
-      `把${k + 1}号船${up ? '升' : '降'}到${name[1]}`,
+      `${up ? 'Lift' : 'Lower'} boat ${k + 1} to the ${name[0]}${en}`,
+      `把${k + 1}号船${up ? '升' : '降'}到${name[1]}${zh}`,
     ),
   };
 }
@@ -931,7 +952,9 @@ function clearLock(s, emit) {
   const gained = R.scoreClear + s.lives * R.scoreHull + left;
   s.best[s.level] = Math.max(s.best[s.level], gained);
   s.score = s.best.reduce((a, v) => a + v, 0);
-  saveUnlocked(s.progress, Math.min(LEVEL_COUNT, s.level + 2));
+  // (a finished run stores one past the last lock, so the locks a later update adds open at once;
+  // reads clamp it back to the last lock)
+  saveUnlocked(s.progress, s.level + 2);
   s.stats.cleared++;
   emit('coin');
   if (s.level === LEVEL_COUNT - 1) {
@@ -1132,7 +1155,9 @@ export function snapshotOf(s) {
       id: k,
       node: w.boats[k].node,
       to: b.to,
-      draught: b.d,
+      draught: needOf(w, k),
+      quay: b.load ? b.load.at : null,
+      laden: w.boats[k].laden,
       x: w.boats[k].x,
       docked: w.boats[k].docked,
       crossing: Boolean(w.boats[k].cross),

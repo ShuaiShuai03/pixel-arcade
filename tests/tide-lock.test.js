@@ -6,6 +6,10 @@ import {
   LEVELS,
   LEVEL_COUNT,
   compileLevel,
+  draftOf,
+  needOf,
+  atQuay,
+  moveBoats,
   slotX,
   newWorld,
   cloneWorld,
@@ -33,6 +37,10 @@ import {
   snapshotOf,
   controlLayout,
   menuCellAt,
+  MENU_X,
+  MENU_Y,
+  MENU_CELL,
+  MENU_ROW,
   createGame,
   textWidth,
   wrapText,
@@ -40,7 +48,14 @@ import {
   decodeSteps,
   encodeSteps,
 } from '../src/games/tide-lock.js';
-import { drawDigit, drawGame, drawPadlock, drawState } from '../src/games/tide-lock-draw.js';
+import {
+  drawDigit,
+  drawGame,
+  drawPadlock,
+  drawQuays,
+  drawState,
+} from '../src/games/tide-lock-draw.js';
+import { LEVEL_DEFS, B, P, Q, S, V } from '../src/games/tide-lock-levels.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const STEP = RULES.step;
@@ -453,10 +468,11 @@ test('boats never cross a closed gate, never enter water shallower than their dr
           );
           const g = c.gates[gj];
           if (!before[k].cross) {
-            // it set out this very step: the gate was open, level and deep enough
+            // it set out this very step: the gate was open, level and deep enough for the hull it
+            // has now (a laden boat's new draught)
             assert.ok(w.gates[gj].p >= 1);
             assert.ok(
-              depthOf(w, g.a) >= c.boats[k].d - 1e-9 && depthOf(w, g.b) >= c.boats[k].d - 1e-9,
+              depthOf(w, g.a) >= draftOf(w, k) - 1e-9 && depthOf(w, g.b) >= draftOf(w, k) - 1e-9,
             );
             assert.ok(canPass(w, gj, k) || b.cross.phase >= 0);
           }
@@ -904,7 +920,7 @@ test('the final lock ends the game once with a win, scores the whole run and the
   assert.equal(h.ends[0].won, true);
   assert.equal(h.ends[0].score, st.score);
   assert.ok(h.ends[0].message.length > 0);
-  assert.equal(calls.unlock.at(-1), LEVEL_COUNT);
+  assert.equal(calls.unlock.at(-1), LEVEL_COUNT + 1);
   assert.ok(h.sounds.includes('win'));
   const frozen = JSON.stringify(st);
   g.update(1 / 60, pressed('Space', 'Enter', 'ArrowRight'));
@@ -947,13 +963,16 @@ test('the lock menu appears when progress is saved, clamps to unlocked locks and
   assert.equal(m.getState().menu.sel, 4);
   m.update(1 / 60, input([], [], { x: 5, y: 5, clicked: true }));
   assert.ok(m.getState().menu);
-  const cell = menuCellAt(24 + 66 * 1 + 5, 62 + 5);
+  const cell = menuCellAt(MENU_X + MENU_CELL * 1 + 5, MENU_Y + 5);
   assert.equal(cell, 2);
-  m.update(1 / 60, input([], [], { x: 24 + 66 * 5 + 5, y: 62 + 46 + 5, clicked: true }));
+  m.update(
+    1 / 60,
+    input([], [], { x: MENU_X + MENU_CELL * 5 + 5, y: MENU_Y + MENU_ROW + 5, clicked: true }),
+  );
   assert.equal(m.getState().menu.sel, 4, 'a locked cell is ignored');
-  m.update(1 / 60, input([], [], { x: 24 + 66 * 2 + 5, y: 62 + 5, clicked: true }));
+  m.update(1 / 60, input([], [], { x: MENU_X + MENU_CELL * 2 + 5, y: MENU_Y + 5, clicked: true }));
   assert.equal(m.getState().menu.sel, 3);
-  m.update(1 / 60, input([], [], { x: 24 + 66 * 2 + 5, y: 62 + 5, clicked: true }));
+  m.update(1 / 60, input([], [], { x: MENU_X + MENU_CELL * 2 + 5, y: MENU_Y + 5, clicked: true }));
   st = m.getState();
   assert.equal(st.menu, null);
   assert.equal(st.level, 3);
@@ -1638,15 +1657,15 @@ test('boats carry a number on the flag and on the berth, and the menu padlocks l
     })(),
   );
   assert.ok(menu.getState().menu);
-  const open22 = createGame(
+  const openAll = createGame(
     (() => {
       const h = harness({ seed: 1 });
       h.env.progress = { unlocked: () => LEVEL_COUNT, unlock() {} };
       return h.env;
     })(),
   );
-  // 19 locked cells carry a padlock of five blocks each that the fully open menu does not draw
-  assert.equal(countRects(menu) - countRects(open22), 19 * 5 - 0);
+  // every locked cell carries a padlock of five blocks that the fully open menu does not draw
+  assert.equal(countRects(menu) - countRects(openAll), (LEVEL_COUNT - 3) * 5);
   void locked;
   const pad = [];
   drawPadlock({ fillRect: (...a) => pad.push(a), set fillStyle(v) {} }, 0, 0);
@@ -1689,4 +1708,152 @@ test('a goal-only lock reports a grounded boat as a problem, not as a move to ma
   assert.equal(found.guide.control, null);
   assert.match(found.prompt.en, /Aground/);
   assert.match(found.prompt.zh, /搁浅/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Cargo quays (locks 23 on)
+// ---------------------------------------------------------------------------------------------
+const quayLock = (load) =>
+  compileLevel(
+    {
+      name: ['Quay test', '码头测试'],
+      tip: ['t', 't'],
+      par: 100,
+      nodes: [
+        S('Sea', '大海', 1.2),
+        P('Lock', '船闸', 1.5, 1.2, 0, 5.4, 1),
+        P('Pool', '上游池', 4, 3.6, 1.4),
+      ],
+      valves: [V(0, 1), V(1, 2)],
+      gates: [
+        [0, 1],
+        [1, 2],
+      ],
+      boats: [B(0, 2, 0.8, load)],
+    },
+    0,
+  );
+
+test("a cargo quay must lie on its boat's route, strictly between its start and its dock", () => {
+  assert.throws(() => quayLock(Q(2, 1.5)), /quay off its route/);
+  assert.throws(() => quayLock(Q(0, 1.5)), /quay off its route/);
+  const c = quayLock(Q(1, 1.5));
+  assert.deepEqual(c.boats[0].load, { at: 1, d: 1.5 });
+  assert.equal(quayLock(undefined).boats[0].load, undefined);
+});
+
+test('a boat waits at its quay until the water floats its new draught, then sails on at it', () => {
+  const c = quayLock(Q(1, 2.0));
+  const w = newWorld(c);
+  assert.equal(draftOf(w, 0), 0.8);
+  assert.equal(needOf(w, 0), 0.8);
+  // in at sea level (1.2 m in the lock), it stops at the quay and needs 2.0 m before anything else
+  w.boats[0].node = 1;
+  w.boats[0].step = 1;
+  assert.ok(atQuay(w, 0));
+  assert.equal(needOf(w, 0), 2.0);
+  moveBoats(w, STEP);
+  assert.equal(w.boats[0].laden, false);
+  // the gate is open and level with the pool, yet the boat does not leave the quay unloaded
+  w.vol[1] = 1.5 * 3.6;
+  w.lvOk = false;
+  w.gates[1].open = true;
+  w.gates[1].p = 1;
+  w.vol[1] = 1.5 * 1.9;
+  w.lvOk = false;
+  moveBoats(w, STEP);
+  assert.equal(w.boats[0].laden, false);
+  assert.equal(w.boats[0].cross, null);
+  // deep enough: it loads, and from then on its draught is 2.0 m everywhere
+  w.vol[1] = 1.5 * 3.5;
+  w.vol[2] = 4 * (3.5 - 1.4);
+  w.lvOk = false;
+  moveBoats(w, STEP);
+  assert.equal(w.boats[0].laden, true);
+  assert.equal(draftOf(w, 0), 2.0);
+  assert.ok(w.boats[0].cross, 'it sails once loaded');
+  assert.deepEqual(unpackWorld(c, packWorld(w)), cloneWorld(w));
+  // a light unloading boat never waits: its draught drops as it arrives
+  const u = newWorld(quayLock(Q(1, 0.5)));
+  u.boats[0].node = 1;
+  u.boats[0].step = 1;
+  moveBoats(u, STEP);
+  assert.equal(u.boats[0].laden, true);
+  assert.equal(draftOf(u, 0), 0.5);
+});
+
+test('a laden boat grounds by its new draught, and the planner waits for the quay', () => {
+  const c = quayLock(Q(1, 2.0));
+  const w = newWorld(c);
+  w.boats[0].node = 1;
+  w.boats[0].step = 1;
+  w.boats[0].laden = true;
+  w.vol[1] = 1.5 * 1.9; // 1.9 m in the lock: enough for the light hull, not for the laden one
+  w.lvOk = false;
+  for (let i = 0; i < 120 * 4; i++) stepWorld(w, STEP);
+  assert.ok(w.hit, 'the laden hull touched the bottom');
+  // features gain one bit per cargo boat, after the others, so older locks keep their bit numbers
+  const plain = newWorld(LEVELS[0]);
+  const bits = (x) => x.c.gates.length + 3 * x.c.boats.length + x.c.valves.length;
+  const q = newWorld(c);
+  q.boats[0].laden = true;
+  assert.ok(features(q) & (1 << bits(q)));
+  assert.equal(features(plain) >> bits(plain), 0);
+});
+
+test('every cargo lock is new from lock 23, and cargo changes how most of them must be played', () => {
+  const cargo = LEVELS.filter((c) => c.boats.some((b) => b.load));
+  assert.equal(cargo.length, 10);
+  assert.ok(cargo.every((c) => c.index >= 22));
+  assert.ok(
+    cargo.some((c) => c.boats.some((b) => b.load && b.load.d < b.d)),
+    'an unloading boat',
+  );
+  assert.ok(
+    cargo.some((c) => c.boats.some((b) => b.load && b.load.d > b.d)),
+    'a loading boat',
+  );
+  // the same lock without its cargo: its best plan fails with the cargo, or it has none at all
+  let changed = 0;
+  for (const c of cargo) {
+    const def = LEVEL_DEFS[c.index];
+    const bare = compileLevel({ ...def, boats: def.boats.map(({ load, ...b }) => b) }, c.index);
+    const found = plan(newWorld(bare), { budget: 30000 });
+    if (!found || found === 'unknown' || !rollout(newWorld(c), found.steps)) changed++;
+  }
+  assert.ok(changed >= 8, `cargo changes ${changed} of ${cargo.length} locks`);
+});
+
+test("the snapshot shows each boat's quay and the draught it needs now; the picture shows cranes and crates", () => {
+  const lock = LEVELS.findIndex((c) => c.boats.some((b) => b.load));
+  const { g } = open(lock + 1);
+  const st = g.getState();
+  const k = st.boats.findIndex((b) => b.quay !== null);
+  assert.equal(st.boats[k].laden, false);
+  assert.equal(st.boats[k].draught, LEVELS[lock].boats[k].d);
+  assert.equal(st.boats.find((b) => b.quay === null)?.laden ?? false, false);
+  const rects = [];
+  const ctx = { fillRect: (...a) => rects.push(a), set fillStyle(v) {} };
+  const s = newState({ progress: { unlocked: () => lock + 1, unlock() {} } });
+  advance(s, 1 / 60, pressed('Space'));
+  drawQuays(ctx, s);
+  assert.ok(rects.length >= 4, 'a crane per cargo boat');
+});
+
+test('cranes that share a quay stand apart, and a numbered quay reads without "the"', () => {
+  const lock = LEVELS.findIndex((c) => c.boats.filter((b) => b.load?.at === 1).length >= 2);
+  const s = newState({ progress: { unlocked: () => lock + 1, unlock() {} } });
+  advance(s, 1 / 60, pressed('Space'));
+  const arms = [];
+  const ctx = {
+    fillRect: (x, y, w, h) => w === 16 && h === 2 && arms.push(x),
+    set fillStyle(v) {},
+  };
+  drawQuays(ctx, s);
+  assert.equal(arms.length, 2);
+  assert.ok(Math.abs(arms[1] - arms[0]) >= 18, `arms at ${arms}`);
+  const middle = LEVELS.findIndex((c) => c.name[0] === 'Middle Quay');
+  const { g } = open(middle + 1);
+  const line = g.getState().prompt.en;
+  assert.match(line, /loading at Lock 1$/);
 });
