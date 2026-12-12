@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Run a harbour crane through 22 building jobs. The load hangs from a real pendulum: move the trolley with the arrow keys, let the swing die down, then press Space to drop it. Loads are rigid blocks of different sizes and weights, and a stack only stands when the combined centre of mass of everything above lies over the support below. Overhang too far and the block tips over the edge and falls. Build the dashed silhouette from the loads in the budget, then keep it standing for 3 seconds. Early jobs name each action and mark the ground where to drop; the last seven only show the outlines, so you judge the placement yourself. X swaps the hooked load for the next one when a job allows swaps. Wind and a rocking sea push the load later on. You have 3 tries per job, and finished jobs stay unlocked.',
-    zh: '操纵港口起重机完成 22 项搭建任务。吊载是一个真实的单摆：用方向键移动小车，等摆动平息后按空格放下。吊载是不同大小和重量的刚性方块，只有当上方所有方块的合重心落在下方支撑面之内，塔才站得住；悬出太多，方块会绕边缘翻倒坠落。用预算内的吊载拼出虚线轮廓，并让它稳稳站立 3 秒。前面的任务会说出下一步动作，并在地面标出放下的位置；最后七项只显示轮廓，要自己判断放在哪里。部分任务允许按 X 把挂钩上的吊载换成下一件。后面的任务会有风和摇晃的海面推动吊载。每项任务有 3 次机会，完成的任务会保持解锁。',
+    en: 'Run a harbour crane through 32 building jobs. The load hangs from a real pendulum: move the trolley with the arrow keys, let the swing die down, then press Space to drop it. Loads are rigid blocks of different sizes and weights, and a stack only stands when the combined centre of mass of everything above lies over the support below. Overhang too far and the block tips over the edge and falls. Build the dashed silhouette from the loads in the budget, then keep it standing for 3 seconds. Early jobs name each action and mark the ground where to drop; jobs 16 to 22 and 26 to 32 only show the outlines, so you judge the placement yourself. X swaps the hooked load for the next one when a job allows swaps. Wind and a rocking sea push the load later on. From job 23 glass crates arrive: they are light, but each holds at most 14 t above it, so a steel weight or a stone slab on a single glass crate cracks it within moments; spread heavy loads over two crates or over stone. You have 3 tries per job, and finished jobs stay unlocked.',
+    zh: '操纵港口起重机完成 32 项搭建任务。吊载是一个真实的单摆：用方向键移动小车，等摆动平息后按空格放下。吊载是不同大小和重量的刚性方块，只有当上方所有方块的合重心落在下方支撑面之内，塔才站得住；悬出太多，方块会绕边缘翻倒坠落。用预算内的吊载拼出虚线轮廓，并让它稳稳站立 3 秒。前面的任务会说出下一步动作，并在地面标出放下的位置；第 16 至 22 项和第 26 至 32 项只显示轮廓，要自己判断放在哪里。部分任务允许按 X 把挂钩上的吊载换成下一件。后面的任务会有风和摇晃的海面推动吊载。从第 23 项起会出现玻璃箱：它很轻，但上方最多只能承重 14 吨，钢锭或石板单独压在一个玻璃箱上很快就会把它压碎；重物要分摊在两个玻璃箱上，或者放在石头上。每项任务有 3 次机会，完成的任务会保持解锁。',
   },
   keys: [
     {
@@ -83,6 +83,7 @@ export const RULES = Object.freeze({
   scoreSpare: 40,
   scoreClean: 100,
   menuCols: 6,
+  crackTime: 0.4, // seconds a glass crate survives while it carries more than it holds
 });
 const R = RULES;
 const STEP = R.step;
@@ -100,6 +101,16 @@ export const KINDS = Object.freeze({
   pillar: { w: 14, h: 40, density: 2.2, mu: 0.7, mat: 'stone', name: ['pillar', '石柱'] },
   weight: { w: 26, h: 16, density: 5, mu: 0.5, mat: 'steel', name: ['steel weight', '钢锭'] },
   gable: { w: 56, h: 24, density: 1, mu: 0.6, mat: 'roof', name: ['roof gable', '屋顶'] },
+  // A glass crate is light but carries at most `holds` mass above it (14 t); more cracks it.
+  glass: {
+    w: 32,
+    h: 20,
+    density: 0.6,
+    mu: 0.5,
+    mat: 'glass',
+    name: ['glass crate', '玻璃箱'],
+    holds: 1400,
+  },
 });
 const kindArea = (kind) => (kind === 'gable' ? 0.5 : 1) * KINDS[kind].w * KINDS[kind].h;
 export const kindMass = (kind) => kindArea(kind) * KINDS[kind].density;
@@ -527,6 +538,30 @@ export function worldEnergy(world, floorY) {
     e += b.mass * world.gravity * (floorY - b.y);
   }
   return e;
+}
+
+// The mass a body carries: the normal impulses of the contacts that press down on its top, per step.
+export function carriedMass(world, body, dt) {
+  let impulse = 0;
+  for (const arb of world.arbiters.values()) {
+    const below = arb.a === body ? arb.ny < -0.7 : arb.b === body ? arb.ny > 0.7 : false;
+    if (below) for (const c of arb.contacts) impulse += c.pn;
+  }
+  return impulse / dt / world.gravity;
+}
+
+// Glass crates: a crate that carries more than it holds for `crackTime` seconds shatters. Landing
+// knocks last a few steps, far shorter than that, so only a load that stays on it counts.
+export function strainStep(world, dt) {
+  const broken = [];
+  for (const b of world.bodies) {
+    const holds = KINDS[b.tag]?.holds;
+    if (!holds) continue;
+    b.carry = carriedMass(world, b, dt);
+    b.strain = b.carry > holds ? (b.strain || 0) + dt : Math.max(0, (b.strain || 0) - dt);
+    if (b.strain >= RULES.crackTime) broken.push(b);
+  }
+  return broken;
 }
 
 // --- Geometry helpers (pure) ---
@@ -1238,6 +1273,149 @@ export const LEVELS = deepFreeze([
     wind: [10, 8, 8],
     sea: [8, 6.5],
   },
+  // Jobs 23-32: glass crates hold 14 t at most.
+  {
+    name: ['Glass Crate', '玻璃箱'],
+    tip: [
+      'Glass holds 14 t. Two crates on top are fine.',
+      '玻璃箱最多承重 14 吨，上面放两个木箱没问题。',
+    ],
+    lot: [120, 360],
+    loads: ['glass', 'cube', 'cube', 'cube'],
+    plan: [['glass', 240], ['cube', 240], ['cube', 240]],
+    goals: [[232, 250, 16, 20, null, 'glass'], [234, 226, 12, 24, null, 'cube'], [234, 202, 12, 24, null, 'cube']],
+    start: 350,
+  },
+  {
+    name: ['Too Heavy', '太重了'],
+    tip: [
+      'Steel is 21 t: put it on stone,  never on glass.',
+      '钢锭重 21 吨：放在石块上，别放在玻璃上。',
+    ],
+    lot: [120, 360],
+    loads: ['glass', 'brick', 'weight', 'cube', 'cube'],
+    plan: [['glass', 200], ['brick', 280], ['weight', 280], ['cube', 200]],
+    goals: [[192, 250, 16, 20, null, 'glass'], [272, 254, 16, 16, null, 'brick'], [273.5, 238, 13, 16, null, 'weight'], [194, 226, 12, 24, null, 'cube']],
+    start: 350,
+  },
+  {
+    name: ['Glass Pair', '成对玻璃'],
+    tip: [
+      'A slab is too heavy for one glass crate,  not for two.',
+      '一个玻璃箱托不住石板，两个就可以。',
+    ],
+    lot: [120, 360],
+    loads: ['glass', 'glass', 'slab', 'cube', 'cube'],
+    plan: [['glass', 214], ['glass', 266], ['slab', 240], ['cube', 240]],
+    goals: [[206, 250, 16, 20, null, 'glass'], [258, 250, 16, 20, null, 'glass'], [225, 238, 30, 12, null, 'slab'], [234, 214, 12, 24, null, 'cube']],
+    start: 350,
+  },
+  {
+    name: ['Glass Shelf', '玻璃层架'],
+    tip: [
+      'Stone on the back of the plank first,  then the glass.',
+      '先在木板后端放石块，再放玻璃箱。',
+    ],
+    lot: [120, 360],
+    loads: ['slab', 'plank', 'glass', 'brick', 'cube', 'weight'],
+    plan: [['slab', 240], ['plank', 262], ['brick', 242], ['glass', 284], ['cube', 284]],
+    goals: [[210, 258, 60, 12, 0.78, 'slab'], [226, 250, 72, 8, 0.78, 'plank'], [226, 234, 32, 16, 0.7, 'brick'], [267.5, 230, 32, 20, 0.7, 'glass'], [271, 206, 24, 24, 0.68, 'cube']],
+    swaps: 1,
+    aim: 'outline',
+    start: 350,
+  },
+  {
+    name: ['Glass Bridge', '玻璃桥'],
+    tip: [
+      'Steel over the piers; only the glass sits mid-span.',
+      '钢锭压在桥墩上，桥中间只放玻璃箱。',
+    ],
+    lot: [120, 360],
+    piers: [[168, 230, 36, 40], [276, 230, 36, 40]],
+    loads: ['beam', 'weight', 'weight', 'glass', 'cube', 'cube'],
+    plan: [['beam', 240], ['weight', 196], ['weight', 284], ['glass', 240], ['cube', 240]],
+    goals: [[188, 220, 104, 10, 0.78, 'beam'], [183, 204, 26, 16, 0.68, 'weight'], [271, 204, 26, 16, 0.68, 'weight'], [224, 200, 32, 20, 0.7, 'glass'], [228, 176, 24, 24, 0.68, 'cube']],
+    swaps: 1,
+    aim: 'outline',
+    start: 350,
+    wind: [8, 6, 8],
+  },
+  {
+    name: ['Lantern Room', '灯室'],
+    tip: [
+      'Stone below,  a glass lantern and a roof on top.',
+      '下面是石头，上面是玻璃灯室和屋顶。',
+    ],
+    lot: [120, 360],
+    loads: ['beam', 'brick', 'brick', 'slab', 'glass', 'weight', 'gable'],
+    plan: [['beam', 240], ['brick', 218], ['brick', 262], ['slab', 240], ['glass', 240], ['gable', 240]],
+    goals: [[188, 260, 104, 10, 0.78, 'beam'], [202, 244, 32, 16, 0.7, 'brick'], [246, 244, 32, 16, 0.7, 'brick'], [210, 232, 60, 12, 0.78, 'slab'], [224, 212, 32, 20, 0.7, 'glass'], [225, 202, 30, 8, null, 'gable']],
+    swaps: 1,
+    aim: 'outline',
+    start: 350,
+    sea: [6, 6.5],
+  },
+  {
+    name: ['Shop Window', '橱窗'],
+    tip: [
+      'A beam across two glass crates,  then light loads only.',
+      '两个玻璃箱上架长梁，再只放轻的。',
+    ],
+    lot: [120, 360],
+    loads: ['glass', 'glass', 'beam', 'weight', 'cube', 'cube', 'cube'],
+    plan: [['glass', 196], ['glass', 284], ['beam', 240], ['cube', 216], ['cube', 264]],
+    goals: [[180, 250, 32, 20, 0.7, 'glass'], [268, 250, 32, 20, 0.7, 'glass'], [188, 240, 104, 10, 0.78, 'beam'], [204, 216, 24, 24, 0.68, 'cube'], [252, 216, 24, 24, 0.68, 'cube']],
+    swaps: 2,
+    aim: 'outline',
+    start: 350,
+  },
+  {
+    name: ['Glass Arm', '玻璃悬臂'],
+    tip: [
+      'Steel behind the arm first,  then glass at the tip.',
+      '先在臂后放钢锭，再在尖端放玻璃箱。',
+    ],
+    lot: [120, 360],
+    loads: ['slab', 'beam', 'glass', 'weight', 'cube', 'cube'],
+    plan: [['slab', 247], ['beam', 222], ['weight', 258], ['glass', 180], ['cube', 180]],
+    goals: [[217, 258, 60, 12, 0.78, 'slab'], [170, 248, 104, 10, 0.78, 'beam'], [245, 232, 26, 16, 0.68, 'weight'], [165, 228, 32, 20, 0.7, 'glass'], [169, 204, 24, 24, 0.68, 'cube']],
+    swaps: 1,
+    aim: 'outline',
+    start: 130,
+  },
+  {
+    name: ['Storm Glass', '风暴玻璃'],
+    tip: [
+      'Two glass crates carry a slab and a roof in the wind.',
+      '两个玻璃箱在风中托起石板和屋顶。',
+    ],
+    lot: [120, 360],
+    loads: ['glass', 'glass', 'slab', 'weight', 'gable', 'cube'],
+    plan: [['glass', 214], ['glass', 266], ['slab', 240], ['gable', 240]],
+    goals: [[198, 250, 32, 20, 0.7, 'glass'], [250, 250, 32, 20, 0.7, 'glass'], [210, 238, 60, 12, 0.78, 'slab'], [225, 228, 30, 8, null, 'gable']],
+    swaps: 1,
+    aim: 'outline',
+    start: 350,
+    wind: [12, 8, 8],
+    sea: [6, 6.5],
+  },
+  {
+    name: ['Glass Hall', '玻璃大厅'],
+    tip: [
+      'Piers,  beam,  glass,  slab and roof in wind and swell.',
+      '桥墩、长梁、玻璃、石板和屋顶，有风有浪。',
+    ],
+    lot: [120, 360],
+    piers: [[168, 230, 36, 40], [276, 230, 36, 40]],
+    loads: ['beam', 'glass', 'glass', 'weight', 'slab', 'gable', 'cube'],
+    plan: [['beam', 240], ['glass', 214], ['glass', 266], ['slab', 240], ['gable', 240]],
+    goals: [[188, 220, 104, 10, 0.78, 'beam'], [198, 200, 32, 20, 0.7, 'glass'], [250, 200, 32, 20, 0.7, 'glass'], [210, 188, 60, 12, 0.78, 'slab'], [225, 178, 30, 8, null, 'gable']],
+    swaps: 2,
+    aim: 'outline',
+    start: 350,
+    wind: [10, 8, 8],
+    sea: [8, 6.5],
+  },
 ]);
 
 // --- Game state ---
@@ -1298,6 +1476,7 @@ function loadLevel(s, index, keepTries = false) {
   s.intro = R.introTime;
   s.lastImpact = -1e9;
   s.splashes = [];
+  s.shards = [];
   s.released = 0;
   s.lost = 0;
   s.menu = null;
@@ -1332,7 +1511,7 @@ export function newState(env = {}) {
     time: 0,
     progress: env.progress || null,
     best: Array(LEVEL_COUNT).fill(0),
-    stats: { drops: 0, tips: 0, lost: 0, swaps: 0, cleared: 0, failed: 0 },
+    stats: { drops: 0, tips: 0, lost: 0, swaps: 0, cleared: 0, failed: 0, shattered: 0 },
     prevSpace: null,
     prevSwap: null,
     menu: null,
@@ -1616,6 +1795,16 @@ function cleanUp(s) {
   } else s.sleepT = 0;
 }
 
+function shatter(s, b, emit) {
+  s.shards.push({ x: b.x, y: b.y, t: 0 });
+  removeBody(s.world, b);
+  wakeAll(s.world);
+  s.stats.shattered++;
+  s.dirty = true;
+  say(s, 'A glass crate shattered: it holds 14 t at most', '玻璃箱碎了：它最多承重 14 吨');
+  emit('hit');
+}
+
 function checkDrop(s) {
   const v = s.verify;
   if (!v || !asleep(s)) return;
@@ -1636,7 +1825,8 @@ function finishLevel(s, emit) {
   const gained = R.scoreLevel + spare * R.scoreSpare + (s.tries === R.tries ? R.scoreClean : 0);
   s.best[s.level] = Math.max(s.best[s.level], gained);
   s.score = s.best.reduce((a, v) => a + v, 0);
-  saveUnlocked(s.progress, Math.min(LEVEL_COUNT, s.level + 2));
+  // A finished campaign stores one past the last job, so a later expansion opens its first new job.
+  saveUnlocked(s.progress, s.level + 2);
   s.stats.cleared++;
   if (s.level === LEVEL_COUNT - 1) {
     s.phase = 'won';
@@ -1680,6 +1870,7 @@ function tick(s, dir, emit) {
   s.time += STEP;
   if (s.msg && (s.msg.time -= STEP) <= 0) s.msg = null;
   s.splashes = s.splashes.filter((p) => (p.t += STEP) < 1);
+  s.shards = s.shards.filter((p) => (p.t += STEP) < 1);
   if (s.mode !== 'play') {
     s.modeT -= STEP;
     // A fresh Space or X press after the first moment of the pause carries on at once.
@@ -1722,6 +1913,7 @@ function tick(s, dir, emit) {
     s.lastImpact = s.time;
     emit('hit');
   }
+  for (const b of strainStep(s.world, STEP)) shatter(s, b, emit);
   cleanUp(s);
   if (wasAwake || s.dirty) {
     s.fills = goalFill(s.world, s.def.goals);
@@ -1777,7 +1969,7 @@ export function menuCellAt(x, y, unlocked) {
   const n = row * R.menuCols + col + 1;
   return n >= 1 && n <= unlocked ? n : 0;
 }
-const MENU = { x0: 36, y0: 78, cw: 68, ch: 40 };
+const MENU = { x0: 36, y0: 46, cw: 68, ch: 34 };
 
 export function advance(s, dt, input, emit = () => {}) {
   if (s.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return false;
@@ -1825,6 +2017,9 @@ const bodyView = (b) => ({
   mass: b.mass,
   awake: b.awake,
   verts: polyOf(b),
+  ...(KINDS[b.tag]?.holds
+    ? { carry: b.carry || 0, holds: KINDS[b.tag].holds, strain: b.strain || 0 }
+    : {}),
 });
 
 // The goals as the player sees them. On outline jobs they are listed bottom row first, left to right,
@@ -1982,6 +2177,7 @@ const MATS = {
   stone: { base: '#9aa3ad', dark: '#5f6873', light: '#c9d1d9' },
   steel: { base: '#6f8bb0', dark: '#3d5578', light: '#b4cbe6' },
   roof: { base: '#c0473f', dark: '#7d2a28', light: '#e88a7a' },
+  glass: { base: '#8fd3e6', dark: '#3f8fa8', light: '#e4f8ff' },
 };
 const FAR_CRANES = [
   [30, 60],
@@ -2059,7 +2255,7 @@ function polyPath(ctx, verts) {
 }
 
 // A load, drawn in its own rotated frame so every material keeps its texture when it tips.
-function drawLoad(ctx, kind, x, y, angle, alpha = 1) {
+export function drawLoad(ctx, kind, x, y, angle, alpha = 1, strain = 0) {
   const k = KINDS[kind];
   const m = MATS[k.mat];
   ctx.save();
@@ -2068,7 +2264,31 @@ function drawLoad(ctx, kind, x, y, angle, alpha = 1) {
   ctx.rotate(angle);
   const hw = k.w / 2;
   const hh = k.h / 2;
-  if (kind === 'gable') {
+  if (k.mat === 'glass') {
+    // See-through panes in a thin frame; cracks spread from the top while it is overloaded.
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.fillStyle = m.base;
+    ctx.fillRect(-hw, -hh, k.w, k.h);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = m.dark;
+    ctx.fillRect(-hw, -hh, k.w, 2);
+    ctx.fillRect(-hw, hh - 2, k.w, 2);
+    ctx.fillRect(-hw, -hh, 2, k.h);
+    ctx.fillRect(hw - 2, -hh, 2, k.h);
+    ctx.fillRect(-1, -hh, 2, k.h);
+    ctx.fillStyle = m.light;
+    for (let i = 0; i < 4; i++) ctx.fillRect(-hw + 5 + i, -hh + 4 + i * 2, 1, 2);
+    for (let i = 0; i < 3; i++) ctx.fillRect(5 + i, -hh + 5 + i * 2, 1, 2);
+    const crack = Math.min(1, strain / R.crackTime);
+    if (crack > 0) {
+      ctx.fillStyle = '#ff6b5e';
+      const len = Math.round(2 + crack * (k.h - 4));
+      for (let i = 0; i < len; i++) {
+        ctx.fillRect(-6 + ((i * 3) % 5) - 2, -hh + 2 + i, 1, 1);
+        ctx.fillRect(7 - ((i * 2) % 4), -hh + 2 + i, 1, 1);
+      }
+    }
+  } else if (kind === 'gable') {
     polyPath(ctx, [
       [0, -hh],
       [hw, hh],
@@ -2190,6 +2410,18 @@ function drawGoals(ctx, s, zh) {
     }
     dashedRect(ctx, g.x, g.y, g.w, g.h, met ? PAL.good : PAL.gold);
   });
+}
+
+// Each glass crate on the quay shows how much it may carry, in red while it is overloaded.
+function drawRatings(ctx, s, zh) {
+  for (const b of s.world.bodies) {
+    const holds = KINDS[b.tag]?.holds;
+    if (!holds || Math.abs(b.a) > 0.5) continue;
+    const str = `≤${Math.round(holds / 100)}${zh ? '吨' : 't'}`;
+    const over = (b.carry || 0) > holds;
+    text(ctx, str, b.x + 1, b.y - 3, PAL.panel, 8, 'center');
+    text(ctx, str, b.x, b.y - 4, over ? '#ff6b5e' : MATS.glass.light, 8, 'center');
+  }
 }
 
 function drawArrow(ctx, x, y, dir, color) {
@@ -2419,10 +2651,20 @@ function drawGame(ctx, s, env) {
   for (const b of s.world.bodies) {
     if (b.fixed) {
       if (b.tag === 'pier') drawPier(ctx, b);
-    } else drawLoad(ctx, b.tag, b.x, b.y, b.a);
+    } else drawLoad(ctx, b.tag, b.x, b.y, b.a, 1, b.strain || 0);
   }
+  drawRatings(ctx, s, env.lang === 'zh');
   drawGuide(ctx, s, s.time);
   drawCrane(ctx, s, env.lang === 'zh');
+  for (const p of s.shards) {
+    ctx.globalAlpha = 1 - p.t;
+    ctx.fillStyle = MATS.glass.light;
+    for (let i = 0; i < 6; i++) {
+      const dx = (i - 2.5) * (4 + p.t * 30);
+      ctx.fillRect(p.x + dx, p.y - 8 + p.t * p.t * 60 + (i % 2) * 4, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
   for (const p of s.splashes) {
     const r = 3 + p.t * 18;
     ctx.globalAlpha = 1 - p.t;
