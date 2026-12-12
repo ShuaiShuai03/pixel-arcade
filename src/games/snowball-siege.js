@@ -2372,7 +2372,7 @@ export const PROMPTS = freeze({
   hurry: ['Linger and the Ember Wraith comes', '磨蹭的话余烬幽灵会来'],
   vent: ['Vents drop snowballs out of the floor', '格栅会让雪球掉出地板'],
   coal: [
-    'Hot coals melt snow fast: hit foes once they step off',
+    'Hot coals melt snow fast: hit foes once off them',
     '炭火让雪化得快：等敌人离开炭火再打',
   ],
   golem: ['Roll its minions into the Kiln Golem', '把小怪做成雪球撞向窑炉巨像'],
