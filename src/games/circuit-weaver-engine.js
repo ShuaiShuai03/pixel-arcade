@@ -13,7 +13,7 @@ export const RULES = Object.freeze({
   closeScore: 10, // bonus for finishing within two extra turns
   fuseScore: 10, // per fuse left
   maxScore: 99999,
-  menuCols: 8,
+  menuCols: 9,
   undoLimit: 200, // older turns drop off the undo stack
   tipTime: 6, // s a board's tip is shown while nothing has been turned
   hintFreeBoards: 7, // boards 1 to 7 always show the next move; later boards need the H key
@@ -56,14 +56,37 @@ export function portMask(tile, rot) {
 }
 
 export const isWire = (type) => type !== 'empty' && type !== 'source' && type !== 'sink';
+// Presses that bring every tile of `i`'s gear back to where it started (the longest period).
+export const linkPeriod = (board, i) =>
+  Math.max(...board.links[i].map((j) => TILE_TYPES[board.cells[j].type].period));
+// One press of tile `i`: it and every tile on its gear turn a quarter clockwise.
+export function pressTile(board, rots, i) {
+  const out = rots.slice();
+  for (const j of board.links[i]) out[j] = (out[j] + 1) % TILE_TYPES[board.cells[j].type].period;
+  return out;
+}
+// How many presses of `i` take the board from `rots` to `target` (-1 if no count does).
+export function pressesTo(board, rots, target, i) {
+  const period = linkPeriod(board, i);
+  for (let n = 0; n < period; n++)
+    if (
+      board.links[i].every(
+        (j) => (rots[j] + n) % TILE_TYPES[board.cells[j].type].period === target[j],
+      )
+    )
+      return n;
+  return -1;
+}
 export const canTurn = (tile) => !tile.locked && TILE_TYPES[tile.type].period > 1;
 // A bridge keeps its two tracks apart: north/south use track 0, east/west track 1.
 export const nodeOf = (board, i, d) => (board.cells[i].type === 'bridge' ? 2 * i + (d & 1) : 2 * i);
 
 // --- Board parsing ---
-// Tokens: . empty, I straight, L corner, T tee (a digit sets the start rotation, ! locks it),
-// + cross, X bridge, S9E a 9 V source whose port faces east, K3W a lamp that wants 3 V (port west).
-const TOKEN = /^(?:\.|[ILT]\d!?|\+|X|[SK]\d+[NESW])$/;
+// Tokens: . empty, I straight, L corner, T tee (a digit sets the start rotation, ! locks it, a
+// letter a-d puts it on that gear), + cross, X bridge, S9E a 9 V source whose port faces east,
+// K3W a lamp that wants 3 V (port west). Tiles on one gear turn together, one press for all.
+export const GEARS = Object.freeze(['a', 'b', 'c', 'd']);
+const TOKEN = /^(?:\.|[ILT]\d(?:!|[a-d])?|\+|X|[SK]\d+[NESW])$/;
 
 function parseToken(token) {
   if (!TOKEN.test(token)) throw new Error(`bad token ${token}`);
@@ -76,7 +99,13 @@ function parseToken(token) {
     return { type: token[0] === 'S' ? 'source' : 'sink', rot: 0, dir, volt };
   }
   const type = { I: 'straight', L: 'corner', T: 'tee' }[token[0]];
-  return { type, rot: Number(token[1]) % TILE_TYPES[type].period, locked: token.endsWith('!') };
+  const gear = GEARS.includes(token.at(-1)) ? token.at(-1) : null;
+  return {
+    type,
+    rot: Number(token[1]) % TILE_TYPES[type].period,
+    locked: token.endsWith('!'),
+    ...(gear ? { gear } : {}),
+  };
 }
 
 export function parseBoard(def) {
@@ -90,6 +119,14 @@ export function parseBoard(def) {
     if (cell.type === 'source') sources.push(i);
     if (cell.type === 'sink') sinks.push(i);
   });
+  // Each tile lists the tiles that turn with it: itself, or every tile on its gear.
+  const gears = {};
+  cells.forEach((cell, i) => {
+    if (cell.gear) (gears[cell.gear] ??= []).push(i);
+  });
+  for (const [g, list] of Object.entries(gears))
+    if (list.length < 2) throw new Error(`gear ${g} has one tile on ${def.name[0]}`);
+  const links = cells.map((cell, i) => (cell.gear ? gears[cell.gear] : [i]));
   const volts = [...new Set([...sources, ...sinks].map((i) => cells[i].volt))].sort(
     (a, b) => a - b,
   );
@@ -99,6 +136,7 @@ export function parseBoard(def) {
     cols,
     rows: grid.length,
     cells,
+    links,
     start: cells.map((cell) => cell.rot),
     sources,
     sinks,
@@ -320,15 +358,19 @@ export function solve(board, rots, maxNodes = Infinity) {
   let best = Infinity;
   let bestTarget = null;
   let nodes = 0;
+  // Deciding a tile decides its whole gear: every tile on it turns by the same presses.
   const visit = (i, cost) => {
     if (++nodes > maxNodes) throw new Error('search limit');
-    const info = TILE_TYPES[cells[i].type];
-    const was = mask[i];
-    known[i] = 1;
-    for (let press = 0; press < info.period && cost + press < best; press++) {
-      const rot = (rots[i] + press) % info.period;
-      mask[i] = rotateMask(info.base, rot);
-      target[i] = rot;
+    const group = board.links[i];
+    const was = group.map((j) => mask[j]);
+    for (const j of group) known[j] = 1;
+    for (let press = 0; press < linkPeriod(board, i) && cost + press < best; press++) {
+      for (const j of group) {
+        const info = TILE_TYPES[cells[j].type];
+        const rot = (rots[j] + press) % info.period;
+        mask[j] = rotateMask(info.base, rot);
+        target[j] = rot;
+      }
       const next = probe(board, mask, known);
       if (next >= 0) visit(next, cost + press);
       else if (next === -1 && evaluate(board, mask).solved) {
@@ -336,9 +378,11 @@ export function solve(board, rots, maxNodes = Infinity) {
         bestTarget = target.slice();
       }
     }
-    known[i] = 0;
-    mask[i] = was;
-    target[i] = rots[i];
+    group.forEach((j, k) => {
+      known[j] = 0;
+      mask[j] = was[k];
+      target[j] = rots[j];
+    });
   };
   const first = probe(board, mask, known);
   if (first >= 0) visit(first, 0);

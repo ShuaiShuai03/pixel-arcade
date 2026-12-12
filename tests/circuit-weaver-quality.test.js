@@ -9,6 +9,7 @@ import {
   analyze,
   solve,
   layoutOf,
+  pressTile,
 } from '../src/games/circuit-weaver.js';
 import { harness, input, seeded } from './harness.js';
 
@@ -354,7 +355,7 @@ function blind(level, seed, policy) {
   return st.level > level || st.phase === 'won';
 }
 
-test('quality: random, mash-Space and rotate-everything play solve at most 25% of boards 3 to 24', () => {
+test('quality: random, mash-Space and rotate-everything play solve at most 25% of boards from 3 on', () => {
   const report = [];
   for (const policy of ['random', 'mash', 'sweep']) {
     let wins = 0;
@@ -398,10 +399,8 @@ function greedy(level, seed) {
     let best = base;
     let picks = [];
     for (const i of turnable) {
-      const keep = rots[i];
-      rots[i] = (keep + 1) % TILE_TYPES[b.cells[i].type].period;
-      const s = score(analyze(b, rots));
-      rots[i] = keep;
+      // It looks one press ahead, gears included: a press turns every tile on the gear.
+      const s = score(analyze(b, pressTile(b, rots, i)));
       if (s > best) {
         best = s;
         picks = [i];
@@ -465,6 +464,16 @@ test('quality: the difficulty curve rises across the boards and every feature ap
   const has = (test) => BOARDS.filter(test).length;
   assert.ok(has((b) => b.cells.some((c) => c.type === 'bridge')) >= 6, 'bridges');
   assert.ok(has((b) => b.cells.some((c) => c.locked)) >= 4, 'locked tiles');
+  assert.ok(has((b) => b.cells.some((c) => c.gear)) >= 10, 'gears');
+  const finale = BOARDS[BOARD_COUNT - 1];
+  for (const [what, ok] of [
+    ['gears', finale.cells.some((c) => c.gear)],
+    ['a bridge', finale.cells.some((c) => c.type === 'bridge')],
+    ['a lock', finale.cells.some((c) => c.locked)],
+    ['three voltages', finale.volts.length >= 3],
+    ['a budget', finale.budget !== null],
+  ])
+    assert.ok(ok, `the finale has ${what}`);
   assert.ok(has((b) => b.budget !== null) >= 6, 'turn budgets');
   assert.ok(has((b) => b.volts.length >= 3) >= 3, 'three or more voltages');
   assert.ok(has((b) => b.volts.length === 2) >= 6, 'two separate voltages');
@@ -606,9 +615,9 @@ function climbRun(level, seed, w, undoKicks = false) {
     let picks = [];
     for (const i of turn) {
       const period = TILE_TYPES[b.cells[i].type].period;
+      let next = rots;
       for (let k = 1; k < period; k++) {
-        const next = rots.slice();
-        next[i] = (next[i] + k) % period;
+        next = pressTile(b, next, i);
         const v = value(next);
         if (v > best + 1e-9) {
           best = v;
@@ -656,7 +665,7 @@ test('quality: informed random play (live tiles only, 1 s or 0.25 s look) and 50
   console.log(`mash wins /${SAMPLE}: ${rows.mash.join(' ')}`);
 });
 
-test('quality: port-pair hill climbing (three weightings, one that probes with undo) wins at most half the boards and under half of each of boards 17 to 24', () => {
+test('quality: port-pair hill climbing (three weightings, one that probes with undo) wins at most half the boards and under half of each of boards from 17 on', () => {
   const RUNS = 20;
   for (const name of ['plain', 'pairs', 'pairs2', 'pairs2+undo']) {
     const per = [];
@@ -685,8 +694,8 @@ test('quality: shorts bite: wrong turns near the solution join two voltages on e
     const plan = solve(b, b.start);
     const live = liveTurnable(b);
     const turnBy = (rots, i, p) => {
-      const out = rots.slice();
-      out[i] = (out[i] + p) % TILE_TYPES[b.cells[i].type].period;
+      let out = rots;
+      for (let k = 0; k < p; k++) out = pressTile(b, out, i);
       return out;
     };
     const moves = live.flatMap((i) =>
