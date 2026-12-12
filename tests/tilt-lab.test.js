@@ -2000,3 +2000,14 @@ test('warp tubes are drawn as rings with one or two dots, and the labs that use 
   assert.match(meta.description.en, /warp tube/);
   assert.match(meta.description.zh, /传送管/);
 });
+
+test('every lab name line and tip fits the 480 px select screen in both languages', () => {
+  for (const [i, b] of LABS.entries()) {
+    for (const lang of [0, 1]) {
+      const tip = textWidth(b.tip[lang]);
+      assert.ok(tip <= 472, `lab ${i + 1} tip ${lang ? 'zh' : 'en'}: ${tip} px`);
+      const name = textWidth(`${i + 1}/${LAB_COUNT}  ${b.name[lang]}`) * (16 / 14);
+      assert.ok(name <= 472, `lab ${i + 1} name ${lang ? 'zh' : 'en'}: ${name} px`);
+    }
+  }
+});

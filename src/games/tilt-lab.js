@@ -682,10 +682,7 @@ const LAB_DEFS = [
   ),
   lab(
     ['Over the Pit', '飞越坑道'],
-    [
-      'The socket sits inside a moat: the tube is the only bridge',
-      '凹槽四周都是坑：管道是唯一的桥',
-    ],
+    ['The socket sits in a moat: the tube is the only bridge', '凹槽四周都是坑：管道是唯一的桥'],
     50,
     [
       '##############################',
@@ -708,10 +705,7 @@ const LAB_DEFS = [
   ),
   lab(
     ['Warp Plate', '传送压力板'],
-    [
-      'The plate is behind the tube; come back the long way round',
-      '压力板在管道另一头，再绕远路回来',
-    ],
+    ['The plate is past the tube; come back the long way', '压力板在管道另一头，再绕远路回来'],
     70,
     [
       '##############################',
@@ -780,10 +774,7 @@ const LAB_DEFS = [
   ),
   lab(
     ['Flap Tube', '挡板传送'],
-    [
-      'Flaps only let you through one way: the tube closes the loop',
-      '挡板只能单向通过：管道补上环路',
-    ],
+    ['Flaps open one way only: the tube closes the loop', '挡板只能单向通过：管道补上环路'],
     70,
     [
       '##############################',
@@ -807,7 +798,7 @@ const LAB_DEFS = [
   lab(
     ['Tube Dash', '管道冲刺'],
     [
-      'The gate shuts again soon: plate, tube, gate, without a pause',
+      'The gate shuts soon: plate, tube, gate, no pausing',
       '闸门很快会关上：压力板、管道、闸门，一气呵成',
     ],
     60,
@@ -860,7 +851,7 @@ const LAB_DEFS = [
   lab(
     ['Warp Finale', '传送终考'],
     [
-      'Ice, sand, a flap, a plate and two tubes, with no extra hints',
+      'Ice, sand, flap, plate and two tubes, no extra hints',
       '冰面、沙地、挡板、压力板和两根管道，没有额外提示',
     ],
     110,
