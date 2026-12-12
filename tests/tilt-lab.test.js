@@ -45,6 +45,16 @@ const SOLUTIONS = [
   '-34 R54 -242 S34 D54 -168 S34 L54 -234 S34 U54 -156 S34 R54 -224 S34 D54 -132 S34 L54 -132 S62',
   '-34 R54 -128 S34 D54 -140 S34 L54 -48 S34 L34 S34 L34 R88 -188 S34 U54 -116 S34 L54 -98 S34 U54 -34 S34 D54 -122 S34 R54 -98 S34 U54 -98 S34 R54 -130 S34 U54 -130 S34 L54 -210 S34 D54 -140 S50',
   '-34 D54 -108 S34 R54 -132 S34 U54 -86 S34 R54 -192 S34 U54 -34 S34 L54 -86 S34 D54 -118 S34 L54 -104 S34 U54 -102 S34 L54 -94 S34 D54 -108 S34 R54 -34 S46',
+  '-34 R54 -154 S34 D54 -164 S34 R54 -122 S34 U54 -76 S34 -115',
+  '-34 R54 -122 S34 U54 -194 S34 R54 -114 S34 D54 -158 S34 L54 -122 S34 D54 -80 S34 -115',
+  '-34 D54 -168 S34 R54 -174 S34 U54 -34 S34 D54 -98 S34 R54 -64 S34 -111',
+  '-34 R54 -168 S34 D54 -118 S34 R54 -160 S34 U54 -60 S34 D54 -166 S34 L54 -152 S34 -114',
+  '-34 R54 -138 S34 D54 -214 S34 R54 -106 S34 D54 -94 S34 R54 -56 S34 -114',
+  '-34 U54 -106 S34 R54 -138 U54 -14 S34 U68 -278 S34 R54 -64 S34 -111',
+  '-34 D54 -168 S34 R54 -200 S34 D54 -94 S34 -115',
+  '-34 D54 -96 S34 -34 D54 -16 S34 R54 -122 S34 U54 -112 S34 R54 -122 S34 D54 -168 S34 R54 -130 S34 U54 -96 S34 -113',
+  '-34 D54 -168 S34 R54 -122 S34 U54 -112 S34 L54 -114 S34 D54 -60 S34 R54 -116 S34 U54 -136 S34 R54 -114 S34 D54 -98 S34 R54 -136 D54 -68 S34 -113',
+  '-34 U54 -178 S34 R54 -84 S34 D54 -100 S34 -34 D54 -16 S34 R54 -184 S34 D54 -100 S34 -29',
 ];
 const CODE = { R: 'ArrowRight', L: 'ArrowLeft', U: 'ArrowUp', D: 'ArrowDown', S: 'Space' };
 function frameKeys(script) {
@@ -1043,8 +1053,8 @@ test('getState returns copies and exposes no cheat controls; the HUD bands are r
   for (const key of Object.keys(b)) assert.ok(!/cheat|debug|skip|god/i.test(key), key);
   assert.deepEqual(b.hud, { top: [0, RULES.top], bottom: [RULES.top + RULES.rows * CELL, 320] });
   assert.notEqual(g.getState(), g.getState());
-  assert.match(b.status.en, /^Lab 11\/22 /);
-  assert.match(b.status.zh, /^实验 11\/22 /);
+  assert.match(b.status.en, /^Lab 11\/32 /);
+  assert.match(b.status.zh, /^实验 11\/32 /);
 });
 
 test('prompts name the next action with a direction and the guide arrow matches it', () => {
@@ -1841,7 +1851,7 @@ test('locked lab tiles show a padlock and a legend instead of only a dimmer numb
     lockColor.some((q) => q.x >= tileX(4) && q.x < tileX(4) + 32),
     'lab 4 is padlocked',
   );
-  assert.ok(!lockColor.some((q) => q.x >= tileX(3) && q.x < tileX(3) + 32 && q.y < 100));
+  assert.ok(!lockColor.some((q) => q.x >= tileX(3) && q.x < tileX(3) + 32 && q.y < 84));
   const numbers = canvas.texts.map((t) => t.str);
   for (const open of ['1', '2', '3']) assert.ok(numbers.includes(open));
   assert.ok(!numbers.includes('4'), 'a locked tile hides its number behind the padlock');
@@ -1909,4 +1919,84 @@ test('checkpoint flags: the saved one is solid, the others are outlines', () => 
   assert.equal(g.getState().checkpoint.c, 28);
   assert.equal(solid(saved).length, 1);
   assert.equal(outlines(saved).length, 2 * (LABS[level - 1].checkpoints.length - 1));
+});
+
+// ---------------------------------------------------------------------------------------------
+// Warp tubes (labs 23-32)
+// ---------------------------------------------------------------------------------------------
+const WARP = LABS.findIndex((b) => b.name[0] === 'Warp Tube') + 1;
+
+test('warp tubes come in pairs: a lone mouth is refused and each mouth knows its twin', () => {
+  const rows = [...LABS[0].rows];
+  rows[3] = rows[3].slice(0, 5) + 'P' + rows[3].slice(6);
+  assert.throws(() => buildLab({ ...LABS[0], rows }, 0), /warp tube needs exactly two mouths/);
+  const b = LABS[WARP - 1];
+  assert.equal(b.pipes.length, 2);
+  const [a, z] = b.pipes;
+  assert.deepEqual(b.pipeAt[a.r][a.c], { c: z.c, r: z.r, id: a.id });
+  assert.deepEqual(b.pipeAt[z.r][z.c], { c: a.c, r: a.r, id: z.id });
+});
+
+test('the planner rolls through a tube and on out of its twin, the same way', () => {
+  const b = LABS[WARP - 1];
+  const [a, z] = b.pipes;
+  const res = slideFrom(b, a.c, 1, 'D', 0);
+  assert.ok(res.path.some((p) => p.c === a.c && p.r === a.r));
+  assert.ok(res.path.some((p) => p.warp && p.c === z.c && p.r === z.r));
+  assert.equal(res.c, z.c, 'it keeps rolling down from the far mouth');
+  assert.ok(res.r > z.r);
+  assert.equal(planRoute(b, b.start.c, b.start.r, 0).hint, 'wall');
+});
+
+test('a marble that rolls into a mouth leaves its twin at the same speed and is not sent straight back', () => {
+  const s = labState(WARP);
+  const [a, z] = s.lab.pipes;
+  place(s, a.c, a.r - 2, 0, 80);
+  let warped = null;
+  for (let i = 0; i < 60 && !warped; i++) {
+    const before = { ...s.marble };
+    advance(s, 1 / 60, input([], []), noop);
+    if (s.stats.warps) warped = { before, after: { ...s.marble } };
+  }
+  assert.ok(warped, 'the marble warped');
+  assert.ok(Math.abs(warped.after.x - cx(z.c)) < 2, 'it came out of the twin');
+  assert.ok(warped.after.vy > 40, 'still rolling down');
+  frames(s, 3);
+  assert.equal(s.stats.warps, 1, 'one trip, no ping-pong');
+  // Rolling back up into the far mouth sends it home again.
+  place(s, z.c, z.r + 3, 0, -120);
+  frames(s, 1);
+  assert.equal(s.stats.warps, 2);
+  assert.ok(s.marble.x < 13 * CELL, 'back in the first room');
+});
+
+test('a marble that stops on a mouth it came out of stays there until it rolls away', () => {
+  const s = labState(WARP);
+  const [, z] = s.lab.pipes;
+  place(s, z.c, z.r);
+  s.warpLock = z.r * RULES.cols + z.c;
+  frames(s, 1);
+  assert.equal(s.stats.warps, 0);
+  assert.equal(snapshotOf(s).pipes.length, 2);
+});
+
+test('warp tubes are drawn as rings with one or two dots, and the labs that use them need them', () => {
+  const { g } = start(LAB_COUNT);
+  const canvas = capture();
+  g.draw(canvas.ctx);
+  for (const colour of ['#c38bff', '#4fffb0'])
+    assert.ok(canvas.rects.filter((q) => q.color === colour).length >= 4, colour);
+  for (let level = WARP; level <= LAB_COUNT; level++) {
+    const b = LABS[level - 1];
+    assert.ok(b.pipes.length >= 2, `lab ${level} has a tube`);
+    const bare = { ...b, pipeAt: b.pipeAt.map((row) => row.map(() => null)) };
+    assert.equal(planRoute(bare, b.start.c, b.start.r, 0), null, `lab ${level} needs its tube`);
+  }
+  assert.equal(LAB_COUNT, 32);
+  assert.ok(
+    LABS.slice(0, WARP - 1).every((b) => !b.pipes.length),
+    'older labs are unchanged',
+  );
+  assert.match(meta.description.en, /warp tube/);
+  assert.match(meta.description.zh, /传送管/);
 });

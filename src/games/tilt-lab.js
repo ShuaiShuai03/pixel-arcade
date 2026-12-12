@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Tilt the whole lab board to roll a glass marble past holes and into the goal socket. Hold an arrow to tilt that way (the tilt stays when you let go, so tilt gently); hold Space to ease the board back to level. Pressure plates open gates, but a plate and the socket only register while the board is level and the marble is slow. Ice slides far, sand drags, flaps open one way and moving blocks bounce you. Falling into a hole costs one of three lives. The yellow guide arrow leads the way at first; from lab 15 it appears only after a fall or a long stall. Clear all 22 labs; progress is saved.',
-    zh: '倾斜整个实验台，让玻璃弹珠绕过坑洞滚进目标凹槽。按住方向键向该方向倾斜（松手后倾角保持不变，请轻轻倾斜），按住空格让台面缓缓回到水平。压力板能打开闸门，但压力板和凹槽只在台面水平且弹珠足够慢时才会起效。冰面滑得远，沙地拖慢，挡板只能单向通过，移动挡块会把你弹开。掉进坑里会失去三条命中的一条。黄色引导箭头起初会带路；从第 15 个实验起，只有在掉落或长时间卡住后才会出现。完成全部 22 个实验，进度会被保存。',
+    en: 'Tilt the whole lab board to roll a glass marble past holes and into the goal socket. Hold an arrow to tilt that way (the tilt stays when you let go, so tilt gently); hold Space to ease the board back to level. Pressure plates open gates, but a plate and the socket only register while the board is level and the marble is slow. Ice slides far, sand drags, flaps open one way, moving blocks bounce you and a marble that rolls into a ringed warp tube mouth comes out of its twin, still rolling the same way. Falling into a hole costs one of three lives. The yellow guide arrow leads the way at first; from lab 15 it appears only after a fall or a long stall. Clear all 32 labs; progress is saved.',
+    zh: '倾斜整个实验台，让玻璃弹珠绕过坑洞滚进目标凹槽。按住方向键向该方向倾斜（松手后倾角保持不变，请轻轻倾斜），按住空格让台面缓缓回到水平。压力板能打开闸门，但压力板和凹槽只在台面水平且弹珠足够慢时才会起效。冰面滑得远，沙地拖慢，挡板只能单向通过，移动挡块会把你弹开；弹珠滚进带环的传送管口，会从另一端的管口出来，继续朝同一方向滚动。掉进坑里会失去三条命中的一条。黄色引导箭头起初会带路；从第 15 个实验起，只有在掉落或长时间卡住后才会出现。完成全部 32 个实验，进度会被保存。',
   },
   keys: [
     { label: { en: 'Tilt the board', zh: '倾斜台面' }, keys: 'Arrows / WASD' },
@@ -87,7 +87,8 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 
 // --- Lab authoring ---
 // Legend: # wall, . floor, ~ ice, : sand, S start, G socket, C checkpoint, O hole,
-// 1 2 3 plates, a b c their gates, > < ^ v one-way flaps (the arrow is the way through).
+// 1 2 3 plates, a b c their gates, > < ^ v one-way flaps (the arrow is the way through),
+// P p and Q q the two mouths of a warp tube: a marble rolling into one mouth leaves the other.
 
 const DIRS = { R: [1, 0], L: [-1, 0], U: [0, -1], D: [0, 1] };
 const DIR_KEYS = Object.keys(DIRS);
@@ -629,6 +630,259 @@ const LAB_DEFS = [
       '##############################',
     ],
   ),
+  // Labs 23-32: warp tubes.
+  lab(
+    ['Warp Tube', '传送管'],
+    ['Roll into a ringed mouth to come out of its twin', '滚进带环的管口，就会从另一端出来'],
+    40,
+    [
+      '##############################',
+      '#S...........#O..OOO.....O...#',
+      '#............#O.O.O.O.......O#',
+      '#.....O...O..#...O..........O#',
+      '#.O.O.....O..#O.OO...###.O...#',
+      '#..O.........#O......#G#..O..#',
+      '#OO....O.O...#......O#.#....O#',
+      '#O..O.....O.P#p.O...O#.#.....#',
+      '#............#......O#.#O...O#',
+      '#...OO.OO....#......O#.#..O..#',
+      '#..........O.#......O........#',
+      '#......O.O..O#....O.....O...O#',
+      '#O......O....#..O..O.....O.OO#',
+      '#.....O......#.............OO#',
+      '#.OO..O......#.........#...O.#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Tube Hop', '管道接力'],
+    [
+      'Two tubes, three rooms: find which wall each mouth is on',
+      '两根管道，三个房间：看清每个管口在哪面墙上',
+    ],
+    55,
+    [
+      '##############################',
+      '#O..O.....#........#.......O.#',
+      '#....O....#........#O.O..O...#',
+      '#.....O...#........#........q#',
+      '####O....P#...OO...#.........#',
+      '#....OO...#..OO....#....######',
+      '#.O...O...#........#......O..#',
+      '#.....OO..#....OO..#....O....#',
+      '#...O.....#..O..O..#....O...O#',
+      '#..O.O....#p.......#.........#',
+      '#...O.....#........#...O...OO#',
+      '#.O.......#.O..O...#...O.....#',
+      '#......O..#.......Q#.....O...#',
+      '#.........####.....#.....O...#',
+      '#S........#.......O#G........#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Over the Pit', '飞越坑道'],
+    [
+      'The socket sits inside a moat: the tube is the only bridge',
+      '凹槽四周都是坑：管道是唯一的桥',
+    ],
+    50,
+    [
+      '##############################',
+      '#S.OOOO......O.O...O...O.O...#',
+      '#....O..O...O......O........O#',
+      '#...O.O...O.....OOOOOOOOOOOO.#',
+      '#....O.....O....O##########O.#',
+      '#....OO...O...OOO#p..#....#O.#',
+      '#..OO.O.....O...O#...#O..O#OO#',
+      '#.........O....OO#..O#O...#O.#',
+      '#...O...O.......O#...#....#O.#',
+      '#....O..O..OO...O#........#O.#',
+      '#..O..O.O.O.....O#.......G#O.#',
+      '#..O.....O......O##########O.#',
+      '#.......O......#OOOOOOOOOOOO.#',
+      '#..............P...O.........#',
+      '#...............#.OO.....OOO.#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Warp Plate', '传送压力板'],
+    [
+      'The plate is behind the tube; come back the long way round',
+      '压力板在管道另一头，再绕远路回来',
+    ],
+    70,
+    [
+      '##############################',
+      '#S.............#.....O......1#',
+      '#.........O....#p..O..OOO....#',
+      '#OOO.O..OO.....#....O.O......#',
+      '#..O..OOO.....P#...OO.OO.OO..#',
+      '#...O.....O....#...OO....OO..#',
+      '#.......O..O...#.............#',
+      '#O...O.........#.............#',
+      '############################.#',
+      '#..O...........#O........O...#',
+      '#.....O..OOO...#.............#',
+      '#..O..OO..O.OOO#O.......O....#',
+      '#......O..O..O.#....O.O.O....#',
+      '#..............#.............#',
+      '#G.............a.............#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Ice Tube', '冰面传送'],
+    ['The far mouth opens onto ice: plan where you will stop', '另一端是冰面：先想好会停在哪里'],
+    55,
+    [
+      '##############################',
+      '#S..........#~~~~~O~~~~~OOO~~#',
+      '#...........#p~~~~~~~O~~~O~~O#',
+      '#.OO...OO...#~~~~~~~O~~~OO~~O#',
+      '#.OO.O...O..#~~O~~~O~~~O~~~~~#',
+      '#OO....O....#~~~~OO~#~O~~~O~~#',
+      '#.OO.OO.O...#~~OO~~~#OO~~~~O~#',
+      '#.O.O...O...#~~O~OOO#~OO~~~OO#',
+      '#..OOOO.O...#~~~~~~~#O~~~O~O~#',
+      '#.O...OOO...#~~~~~~~#OO~~~~~O#',
+      '#O.OO...OO..######~~#O~~~OO~~#',
+      '#...........#O~~O~~~~~OO~~O~O#',
+      '#..OO.O.O...#~O~~~~~~~~~O~~~~#',
+      '#OO.O......P#~~~OO~~~~~~~~~~~#',
+      '#..OO...O...#~O~~O~~~~~~~~~~G#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Sand Tube', '沙地传送'],
+    ['Sand slows the marble after a warp: keep tilting', '传送后沙地会拖慢弹珠：保持倾斜'],
+    75,
+    [
+      '##############################',
+      '#.......P#:OO::::O::#.......G#',
+      '#........#O:::::::::#........#',
+      '#....O...#::::O:O::Q#....O.O.#',
+      '#...O.O..#:::O::O:::#...O.OO.#',
+      '#........#O:OO::::::#......O.#',
+      '#....O...#O:::O:::::#...O....#',
+      '#S...O...#:::O::::::#..OO..O.#',
+      '#......O.#OO:::O::::#...O...O#',
+      '#O....OO.#O:::O:::::#....O..O#',
+      '#.O......#::::::O:::#.....O..#',
+      '#....O..O#:OO::O::::#...O.OO.#',
+      '#.......O#::::::::::#q.......#',
+      '#.O......#p:::::::::#.....OO.#',
+      '#........#::::::::::#O...O...#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Flap Tube', '挡板传送'],
+    [
+      'Flaps only let you through one way: the tube closes the loop',
+      '挡板只能单向通过：管道补上环路',
+    ],
+    70,
+    [
+      '##############################',
+      '#......S..OOO.#p.............#',
+      '#O...O.......O#..............#',
+      '#.........O...#...OOO.O..O...#',
+      '#...OO.....O.O#O..O..O.......#',
+      '#.O.......OOO.#...OO.O....O..#',
+      '#.O........O.O#.O....OO.OO...#',
+      '#######v####################.#',
+      '#..O.......O..#...O.O...O.O..#',
+      '#..O..........#.O.....O..O...#',
+      '#O..OO........#.O.......O....#',
+      '#.O.OO........#OOOO.O...OO...#',
+      '#O.O.....O..O.#.....OO.......#',
+      '#.............#.....OO.......#',
+      '#O...O.......P#O.O...O......G#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Tube Dash', '管道冲刺'],
+    [
+      'The gate shuts again soon: plate, tube, gate, without a pause',
+      '闸门很快会关上：压力板、管道、闸门，一气呵成',
+    ],
+    60,
+    [
+      '##############################',
+      '#S........#.........#O..OOO.G#',
+      '#..O.OO.O.#p........#.O.O.O..#',
+      '#..O......#..OOO....#........#',
+      '#.......O.#.....O...#....O...#',
+      '#....O....#..OO.OO..#.....O..#',
+      '#...OOO...#...O.....#O.......#',
+      '#.........#.........#O....O..#',
+      '#..OO....P#O...O.O..#...OO...#',
+      '#.........#########.#........#',
+      '#...O.OO..#OOO...O..#.O...O..#',
+      '#...O..O..#.........#...OO...#',
+      '#..O.O....#O.O..O...#.O..O...#',
+      '#.........#..OO.....#........#',
+      '#1........#....O....a........#',
+      '##############################',
+    ],
+    { timed: { a: 26 } },
+  ),
+  lab(
+    ['Twin Tubes', '双管道'],
+    [
+      'Two tubes: one reaches the plate, the other the gate',
+      '两根管道：一根通往压力板，另一根通往闸门',
+    ],
+    80,
+    [
+      '##############################',
+      '#S..OO...O#........#O.....O..#',
+      '#.........#p....O..#........O#',
+      '#...O..O.P#....O...#OOOOO.OO.#',
+      '#....O....#..O.O...#.........#',
+      '#...O..O..#..O.O...#.........#',
+      '#..O.O....#OO......a.........#',
+      '#....OO...##########.........#',
+      '#.........#........#..O..O...#',
+      '#..O..OO..#........#....OO...#',
+      '#.........#...OO...#.OO......#',
+      '#..O...O..#........#....O.O..#',
+      '#....OOO.Q#...OOO..#O....O...#',
+      '#.........#.......q#.........#',
+      '#.........#1.......#........G#',
+      '##############################',
+    ],
+  ),
+  lab(
+    ['Warp Finale', '传送终考'],
+    [
+      'Ice, sand, a flap, a plate and two tubes, with no extra hints',
+      '冰面、沙地、挡板、压力板和两根管道，没有额外提示',
+    ],
+    110,
+    [
+      '##############################',
+      '#~~~~~~~~#p.......O.#q.......#',
+      '#~~~~~~~~#....O....O#........#',
+      '#~O~~~~~~#...O..OO..#...O....#',
+      '#OO~~~~~~#..O.......#...OOO..#',
+      '#~~~~~O~~#....O...O.#O..O....#',
+      '#~~~~~~~~#..O....O..#........#',
+      '#~~~~~O~P#..O.......########a#',
+      '####^#####..O...O.O.#:O::::::#',
+      '#......OO#.....O.O.O#:::::O::#',
+      '#........#.....OO.OO#:::::O::#',
+      '#.O......#.....O...O#O::O::::#',
+      '#.......O#..OO...O.O#O::O::::#',
+      '#......OO#..........#::::OO::#',
+      '#.O.S..O.#1........Q#OO:::O:G#',
+      '##############################',
+    ],
+  ),
   // END LABS
 ];
 
@@ -652,10 +906,12 @@ export function buildLab(def, index) {
     gateAt: grid(-1),
     plateAt: grid(-1),
     flapAt: grid(null),
+    pipeAt: grid(null),
     holes: [],
     plates: [],
     gates: [],
     flaps: [],
+    pipes: [],
     checkpoints: [],
     start: null,
     goal: null,
@@ -687,10 +943,16 @@ export function buildLab(def, index) {
         const dir = FLAP_DIR[ch];
         b.flapAt[r][c] = dir;
         b.flaps.push(flapSegment(c, r, dir));
-      }
+      } else if ('PpQq'.includes(ch)) b.pipes.push({ ...at, id: 'PQ'.indexOf(ch.toUpperCase()) });
     });
   });
   if (!b.start || !b.goal) throw new Error(`lab ${index + 1}: needs a start and a socket`);
+  for (const p of b.pipes) {
+    const pair = b.pipes.filter((q) => q.id === p.id && q !== p);
+    if (pair.length !== 1)
+      throw new Error(`lab ${index + 1}: a warp tube needs exactly two mouths`);
+    b.pipeAt[p.r][p.c] = { c: pair[0].c, r: pair[0].r, id: p.id };
+  }
   return b;
 }
 
@@ -986,6 +1248,14 @@ export function slideFrom(b, c, r, dir, open) {
     cc = nc;
     rr = nr;
     path.push({ c: cc, r: rr });
+    const pipe = b.pipeAt[rr][cc];
+    if (pipe) {
+      // Rolling into a mouth leaves through the other one, still heading the same way.
+      if (path.length > R.cols * R.rows) return null;
+      cc = pipe.c;
+      rr = pipe.r;
+      path.push({ c: cc, r: rr, warp: true });
+    }
   }
   if (!path.length) return null;
   const plate = b.plateAt[rr][cc];
@@ -1015,12 +1285,13 @@ function hintOf(b, move, open) {
     )
       found.add('block');
     if (b.flapAt[r][c]) found.add('flap');
+    if (b.pipeAt[r][c]) found.add('pipe');
     if (b.gateAt[r][c] >= 0) found.add('gate');
     if (b.surface[r][c] === 1) found.add('ice');
     if (b.surface[r][c] === 2) found.add('sand');
   }
   if (holes === 2) return 'bridge';
-  for (const k of ['block', 'flap', 'gate']) if (found.has(k)) return k;
+  for (const k of ['block', 'pipe', 'flap', 'gate']) if (found.has(k)) return k;
   for (const k of ['ice', 'sand']) if (found.has(k)) return k;
   return holes === 1 ? 'holes' : 'wall';
 }
@@ -1056,6 +1327,7 @@ const HINTS = {
   holes: ['holes beside the path', '路旁有坑'],
   gate: ['through the open gate', '穿过打开的闸门'],
   flap: ['push through the flap', '推开挡板'],
+  pipe: ['through the warp tube', '穿过传送管'],
   block: ['mind the moving block', '留意移动挡块'],
   ice: ['ice slides far', '冰面滑得远'],
   sand: ['sand: keep tilting', '沙地：保持倾斜'],
@@ -1175,6 +1447,7 @@ function loadLab(s, index) {
       block: null,
       blockAt: -1e9,
     },
+    warpLock: null,
     falls: 0,
     helped: false,
     progressAt: 0,
@@ -1217,7 +1490,7 @@ export function newState(env = {}) {
     blockTick: -1e9,
     progress: env.progress || null,
     best: Array(LAB_COUNT).fill(0),
-    stats: { falls: 0, plates: 0, bounces: 0, cleared: 0, blocks: 0 },
+    stats: { falls: 0, plates: 0, bounces: 0, cleared: 0, blocks: 0, warps: 0 },
   };
   const unlocked = readUnlocked(s.progress);
   loadLab(s, 0);
@@ -1396,6 +1669,7 @@ function endFall(s) {
     ty: 0,
     fall: null,
     restT: 0,
+    warpLock: null,
   });
   s.adv.key = '';
   s.adv.plan = null;
@@ -1461,7 +1735,8 @@ function clearLab(s, emit) {
   const gained = R.clearScore + s.lives * R.lifeScore + left;
   s.best[s.level] = Math.max(s.best[s.level], gained);
   s.score = s.best.reduce((a, v) => a + v, 0);
-  saveUnlocked(s.progress, Math.min(LAB_COUNT, s.level + 2));
+  // A finished run stores one past the end, so a later expansion opens its first new lab.
+  saveUnlocked(s.progress, s.level + 2);
   s.stats.cleared++;
   s.settleT = 0;
   emit('coin');
@@ -1505,6 +1780,22 @@ function rollStep(s, emit) {
     speedOf(s.marble) <= R.lipSpeed ? R.holeR + 1 : R.holeR,
   );
   if (hole) startFall(s, hole, emit);
+  else warp(s, emit);
+}
+
+// A marble whose centre rolls into a warp tube's mouth leaves the other mouth at the same speed.
+// It cannot be sent back until it has rolled out of the mouth it arrived in.
+function warp(s, emit) {
+  const here = cellOf(s.marble.x, s.marble.y);
+  const key = here.r * R.cols + here.c;
+  if (s.warpLock !== null && s.warpLock !== key) s.warpLock = null;
+  const pipe = s.lab.pipeAt[here.r][here.c];
+  if (!pipe || s.warpLock !== null) return;
+  const p = centreOf(pipe);
+  s.marble = { ...s.marble, x: p.x, y: p.y };
+  s.warpLock = pipe.r * R.cols + pipe.c;
+  s.stats.warps++;
+  emit('move');
 }
 
 function tick(s, keys, emit) {
@@ -1648,6 +1939,7 @@ export function snapshotOf(s) {
       gate: p.gate,
       charge: (s.open >> p.gate) & 1 ? 0 : Math.min(1, s.dwell[p.gate] / R.plateTime),
     })),
+    pipes: b.pipes.map((p) => ({ c: p.c, r: p.r, id: p.id })),
     movers: s.world.movers.map((mv) => ({
       x: mv.x0,
       y: mv.y0,
@@ -1687,6 +1979,7 @@ const PALETTE = {
   sandDot: '#9a7a44',
   gate: ['#ff6b5b', '#4fd1ff', '#ffd447'],
   goal: '#ffe066',
+  pipe: ['#c38bff', '#4fffb0'],
 };
 
 const box = (ctx, color, x, y, w, h) => {
@@ -1821,6 +2114,15 @@ function drawFeatures(ctx, s, b) {
       const f = b.flapAt[r][c];
       if (f) drawFlap(ctx, c, r, f);
     }
+  for (const p of b.pipes) {
+    // Each warp tube is a ring in its own colour, with one or two dots so pairs never rely on colour.
+    const x = p.c * CELL;
+    const y = R.top + p.r * CELL;
+    const ring = PALETTE.pipe[p.id];
+    box(ctx, ring, x + 2, y + 2, 12, 12);
+    box(ctx, '#0a0618', x + 4, y + 4, 8, 8);
+    for (let k = 0; k <= p.id; k++) box(ctx, ring, x + 6 + k * 3 - p.id, y + 7, 2, 2);
+  }
   for (const k of b.checkpoints) {
     const c = centreOf(k);
     box(ctx, '#d8e4f0', c.x - 4, c.y - 6, 1, 12);
@@ -1980,7 +2282,7 @@ function drawMenu(ctx, s, env) {
   const { sel, unlocked } = s.menu;
   for (let i = 1; i <= LAB_COUNT; i++) {
     const x = 20 + ((i - 1) % MENU_COLS) * 40;
-    const y = 60 + Math.floor((i - 1) / MENU_COLS) * 44;
+    const y = 48 + Math.floor((i - 1) / MENU_COLS) * 40;
     const open = i <= unlocked;
     box(ctx, i === sel ? '#ffe066' : '#3a4258', x - 2, y - 2, 36, 36);
     box(ctx, open ? '#262c3e' : '#14171f', x, y, 32, 32);
@@ -1988,8 +2290,8 @@ function drawMenu(ctx, s, env) {
     else bitmap(ctx, PADLOCK, '#6b7490', x + 9, y + 8, 2);
   }
   const b = LABS[sel - 1];
-  text(ctx, `${sel}/${LAB_COUNT}  ${env.t(...b.name)}`, 240, 170, '#ffffff', 16, 'center');
-  text(ctx, env.t(...b.tip), 240, 200, '#8d9ac4', 14, 'center');
+  text(ctx, `${sel}/${LAB_COUNT}  ${env.t(...b.name)}`, 240, 182, '#ffffff', 16, 'center');
+  text(ctx, env.t(...b.tip), 240, 208, '#8d9ac4', 14, 'center');
   if (unlocked < LAB_COUNT)
     text(
       ctx,
