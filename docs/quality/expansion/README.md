@@ -54,15 +54,15 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 34  | Frost Forge       | levels    | 22 → 32               | Glass lenses that crack over a 60C jump: step them up on the warm plate     | done (batch 12) |
 | 35  | Mimic Vault       | levels    | 22 → 32               | Veils that stop you but not your echo, which walks on to unreachable plates | done (batch 12) |
 | 36  | Orbit Gardener    | levels    | 24 → 34               | Vine beds that grow a new transfer gate where they are planted              | done (batch 12) |
-| 37  | Comet Catcher     | levels    | 22                    |                                                                             | remaining       |
-| 38  | Conveyor Chef     | levels    | 22                    |                                                                             | remaining       |
-| 39  | Firefly Trail     | levels    | 24                    |                                                                             | remaining       |
-| 40  | Rail Switch       | levels    | 20                    |                                                                             | remaining       |
-| 41  | Tilt Lab          | levels    | 22                    |                                                                             | remaining       |
-| 42  | Snowball Siege    | levels    | 30 floors             |                                                                             | remaining       |
-| 43  | Stacksmith        | levels    | 22                    |                                                                             | remaining       |
-| 44  | Traffic Conductor | levels    | 20                    |                                                                             | remaining       |
-| 45  | Mirror Lab        | levels    | 22                    |                                                                             | remaining       |
+| 37  | Comet Catcher     | levels    | 22 → 32               | Shuttle bins that ride a rail between two stops: meet the cart at its stop  | done (batch 13) |
+| 38  | Conveyor Chef     | levels    | 22 → 32               | Sauce pumps on the belt: X turns one on and what leaves it gets sauced      | done (batch 13) |
+| 39  | Firefly Trail     | levels    | 24 → 34               | Blinking fireflies, caught only while they glow; a dark one is startled     | done (batch 13) |
+| 40  | Rail Switch       | levels    | 20 → 30               | Spring points that snap back after each train: re-flip them every time      | done (batch 14) |
+| 41  | Tilt Lab          | levels    | 22 → 32               | Warp tubes: a marble entering one mouth rolls out of its twin, same speed   | done (batch 14) |
+| 42  | Snowball Siege    | levels    | 30 → 40 floors        | Hot coals that melt snowed foes and resting snowballs fast                  | done (batch 14) |
+| 43  | Stacksmith        | levels    | 22 → 32               | Glass crates: light, but crack under more than 14 t resting on one crate    | done (batch 15) |
+| 44  | Traffic Conductor | levels    | 20 → 30               | Level crossings: barriers close an exit road while each train passes        | done (batch 15) |
+| 45  | Mirror Lab        | levels    | 22 → 32               | Blue and gold filters: tinted sensors light only to their own colour        | done (batch 15) |
 | 46  | Circuit Weaver    | levels    | 24                    |                                                                             | remaining       |
 | 47  | Tide Lock         | levels    | 22                    |                                                                             | remaining       |
 | 48  | Phase Tiles       | levels    | 26                    |                                                                             | remaining       |
@@ -89,3 +89,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 10](batch-10/ACCEPTANCE.md): Shield Sentinel, Dash Duelist, Tether Twins.
 - [Batch 11](batch-11/ACCEPTANCE.md): Vine Warden, Magnet Marauder, Echo Hunter.
 - [Batch 12](batch-12/ACCEPTANCE.md): Frost Forge, Mimic Vault, Orbit Gardener.
+- [Batch 13](batch-13/ACCEPTANCE.md): Comet Catcher, Conveyor Chef, Firefly Trail.

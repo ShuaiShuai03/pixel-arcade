@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Run the signals through 20 shifts, from a single crossroads to two linked junctions. Cars, buses and trucks arrive on the roads and show their turn indicators; you decide who gets the green. Arrow keys select a junction, Space (the Signal button on touch) moves its signal to the next phase (green, then yellow and a short all-red, so conflicting greens can never happen) and X (Walk) calls a pedestrian phase that stops all traffic while people cross the zebra. A vehicle enters the junction only on green and only when its conflict zones are clear. Deliver the quota before the clock runs out. Every vehicle, bus, ambulance and pedestrian has a wait limit: break it, let a queue spill off the map or let the junction gridlock and you take a strike, and the third strike ends the shift. Each strike is explained on screen. On the early shifts the line at the bottom names the next move; from shift 14 it only points out the problem, such as a backed-up road or an ambulance on its way, and the decision is yours. Later shifts add left-turn gaps, school crossings, bus priority, ambulances and two linked junctions where a green wave pays off. You can also tap a junction: once to select it, again to advance its signal, or tap a zebra to call pedestrians.',
-    zh: '指挥 20 个班次的信号灯，从单个十字路口到两个联动路口。小汽车、公交车和卡车驶上道路并打出转向灯，由你决定谁先放行。方向键选择路口，空格键（触屏用「信号」键）让信号进入下一相位（先绿灯，再黄灯和短暂全红，不会出现冲突绿灯），X 键（行人）呼叫行人相位，让所有车辆停下、行人通过斑马线。车辆只有在绿灯且冲突区空闲时才会驶入路口。在时间用完之前放行足够数量的车辆。每辆车、公交车、救护车和行人都有等待上限：超过上限、排队溢出地图或路口堵死都会记一次失误，第三次失误则本班失败。每次失误都会在屏幕上说明原因。前几班底部一行会直接告诉你下一步操作；从第 14 班起它只指出问题，例如哪条路排长了、救护车正从哪边驶来，怎么做由你决定。后面的班次会加入左转空档、学生过街、公交优先、救护车，以及两个联动路口的绿波。也可以直接点按路口：点一次选中，再点一次切换信号，点斑马线则呼叫行人。',
+    en: 'Run the signals through 30 shifts, from a single crossroads to two linked junctions. Cars, buses and trucks arrive on the roads and show their turn indicators; you decide who gets the green. Arrow keys select a junction, Space (the Signal button on touch) moves its signal to the next phase (green, then yellow and a short all-red, so conflicting greens can never happen) and X (Walk) calls a pedestrian phase that stops all traffic while people cross the zebra. A vehicle enters the junction only on green and only when its conflict zones are clear. Deliver the quota before the clock runs out. Every vehicle, bus, ambulance and pedestrian has a wait limit: break it, let a queue spill off the map or let the junction gridlock and you take a strike, and the third strike ends the shift. Each strike is explained on screen. On the early shifts and the first railway shifts (21 to 23) the line at the bottom names the next move; on shifts 14 to 20 and from shift 24 it only points out the problem, such as a backed-up road or an ambulance on its way, and the decision is yours. Later shifts add left-turn gaps, school crossings, bus priority, ambulances and two linked junctions where a green wave pays off. From shift 21 a railway crosses one exit road: the lamps flash, the barriers come down and traffic for that road must wait until the train has passed, so give the green to the other roads first. You can also tap a junction: once to select it, again to advance its signal, or tap a zebra to call pedestrians.',
+    zh: '指挥 30 个班次的信号灯，从单个十字路口到两个联动路口。小汽车、公交车和卡车驶上道路并打出转向灯，由你决定谁先放行。方向键选择路口，空格键（触屏用「信号」键）让信号进入下一相位（先绿灯，再黄灯和短暂全红，不会出现冲突绿灯），X 键（行人）呼叫行人相位，让所有车辆停下、行人通过斑马线。车辆只有在绿灯且冲突区空闲时才会驶入路口。在时间用完之前放行足够数量的车辆。每辆车、公交车、救护车和行人都有等待上限：超过上限、排队溢出地图或路口堵死都会记一次失误，第三次失误则本班失败。每次失误都会在屏幕上说明原因。前几班和最初的铁路班次（第 21 至 23 班）底部一行会直接告诉你下一步操作；第 14 至 20 班和第 24 班起它只指出问题，例如哪条路排长了、救护车正从哪边驶来，怎么做由你决定。后面的班次会加入左转空档、学生过街、公交优先、救护车，以及两个联动路口的绿波。从第 21 班起一条铁路横穿一条出口道路：信号灯闪烁、栏杆放下，去往那条路的车辆必须等火车通过，所以先给其他道路放行。也可以直接点按路口：点一次选中，再点一次切换信号，点斑马线则呼叫行人。',
   },
   keys: [
     { label: { en: 'Select a junction', zh: '选择路口' }, keys: 'Arrows / WASD' },
@@ -65,7 +65,7 @@ export const RULES = Object.freeze({
   horizon: 6,
   lookahead: 130,
   maxGreen: 22,
-  menuCols: 5,
+  menuCols: 6,
   scoreVehicle: 10,
   scoreClear: 200,
   scoreStrike: 100,
@@ -78,6 +78,12 @@ export const RULES = Object.freeze({
   pedLead: 14,
   pedGap: 14,
   spare: 3,
+  railWarn: 5, // the crossing lights flash this long before the barrier comes down
+  railBar: 26, // distance of the track's centre beyond the junction, on the exit road
+  railGate: 10, // the barrier arms stand this far either side of the track's centre
+  railStop: 2, // with this little left before the barrier falls, nobody turns into the exit
+  railTrack: 7, // the rails reach this far beyond the barrier line
+  railMargin: 0.5, // a driver who would clear the rails with less to spare than this waits
 });
 const STEP = RULES.step;
 const seeded = (seed) => () => {
@@ -286,22 +292,25 @@ export function compileLevel(def, index = 0) {
     B.outLane[3] = back;
     A.inLane[1] = back;
   }
+  const railArm = (J, d) => def.rail?.jn === J.j && def.rail.d === d;
   for (const J of junctions) {
     for (let d = 0; d < 4; d++) {
       if (!J.arms[d] || J.inLane[d] >= 0) continue;
       const len = Math.min(edgeLength(J.x, J.y, d), def.cap?.[`${J.j}${'NESW'[d]}`] ?? Infinity);
       const s = laneStart(J, d, len, true);
-      J.inLane[d] = add({
-        kind: 'in',
-        jn: J.j,
-        dir: d,
-        len,
-        sx: s[0],
-        sy: s[1],
-        hx: -OUT[d][0],
-        hy: -OUT[d][1],
-        src: -1,
-      });
+      // A railway crosses this exit road: it is one-way out of the junction, with a barrier.
+      if (!railArm(J, d))
+        J.inLane[d] = add({
+          kind: 'in',
+          jn: J.j,
+          dir: d,
+          len,
+          sx: s[0],
+          sy: s[1],
+          hx: -OUT[d][0],
+          hy: -OUT[d][1],
+          src: -1,
+        });
       const o = laneStart(J, d, 0);
       J.outLane[d] = add({
         kind: 'out',
@@ -313,9 +322,13 @@ export function compileLevel(def, index = 0) {
         hx: OUT[d][0],
         hy: OUT[d][1],
         src: J.j,
+        ...(railArm(J, d) ? { bar: RULES.railBar } : {}),
       });
     }
   }
+  const rail = def.rail
+    ? { jn: def.rail.jn, d: def.rail.d, lane: junctions[def.rail.jn].outLane[def.rail.d] }
+    : null;
   return {
     index,
     def,
@@ -332,6 +345,7 @@ export function compileLevel(def, index = 0) {
     emgWait: def.emgWait ?? 4,
     frac: def.frac,
     seed: def.seed ?? index + 1,
+    rail,
   };
 }
 
@@ -364,7 +378,10 @@ function movesFor(L, random, lane) {
 const KIND_ORDER = ['car', 'bus', 'truck'];
 // An ambulance goes straight on when it can, else it takes the first turn the junction offers.
 const ambMoves = (L, lane) => [
-  ['S', 'R', 'L'].find((m) => L.junctions[lane.jn].outLane[exitDir(lane.dir, m)] >= 0) ?? 'S',
+  ['S', 'R', 'L'].find((m) => {
+    const out = L.junctions[lane.jn].outLane[exitDir(lane.dir, m)];
+    return out >= 0 && out !== L.rail?.lane;
+  }) ?? 'S',
 ];
 
 // The seeded arrivals of one run: vehicles per edge lane, ambulances and pedestrians.
@@ -375,7 +392,8 @@ export function buildSchedule(L, random) {
   const edgeKeys = [];
   L.junctions.forEach((J) => {
     for (let d = 0; d < 4; d++)
-      if (J.arms[d] && L.lanes[J.inLane[d]].src < 0) edgeKeys.push([`${J.j}${'NESW'[d]}`, d]);
+      if (J.arms[d] && J.inLane[d] >= 0 && L.lanes[J.inLane[d]].src < 0)
+        edgeKeys.push([`${J.j}${'NESW'[d]}`, d]);
   });
   // Pulses are demand surges whose start time and road axis are drawn per run, so no fixed
   // signal plan can be right for all of them.
@@ -452,7 +470,12 @@ export function buildSchedule(L, random) {
   }
   peds.sort((a, b) => a.t - b.t);
   peds.forEach((p, i) => (p.id = i));
-  return { cars, peds, quota: Math.max(1, Math.ceil(cars.length * def.frac)) };
+  // Trains run to a timetable that drifts a little from run to run, so no fixed plan fits them all.
+  const trains = (def.rail?.trains ?? []).map(([at, len]) => ({
+    at: Math.round((at + (random() - 0.5) * 2 * (def.rail.jitter ?? 0)) * 100) / 100,
+    len,
+  }));
+  return { cars, peds, trains, quota: Math.max(1, Math.ceil(cars.length * def.frac)) };
 }
 
 // --- World simulation (shared by the game and by the controller's look-ahead) ---
@@ -472,6 +495,7 @@ export function newWorld(L, sched) {
       sig: { ph: 0, stage: 'green', t: RULES.minGreen, next: 0, after: 0, lastPed: -99 },
     })),
     pending: sched.cars.map((c) => ({ ...c, late: 0 })),
+    trains: (sched.trains ?? []).map((tr) => ({ ...tr })),
     pi: 0,
     due: [],
     pedQ: sched.peds,
@@ -493,6 +517,46 @@ export function newWorld(L, sched) {
 }
 
 export const laneOf = (w, jn, d) => w.lanes[w.L.junctions[jn].inLane[d]];
+
+// The level crossing: 'open', 'warn' (lights flashing, `eta` s until the barrier falls) or 'down'.
+export function railState(w, t = w.t) {
+  if (!w.L.rail) return null;
+  let eta = Infinity;
+  for (const tr of w.trains) {
+    if (t >= tr.at && t < tr.at + tr.len)
+      return { state: 'down', eta: 0, left: tr.at + tr.len - t };
+    if (tr.at > t) eta = Math.min(eta, tr.at - t);
+  }
+  return eta <= RULES.railWarn ? { state: 'warn', eta, left: 0 } : { state: 'open', eta, left: 0 };
+}
+// Whether an exit lane is shut to vehicles that have not yet turned into it.
+function exitShut(w, lane) {
+  if (lane.bar === undefined) return false;
+  const r = railState(w);
+  return r.state === 'down' || r.eta <= RULES.railStop;
+}
+// Seconds to cover `d` from speed `v0`, accelerating at `a` up to `vm`; also the speed reached.
+function coverTime(v0, vm, a, d) {
+  const v = Math.min(v0, vm);
+  const ramp = Math.max(0, (vm * vm - v * v) / (2 * a));
+  if (d <= ramp) {
+    const end = Math.sqrt(v * v + 2 * a * d);
+    return { t: (end - v) / a, v: end };
+  }
+  return { t: (vm - v) / a + (d - ramp) / vm, v: vm };
+}
+// Whether a driver at the stop line, turning towards a crossing, could not get clear of the track
+// (rear past the rails) before the barrier falls. Such a driver waits instead of starting.
+function cannotClear(w, lane, v) {
+  if (lane.bar === undefined) return false;
+  const r = railState(w);
+  if (r.state === 'down') return true;
+  if (r.eta > RULES.railWarn + 4) return false;
+  const turn = Math.min(v.vmax, TURN_CAP[v.moves[v.mi]]);
+  const box = coverTime(v.v, turn, v.acc, v.path.len);
+  const out = coverTime(box.v, v.vmax, v.acc, lane.bar + RULES.railTrack + v.len);
+  return box.t + out.t + RULES.railMargin > r.eta;
+}
 export function lightOf(JW, d, m) {
   const sg = JW.sig;
   if (sg.stage !== 'green' && sg.stage !== 'yellow') return 'R';
@@ -634,7 +698,11 @@ function mayEnter(w, JW, lane, v) {
       if (zonesConflict(h.path, path)) return { go: false, blocked: true };
     }
   }
-  const rear = rearOf(exitLaneOf(w, JW, path));
+  const exit = exitLaneOf(w, JW, path);
+  // Nobody turns towards a closing level crossing, nor starts across when they could not clear the
+  // rails before the barrier falls: the driver waits at the stop line instead, even on green.
+  if (exitShut(w, exit) || cannotClear(w, exit, v)) return { go: false, blocked: false };
+  const rear = rearOf(exit);
   if (rear && rear.pos - rear.len < v.len + RULES.gap) return { go: false, blocked: false };
   return { go: true, blocked: false };
 }
@@ -745,6 +813,15 @@ function computeMotion(w, dt) {
           l1 = q.v;
         }
       }
+      // A lowered barrier is an obstacle for whoever can still stop before it.
+      const gate = lane.bar - RULES.railGate;
+      if (lane.bar !== undefined && v.pos < gate && railState(w).state === 'down') {
+        const gap = gate - v.pos;
+        if (gap > (v.v * v.v) / (2 * RULES.brake) && gap < g1) {
+          g1 = gap;
+          l1 = 0;
+        }
+      }
       if (i === 0 && lane.kind === 'in') {
         lineDist = lane.len - v.pos;
         const rear = rearOf(exitLaneOf(w, w.juncs[lane.jn], v.path));
@@ -839,8 +916,14 @@ function checkStrikes(w, dt, log) {
   // an ambulance held up is the exception.
   for (const lane of w.lanes) {
     if (lane.kind !== 'in') continue;
+    // An ambulance queued behind a driver who waits for a closed level crossing is held by the
+    // train, not by the signals, so its clock pauses until the barrier lifts.
+    const head = lane.vs[0];
+    const JW = w.juncs[lane.jn];
+    const exit = head?.path && JW ? exitLaneOf(w, JW, head.path) : null;
+    const held = Boolean(exit && (exitShut(w, exit) || cannotClear(w, exit, head)));
     for (const v of lane.vs) {
-      if (v.v < stoppedSpeed) v.wait += dt;
+      if (v.v < stoppedSpeed && !(held && v.k === 'amb')) v.wait += dt;
       const limit = waitLimit(L, v);
       if (v.wait > w.longest) w.longest = v.wait;
       if (v.wait / limit > w.maxRel) w.maxRel = v.wait / limit;
@@ -931,6 +1014,9 @@ function pressure(w, JW, phase, seen = false) {
   for (let d = 0; d < 4; d++) {
     const lane = laneOf(w, JW.j, d);
     if (!lane) continue;
+    // A queue whose first vehicle waits for the level crossing cannot move on any green.
+    const head = lane.vs[0];
+    if (head && serves(P, d, head.moves[head.mi]) && railBlocks(w, JW, d, head)) continue;
     for (const v of lane.vs) {
       if (!serves(P, d, v.moves[v.mi])) continue;
       const near = v.v < 6 || (lane.len - v.pos) / v.vmax <= RULES.horizon;
@@ -945,6 +1031,15 @@ function pressure(w, JW, phase, seen = false) {
       sum += TYPES[c.k].weight * 0.6;
   }
   return sum;
+}
+
+// Whether `v`, first in line on arm `d`, is headed for the level crossing while it is shut or
+// closes before the vehicle could get through.
+function railBlocks(w, JW, d, v) {
+  const out = JW.J.outLane[exitDir(d, v.moves[v.mi])];
+  if (out < 0 || w.lanes[out].bar === undefined) return false;
+  const r = railState(w);
+  return r.state === 'down' || r.eta <= RULES.railStop + RULES.yellow + RULES.allRed;
 }
 
 // Every junction an ambulance will reach, with the time it needs to get there.
@@ -1624,7 +1719,7 @@ function menuInput(g, input, emit) {
   }
 }
 
-export const MENU = Object.freeze({ x: 60, y: 62, w: 72, h: 44 });
+export const MENU = Object.freeze({ x: 45, y: 36, w: 66, h: 40 });
 function menuCellAt(px, py) {
   const col = Math.floor((px - MENU.x) / MENU.w);
   const row = Math.floor((py - MENU.y) / MENU.h);
@@ -1643,7 +1738,8 @@ function finishLevel(g, spare, emit) {
   g.banked += s.score + bonus;
   g.score = g.banked;
   g.cleared++;
-  saveLevel(g.progress, Math.min(g.levels.length, g.level + 2));
+  // A finished campaign stores LEVEL_COUNT + 1 (reads clamp), so a later expansion opens its first new shift.
+  saveLevel(g.progress, g.level + 2);
   emit('win');
   if (g.level + 1 >= g.levels.length) {
     g.phase = 'won';
@@ -1798,6 +1894,25 @@ function alertsOf(w) {
   return out;
 }
 
+// The crossing banner: the train's countdown while the lights flash, then the closed exit.
+export function railLine(w) {
+  const r = railState(w);
+  if (!r || r.state === 'open') return null;
+  const R = w.L.rail;
+  const J = w.L.junctions[R.jn];
+  const where =
+    w.L.junctions.length > 1 ? [` (${J.name[0]} junction)`, `（${J.name[1]}路口）`] : ['', ''];
+  return r.state === 'warn'
+    ? [
+        `Train in ${Math.ceil(r.eta)} s: the ${DIR_EN[R.d]} exit${where[0]} closes`,
+        `火车 ${Math.ceil(r.eta)} 秒后到：${DIR_ZH[R.d]}向出口${where[1]}将关闭`,
+      ]
+    : [
+        `Train passing: the ${DIR_EN[R.d]} exit${where[0]} is closed`,
+        `火车通过中：${DIR_ZH[R.d]}向出口${where[1]}已关闭`,
+      ];
+}
+
 export function statusLabel(g, lang) {
   const s = g.play;
   const w = s.w;
@@ -1860,7 +1975,7 @@ export function snapshotOf(g) {
           ? Math.ceil(Math.max(0, RULES.minGreen - JW.sig.t) * 10) / 10
           : null,
       signals: [0, 1, 2, 3]
-        .filter((d) => JW.J.arms[d])
+        .filter((d) => JW.J.arms[d] && JW.J.inLane[d] >= 0)
         .map((d) => ({ dir: 'NESW'[d], light: approachLight(JW, d) })),
       pedsWaiting: pedsWaiting(w, JW.j).length,
       boxVehicles: JW.box.length,
@@ -1894,6 +2009,19 @@ export function snapshotOf(g) {
       wait: round1(w.t - p.t0),
     })),
     alerts: alertsOf(w),
+    rail: (() => {
+      const r = railState(w);
+      if (!r) return null;
+      const line2 = railLine(w);
+      return {
+        junction: L.rail.jn,
+        dir: 'NESW'[L.rail.d],
+        state: r.state,
+        eta: Number.isFinite(r.eta) ? round1(r.eta) : null,
+        left: round1(r.left),
+        line: line2 ? { en: line2[0], zh: line2[1] } : null,
+      };
+    })(),
     prompt: line,
     line,
     message: s.msg.age < s.msg.dur ? { en: s.msg.en, zh: s.msg.zh } : null,
@@ -1960,12 +2088,15 @@ export function wrapText(str, max) {
   return cur ? [...lines, cur] : lines;
 }
 
+// The arm road behind an approach; the one-way exit across the railway has no approach lane.
+const armOf = (L, J, d) => L.lanes[J.inLane[d]] ?? { src: -1, len: edgeLength(J.x, J.y, d) };
+
 function drawRoads(ctx, w) {
   const L = w.L;
   for (const J of L.junctions) {
     for (let d = 0; d < 4; d++) {
       if (!J.arms[d]) continue;
-      const lane = L.lanes[J.inLane[d]];
+      const lane = armOf(L, J, d);
       const reach = RULES.stop + (lane.src >= 0 ? lane.len : lane.len + 4);
       const ex = J.x + OUT[d][0] * reach;
       const ey = J.y + OUT[d][1] * reach;
@@ -1978,7 +2109,7 @@ function drawRoads(ctx, w) {
   for (const J of L.junctions) {
     for (let d = 0; d < 4; d++) {
       if (!J.arms[d]) continue;
-      const lane = L.lanes[J.inLane[d]];
+      const lane = armOf(L, J, d);
       const h = [-OUT[d][0], -OUT[d][1]];
       const r = rightOf(h);
       const reach = RULES.stop + lane.len;
@@ -2006,6 +2137,7 @@ function drawRoads(ctx, w) {
           d % 2 ? 3 : 8,
         );
       }
+      if (J.inLane[d] < 0) continue;
       const sx = J.x + OUT[d][0] * 31 + r[0] * 11;
       const sy = J.y + OUT[d][1] * 31 + r[1] * 11;
       box(
@@ -2020,11 +2152,88 @@ function drawRoads(ctx, w) {
   }
 }
 
+// The railway: a track across the exit road, a barrier on each side and, while it is down, a train.
+function drawRail(ctx, w, tick) {
+  const R = w.L.rail;
+  if (!R) return;
+  const J = w.L.junctions[R.jn];
+  const along = RULES.stop + RULES.railBar;
+  const vertical = R.d % 2 === 1;
+  const cx = J.x + OUT[R.d][0] * along;
+  const cy = J.y + OUT[R.d][1] * along;
+  const st = railState(w);
+  const span = vertical ? [RULES.top, RULES.bottom] : [0, RULES.width];
+  for (let a = span[0]; a < span[1]; a += 6)
+    box(
+      ctx,
+      '#5a4632',
+      vertical ? cx - 7 : a,
+      vertical ? a : cy - 7,
+      vertical ? 14 : 3,
+      vertical ? 3 : 14,
+    );
+  for (const off of [-4, 3])
+    box(
+      ctx,
+      '#aeb6c2',
+      vertical ? cx + off : span[0],
+      vertical ? span[0] : cy + off,
+      vertical ? 1 : span[1] - span[0],
+      vertical ? span[1] - span[0] : 1,
+    );
+  const down = st.state === 'down';
+  const flash = st.state !== 'open' && tick % 10 < 5;
+  for (const side of [-1, 1]) {
+    // posts sit beside the road on both banks of the track; the arm spans the road when down
+    const along2 = along + side * RULES.railGate;
+    const px = J.x + OUT[R.d][0] * along2 + (vertical ? 0 : 24);
+    const py = J.y + OUT[R.d][1] * along2 + (vertical ? 24 : 0);
+    box(ctx, '#0b0f16', px - 2, py - 2, 4, 4);
+    box(ctx, flash ? '#ff5a5f' : '#3a2a2a', px - 1, py - 1, 2, 2);
+    if (down)
+      for (let k = 0; k < 44; k += 4)
+        box(
+          ctx,
+          (k / 4) % 2 ? '#ffffff' : '#e5484d',
+          vertical ? px - 1 : px - 2 - k,
+          vertical ? py - 2 - k : py - 1,
+          vertical ? 3 : 4,
+          vertical ? 4 : 3,
+        );
+  }
+  if (down) {
+    // the train runs the length of the track while the barrier is down
+    const tr = w.trains.find((x) => w.t >= x.at && w.t < x.at + x.len);
+    const u = tr ? (w.t - tr.at) / tr.len : 0;
+    const len = 120;
+    const head = span[0] - 30 + (span[1] - span[0] + len + 30) * u;
+    for (let c = 0; c < len; c += 30) {
+      const a = head - c - 26;
+      box(
+        ctx,
+        c === 0 ? '#c0392b' : '#8e44ad',
+        vertical ? cx - 6 : a,
+        vertical ? a : cy - 6,
+        vertical ? 12 : 26,
+        vertical ? 26 : 12,
+      );
+      box(
+        ctx,
+        '#f1e3b0',
+        vertical ? cx - 4 : a + 4,
+        vertical ? a + 4 : cy - 4,
+        vertical ? 8 : 4,
+        vertical ? 4 : 8,
+      );
+    }
+  }
+}
+
 const LAMP = { red: '#ff5a5f', yellow: '#ffd23f', green: '#3ddc84' };
 function drawSignals(ctx, w) {
   for (const JW of w.juncs) {
     for (let d = 0; d < 4; d++) {
-      if (!JW.J.arms[d]) continue;
+      if (!JW.J.arms[d] || JW.J.inLane[d] < 0) continue;
       const h = [-OUT[d][0], -OUT[d][1]];
       const r = rightOf(h);
       const x = JW.J.x + OUT[d][0] * 33 + r[0] * 27;
@@ -2292,6 +2501,7 @@ export function drawGame(ctx, g, env) {
   background(ctx, '#1c2a22');
   const tick = Math.floor(w.t * 20);
   drawRoads(ctx, w);
+  drawRail(ctx, w, tick);
   drawSignals(ctx, w);
   const sel = s.L.junctions[s.sel];
   for (const [dx, dy] of [
@@ -2319,8 +2529,12 @@ export function drawGame(ctx, g, env) {
       `Ambulance from the ${DIR_EN[a.d]}${where} in ${a.eta} s`,
       `救护车从${DIR_ZH[a.d]}侧驶来${where}，还有 ${a.eta} 秒`,
     );
-    box(ctx, tick % 8 < 4 ? '#7a1f24' : '#1f3a7a', 90, 29, 300, 13);
+    box(ctx, tick % 8 < 4 ? '#7a1f24' : '#1f3a7a', 60, 29, 360, 13);
     text(ctx, msg, 240, 30, '#ffffff', 10, 'center');
+  } else if (railLine(w)) {
+    const [en, zh] = railLine(w);
+    box(ctx, tick % 8 < 4 ? '#6b4a12' : '#3a2a0a', 60, 29, 360, 13);
+    text(ctx, env.t(en, zh), 240, 30, '#ffffff', 10, 'center');
   }
   if (s.msg.age < s.msg.dur || g.clear > 0) {
     const width = env.t(WRAP_EN, WRAP_ZH);
@@ -2881,6 +3095,364 @@ export const LEVELS = [
     tail: 4,
     spare: 2,
     seed: 8,
+  },
+  // Shifts 21-30: a railway crosses one exit road; its barrier closes that exit while a train passes.
+  {
+    name: T('Level Crossing', '铁路道口'),
+    tip: T(
+      'A railway crosses the east exit. When its lights flash, cars heading east must wait: give the green to the others.',
+      '东向出口有铁路穿过。道口灯闪起时，往东的车只能等，把绿灯给其他方向。',
+    ),
+    layout: 'single',
+    plan: 'two',
+    time: 66,
+    rates: [[6, 0, 6, 6]],
+    turns: [[0.8, 0.1, 0.1]],
+    mix: [1, 0, 0],
+    emerg: [
+      [24, 0, -1],
+      [46, 0, -1],
+    ],
+    emgWait: 4,
+    rail: {
+      jn: 0,
+      d: 1,
+      trains: [
+        [16, 7],
+        [40, 7],
+      ],
+      jitter: 3,
+    },
+    maxWait: 30,
+    frac: 0.76,
+    seed: 1,
+  },
+  {
+    name: T('Freight Line', '货运线'),
+    tip: T(
+      'Freight trains are long. Turn the green away from the crossing before the barrier falls.',
+      '货运列车很长。栏杆落下之前，就把绿灯从道口方向移开。',
+    ),
+    layout: 'single',
+    plan: 'two',
+    time: 84,
+    rates: [[6, 0, 6, 7]],
+    turns: [[0.7, 0.15, 0.15]],
+    mix: [0.75, 0, 0.25],
+    emerg: [
+      [26, 0, -1],
+      [52, 0, -1],
+    ],
+    emgWait: 4,
+    rail: {
+      jn: 0,
+      d: 1,
+      trains: [
+        [14, 10],
+        [38, 10],
+        [58, 8],
+      ],
+      jitter: 3,
+    },
+    maxWait: 42,
+    frac: 0.8,
+    seed: 22,
+  },
+  {
+    name: T('Crossing Rush', '道口高峰'),
+    tip: T(
+      'A surge meets the trains. Serve the busy road, but not into a closed exit.',
+      '车流高峰遇上火车。给繁忙的路放行，但别放向关闭的出口。',
+    ),
+    layout: 'single',
+    plan: 'two',
+    time: 72,
+    rates: [[5, 0, 5, 6]],
+    turns: [[0.75, 0.12, 0.13]],
+    mix: [1, 0, 0],
+    emerg: [
+      [22, 0, -1],
+      [48, 0, -1],
+    ],
+    emgWait: 4,
+    pulses: [{ at: [6, 16], len: 24, mult: 3, axes: 'any' }],
+    rail: {
+      jn: 0,
+      d: 1,
+      trains: [
+        [18, 8],
+        [44, 8],
+      ],
+      jitter: 4,
+    },
+    maxWait: 30,
+    frac: 0.82,
+    seed: 23,
+  },
+  {
+    name: T('Signal Box', '信号楼'),
+    tip: T(
+      'Pedestrians and trains share the shift. Use the closed exit as a moment to let people cross.',
+      '行人和火车同时出现。出口关闭时正好让行人过街。',
+    ),
+    layout: 'single',
+    guide: 'hint',
+    plan: 'two',
+    time: 82,
+    rates: [[5, 0, 5, 6]],
+    turns: [[0.7, 0.15, 0.15]],
+    mix: [1, 0, 0],
+    emerg: [
+      [18, 0, -1],
+      [40, 0, -1],
+      [62, 0, -1],
+    ],
+    emgWait: 4,
+    pulses: [{ at: [6, 16], len: 24, mult: 3.5, axes: 'any' }],
+    peds: [{ jn: 0, rate: 3 }],
+    pedMax: 40,
+    rail: {
+      jn: 0,
+      d: 1,
+      trains: [
+        [14, 8],
+        [38, 8],
+        [60, 7],
+      ],
+      jitter: 4,
+    },
+    maxWait: 40,
+    frac: 0.86,
+    seed: 9,
+  },
+  {
+    name: T('Branch Line', '支线'),
+    tip: T(
+      'This time the railway crosses the south exit. Watch which way the blinkers point.',
+      '这次铁路穿过南向出口。留意转向灯指向哪里。',
+    ),
+    layout: 'single',
+    guide: 'hint',
+    plan: 'two',
+    time: 80,
+    rates: [[6, 6, 0, 6]],
+    turns: [[0.7, 0.15, 0.15]],
+    mix: [0.8, 0.1, 0.1],
+    emerg: [
+      [20, 0, -1],
+      [44, 0, -1],
+      [62, 0, -1],
+    ],
+    emgWait: 5.5,
+    pulses: [{ at: [6, 16], len: 22, mult: 2.5, axes: 'any' }],
+    rail: {
+      jn: 0,
+      d: 2,
+      trains: [
+        [15, 9],
+        [40, 9],
+        [60, 7],
+      ],
+      jitter: 4,
+    },
+    maxWait: 36,
+    frac: 0.86,
+    seed: 1,
+  },
+  {
+    name: T('Express Trains', '特快列车'),
+    tip: T(
+      'Short trains come often. Buses heading east need a gap between them.',
+      '短列车频繁经过。往东的公交车要趁两趟车之间通过。',
+    ),
+    layout: 'single',
+    guide: 'hint',
+    plan: 'two',
+    time: 82,
+    rates: [[5, 0, 5, 6]],
+    turns: [[0.7, 0.15, 0.15]],
+    mix: [0.6, 0.4, 0],
+    emerg: [
+      [16, 0, -1],
+      [38, 0, -1],
+      [60, 0, -1],
+    ],
+    emgWait: 5,
+    pulses: [{ at: [6, 16], len: 22, mult: 2.5, axes: 'any' }],
+    rail: {
+      jn: 0,
+      d: 1,
+      trains: [
+        [10, 5],
+        [24, 5],
+        [38, 5],
+        [52, 5],
+        [64, 5],
+      ],
+      jitter: 2,
+    },
+    busWait: 26,
+    maxWait: 40,
+    frac: 0.9,
+    seed: 5,
+  },
+  {
+    name: T('Station Road', '车站路'),
+    tip: T(
+      'The railway crosses the east exit of the east junction. Hold eastbound traffic back in time.',
+      '铁路穿过东侧路口的东向出口。及时把往东的车拦在后面。',
+    ),
+    layout: 'row2',
+    guide: 'hint',
+    plan: 'two',
+    time: 80,
+    rates: [
+      [5, 0, 5, 7],
+      [5, 0, 5, 0],
+    ],
+    turns: [[0.8, 0.1, 0.1]],
+    mix: [0.85, 0.15, 0],
+    emerg: [
+      [20, 0, -1],
+      [40, 1, -1],
+      [60, 0, -1],
+    ],
+    emgWait: 6.5,
+    pulses: [{ at: [8, 20], len: 22, mult: 2, axes: 'any' }],
+    rail: {
+      jn: 1,
+      d: 1,
+      trains: [
+        [16, 8],
+        [42, 8],
+        [64, 7],
+      ],
+      jitter: 4,
+    },
+    maxWait: 38,
+    frac: 0.84,
+    tail: 6,
+    spare: 2,
+    seed: 5,
+  },
+  {
+    name: T('Rails and Sirens', '铁轨与警笛'),
+    tip: T(
+      'Ambulances never take the crossing, but trains and sirens can come together.',
+      '救护车不走道口，但火车和警笛可能同时到来。',
+    ),
+    layout: 'single',
+    guide: 'hint',
+    plan: 'two',
+    time: 72,
+    rates: [[5, 0, 5, 6]],
+    turns: [[0.7, 0.15, 0.15]],
+    mix: [0.85, 0.15, 0],
+    pulses: [{ at: [6, 16], len: 26, mult: 4, axes: 'any' }],
+    emerg: [
+      [14, 0, -1],
+      [30, 0, -1],
+      [46, 0, -1],
+      [62, 0, -1],
+    ],
+    emgWait: 3,
+    ambJitter: 5,
+    rail: {
+      jn: 0,
+      d: 1,
+      trains: [
+        [14, 8],
+        [36, 8],
+        [58, 7],
+      ],
+      jitter: 4,
+    },
+    maxWait: 28,
+    frac: 0.88,
+    seed: 9,
+  },
+  {
+    name: T('Westbound Line', '西行线'),
+    tip: T(
+      'The railway crosses the west exit now, and the west junction feeds it.',
+      '铁路改为穿过西向出口，西侧路口的车流都往那里去。',
+    ),
+    layout: 'row2',
+    guide: 'hint',
+    plan: 'two',
+    time: 80,
+    rates: [
+      [5, 0, 5, 0],
+      [5, 5, 5, 0],
+    ],
+    turns: [[0.8, 0.1, 0.1]],
+    mix: [0.8, 0.1, 0.1],
+    emerg: [
+      [18, 1, -1],
+      [38, 0, -1],
+      [58, 1, -1],
+    ],
+    emgWait: 6.5,
+    pulses: [{ at: [8, 20], len: 22, mult: 2, axes: 'any' }],
+    rail: {
+      jn: 0,
+      d: 3,
+      trains: [
+        [16, 8],
+        [42, 8],
+        [64, 7],
+      ],
+      jitter: 4,
+    },
+    maxWait: 32,
+    frac: 0.88,
+    tail: 6,
+    spare: 2,
+    seed: 5,
+  },
+  {
+    name: T('Junction Line', '枢纽线'),
+    tip: T(
+      'Trains, sirens, buses and pedestrians across two junctions. Run the whole line.',
+      '火车、警笛、公交车和行人遍布两个路口，全部交给你。',
+    ),
+    layout: 'row2',
+    guide: 'hint',
+    plan: 'two',
+    time: 106,
+    rates: [
+      [4, 0, 4, 7],
+      [4, 0, 4, 0],
+    ],
+    turns: [[0.75, 0.12, 0.13]],
+    mix: [0.7, 0.2, 0.1],
+    emerg: [
+      [30, 0, -1],
+      [66, 1, -1],
+    ],
+    peds: [
+      { jn: 0, rate: 2 },
+      { jn: 1, rate: 2 },
+    ],
+    pedMax: 44,
+    emgWait: 6,
+    busWait: 36,
+    rail: {
+      jn: 1,
+      d: 1,
+      trains: [
+        [18, 8],
+        [44, 8],
+        [72, 8],
+      ],
+      jitter: 4,
+    },
+    maxWait: 60,
+    frac: 0.8,
+    pulses: [{ at: [6, 16], len: 22, mult: 2, axes: 'any' }],
+    tail: 4,
+    spare: 2,
+    seed: 2,
   },
 ];
 // LEVELS-END

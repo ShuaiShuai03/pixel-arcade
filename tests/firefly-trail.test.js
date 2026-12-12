@@ -19,6 +19,7 @@ import {
   pointSegmentDistance,
   segmentIntersection,
   segmentDistance,
+  glowing,
 } from '../src/games/firefly-trail.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -93,6 +94,9 @@ const at = (s, x, y) => {
 
 // ---------------------------------------------------------------- metadata and data
 
+// A blinker wraps the firefly it blinks: { fly, blink }.
+const core = (f) => (f.blink ? f.fly : f);
+
 test('metadata is complete, bilingual and the touch layout covers every action', () => {
   assert.equal(meta.id, 'firefly-trail');
   assert.equal(meta.genre, 'arcade');
@@ -125,13 +129,13 @@ test('there are at least 20 authored meadows with consistent, bilingual data', (
     names.add(m.name[0]);
     assert.ok(m.quota >= 1 && m.quota <= m.flies.length, `${tag} quota`);
     assert.ok(m.dawn >= 20 && m.fade >= 3, `${tag} timers`);
-    for (const fly of m.flies) {
+    for (const fly of m.flies.map(core)) {
       const p = Array.isArray(fly) ? fly : fly.c || fly.pts[0];
       assert.ok(inField(p[0], p[1], 16), `${tag} firefly inside the field`);
     }
     for (const b of m.blocks || []) {
       assert.ok(b.r >= 12 && inField(b.x, b.y), `${tag} flower`);
-      for (const fly of m.flies) {
+      for (const fly of m.flies.map(core)) {
         const p = Array.isArray(fly) ? fly : fly.c || fly.pts[0];
         const gap = Math.hypot(p[0] - b.x, p[1] - b.y);
         const spread = fly.c ? fly.r : 0;
@@ -173,7 +177,7 @@ test('every tip fits the 480 px bottom band at a conservative 0.6 em per charact
 test('every scripted loop encloses its fireflies with room to spare, and the loops reach the quota', () => {
   LEVELS.forEach((m, i) => {
     let reachable = 0;
-    m.flies.forEach((fly, id) => {
+    m.flies.map(core).forEach((fly, id) => {
       const home = Array.isArray(fly)
         ? { x: fly[0], y: fly[1] }
         : fly.c
@@ -231,12 +235,20 @@ test('the first meadows teach one idea at a time, then combine, then master', ()
   const features = (x) => ({
     moths: (x.moths || []).length,
     blocks: (x.blocks || []).length,
-    moving: x.flies.filter((f) => !Array.isArray(f)).length,
+    moving: x.flies.map(core).filter((f) => !Array.isArray(f)).length,
+    blinkers: x.flies.filter((f) => f.blink).length,
     cross: x.plans.some((p) => p.cross),
     multi: x.quota > 1,
   });
   // 1: draw and close a loop - nothing else.
-  assert.deepEqual(features(m(1)), { moths: 0, blocks: 0, moving: 0, cross: false, multi: false });
+  assert.deepEqual(features(m(1)), {
+    moths: 0,
+    blocks: 0,
+    moving: 0,
+    blinkers: 0,
+    cross: false,
+    multi: false,
+  });
   assert.ok(m(1).fade >= 15, 'the first trail effectively does not fade');
   // 2: the trail fades.
   assert.ok(m(2).fade < 10 && /fades/.test(m(2).tip[0]));
@@ -258,6 +270,21 @@ test('the first meadows teach one idea at a time, then combine, then master', ()
   // Late meadows combine ideas, the last one uses all of them.
   const last = features(m(LEVEL_COUNT));
   assert.ok(last.moths >= 2 && last.blocks >= 3 && last.moving >= 2 && m(LEVEL_COUNT).quota >= 4);
+  // 25: blinkers arrive alone, after every earlier idea; the finale mixes them with everything.
+  assert.equal(
+    LEVELS.findIndex((x) => features(x).blinkers > 0),
+    24,
+  );
+  assert.deepEqual(features(m(25)), {
+    moths: 0,
+    blocks: 0,
+    moving: 0,
+    blinkers: 1,
+    cross: false,
+    multi: false,
+  });
+  assert.match(m(25).tip[0], /blinks/);
+  assert.ok(last.blinkers >= 3);
   assert.ok(
     new Set(LEVELS.flatMap((x) => (x.moths || []).map((y) => y.kind))).size === 4,
     'four moth kinds',
@@ -749,6 +776,116 @@ function followZero(g, level, limit = 400) {
   return g.getState();
 }
 
+// ---------------------------------------------------------------- blinkers (meadows 25-34)
+
+test('a blinker glows for `on` seconds, goes dark for `off`, and its phase shifts the rhythm', () => {
+  const fly = { blink: { on: 2.4, off: 1.6, ph: 0 } };
+  assert.equal(glowing(fly, 0), true);
+  assert.equal(glowing(fly, 2.3), true);
+  assert.equal(glowing(fly, 2.5), false);
+  assert.equal(glowing(fly, 3.9), false);
+  assert.equal(glowing(fly, 4.1), true);
+  assert.equal(glowing({ blink: { on: 2.4, off: 1.6, ph: 2 } }, 0), true);
+  assert.equal(glowing({ blink: { on: 2.4, off: 1.6, ph: 2 } }, 0.5), false);
+  assert.equal(glowing({}, 123), true, 'a steady firefly always glows');
+});
+
+function blinkLoop(on, off) {
+  const s = lab(1);
+  setFlies(s, [[150, 150]]);
+  s.L.flies[0].blink = { on, off, ph: 0 };
+  at(s, 100, 200);
+  advance(s, 1 / 60, input([], ['Space']), emit);
+  walk(s, [
+    [[R], 1.5],
+    [[U], 1.5],
+    [[L], 1.4],
+    [[D], 1.5],
+  ]);
+  return s;
+}
+
+test('a loop closed round a dark blinker lets it slip out, startled; a glowing one is caught', () => {
+  const dark = blinkLoop(0.5, 100);
+  assert.equal(dark.trail.on, false, 'the crossing closed the loop');
+  assert.equal(dark.stats.loops, 1);
+  assert.equal(dark.caught, 0);
+  assert.equal(dark.flies[0].alive, true);
+  assert.equal(dark.flies[0].lit, false);
+  assert.match(snapshotOf(dark).message.en, /dark and slipped out/);
+  assert.match(snapshotOf(dark).message.zh, /暗着/);
+  // Startled, it skips its next glow: dark for a whole period from the closing.
+  const b = dark.L.flies[0].blink;
+  assert.ok(Math.abs(dark.flies[0].shy - (dark.t + b.on + b.off)) < 0.1);
+  // Shift its rhythm so it would glow right now: still dark while startled.
+  b.ph = -dark.t;
+  run(dark, 1 / 120, []);
+  assert.ok(glowing(dark.L.flies[0], dark.t) && dark.t < dark.flies[0].shy, 'its glow time came');
+  assert.equal(dark.flies[0].lit, false, 'but it stays dark');
+  const lit = blinkLoop(100, 1);
+  assert.equal(lit.caught, 1);
+  assert.equal(lit.flies[0].alive, false);
+});
+
+test('meadow 25 asks the player to hold still until the blinker glows, and the follower catches it lit', () => {
+  const { h } = progressEnv(25);
+  const g = createGame(h.env);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().meadow, 25);
+  const st0 = g.getState();
+  assert.equal(st0.flies[0].blinks, true);
+  assert.equal(typeof st0.flies[0].lit, 'boolean');
+  const lines = new Set();
+  let lock = 0;
+  for (
+    let t = 0;
+    t < 60 && g.getState().meadow === 25 && g.getState().phase === 'playing';
+    t += 1 / 60
+  ) {
+    const st = g.getState();
+    lines.add(st.line.en);
+    const held = [];
+    const pressed = [];
+    if (st.line.move === 'go' && st.hint) {
+      const dx = st.hint.x - st.player.x;
+      const dy = st.hint.y - st.player.y;
+      if (dx > 2) held.push(R);
+      else if (dx < -2) held.push(L);
+      if (dy > 2) held.push(D);
+      else if (dy < -2) held.push(U);
+    } else if (st.line.move === 'space' && lock <= 0) {
+      pressed.push('Space');
+      lock = 0.3;
+    }
+    lock -= 1 / 60;
+    g.update(1 / 60, input(held, pressed));
+  }
+  assert.ok(lines.has('Hold still: Space when it glows'), [...lines].join(' | '));
+  assert.ok(g.getState().meadow > 25, 'the follower cleared the blinking meadow');
+});
+
+test('a dark blinker is drawn as a dim dotted ring, a lit one with corner sparks', () => {
+  const sparks = {};
+  for (const lit of [false, true]) {
+    const s = lab(1);
+    setFlies(s, [[150, 150]]);
+    s.L.flies[0].blink = { on: 1, off: 1, ph: 0 };
+    s.flies[0].lit = lit;
+    const fills = [];
+    const ctx = new Proxy(mockContext(), {
+      set: (t, p, v) => {
+        if (p === 'fillStyle') fills.push(v);
+        t[p] = v;
+        return true;
+      },
+    });
+    drawGame(ctx, s, harness().env);
+    assert.equal(fills.includes('#6f7f96'), !lit, `dark ring when lit=${lit}`);
+    sparks[lit] = fills.filter((v) => v === '#fffbd0').length;
+  }
+  assert.ok(sparks.true >= sparks.false + 4, `corner sparks: ${JSON.stringify(sparks)}`);
+});
+
 test('terminal win: the last meadow ends the game once, frozen, with a single host-played jingle', () => {
   const { h, log } = progressEnv(LEVEL_COUNT);
   const g = createGame(h.env);
@@ -761,9 +898,10 @@ test('terminal win: the last meadow ends the game once, frozen, with a single ho
   assert.match(h.ends[0].message, /meadow/);
   assert.equal(h.ends[0].score, st.score);
   assert.ok(
-    log.every((n) => n <= LEVEL_COUNT),
-    'unlock never exceeds the last meadow',
+    log.every((n) => n <= LEVEL_COUNT + 1),
+    'unlock never goes past the finished-campaign mark',
   );
+  assert.equal(log.at(-1), LEVEL_COUNT + 1, 'a finished campaign stores LEVEL_COUNT + 1');
   assert.equal(
     h.sounds.filter((n) => n === 'win' || n === 'lose').length,
     0,
@@ -1100,9 +1238,9 @@ test('the status is bilingual and names the meadow, the prompt and the firefly c
   const st = g.getState();
   assert.match(
     st.status.en,
-    /^Meadow 1\/24 First Light · Arrows: walk to the gold ring · Fireflies 0\/1$/,
+    /^Meadow 1\/34 First Light · Arrows: walk to the gold ring · Fireflies 0\/1$/,
   );
-  assert.match(st.status.zh, /^草地 1\/24 第一缕光 · 方向键：走到金色圆环 · 萤火虫 0\/1$/);
+  assert.match(st.status.zh, /^草地 1\/34 第一缕光 · 方向键：走到金色圆环 · 萤火虫 0\/1$/);
   assert.equal(st.meadows, LEVEL_COUNT);
   assert.deepEqual(st.hud, { top: [0, 30], bottom: [290, 320] });
 });
@@ -1733,7 +1871,7 @@ test('the half-second hold starts when the line is first drawn, not when an acti
 
 // ---------------------------------------------------------------- round two: pairs, crossings, flee, speed
 
-test('late fireflies come in pairs that no single loop inside the light reaches (hawk corridor excepted)', () => {
+test('late fireflies come in pairs that no single loop inside the light reaches (hawk corridor and single-loop meadows excepted)', () => {
   const envelope = (f) =>
     Array.isArray(f)
       ? { x0: f[0], x1: f[0], y0: f[1], y1: f[1] }
@@ -1746,17 +1884,19 @@ test('late fireflies come in pairs that no single loop inside the light reaches 
             y1: Math.max(...f.pts.map((p) => p[1])),
           };
   LEVELS.forEach((m, i) => {
-    if (i < 8 || m.name[0] === 'Two Hawks') return;
-    const boxes = m.flies.map(envelope);
-    for (let a = 0; a < boxes.length; a++)
-      for (let b = a + 1; b < boxes.length; b++) {
-        const w = Math.max(boxes[a].x1, boxes[b].x1) - Math.min(boxes[a].x0, boxes[b].x0);
-        const h = Math.max(boxes[a].y1, boxes[b].y1) - Math.min(boxes[a].y0, boxes[b].y0);
-        assert.ok(
-          (w + 36) * (h + 36) > m.wide,
-          `meadow ${i + 1}: fireflies ${a} and ${b} fit one loop with an 18 px margin`,
-        );
-      }
+    if (i < 8 || m.name[0] === 'Two Hawks' || !m.wide) return;
+    const boxes = m.flies.map(core).map(envelope);
+    // A meadow scripted as one loop (blinkers that glow together) is meant to be boxed at once.
+    if (m.plans.length > 1)
+      for (let a = 0; a < boxes.length; a++)
+        for (let b = a + 1; b < boxes.length; b++) {
+          const w = Math.max(boxes[a].x1, boxes[b].x1) - Math.min(boxes[a].x0, boxes[b].x0);
+          const h = Math.max(boxes[a].y1, boxes[b].y1) - Math.min(boxes[a].y0, boxes[b].y0);
+          assert.ok(
+            (w + 36) * (h + 36) > m.wide,
+            `meadow ${i + 1}: fireflies ${a} and ${b} fit one loop with an 18 px margin`,
+          );
+        }
     for (const plan of m.plans) {
       if (plan.cross) continue;
       const xs = plan.pts.map((p) => p[0]);

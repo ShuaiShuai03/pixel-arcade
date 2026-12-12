@@ -1,6 +1,7 @@
 // Room data for Mirror Lab. Legend: # wall, . floor, > v < ^ laser emitter (the arrow is the way it
 // fires), / \ turnable mirror, a b locked mirror, s t turnable splitter, c d locked splitter,
-// 1-9 sensors, X crystal that must stay dark, = closed shutter, _ open shutter.
+// 1-9 sensors, X crystal that must stay dark, = closed shutter, _ open shutter, B blue filter,
+// G gold filter. `colors` maps a sensor number to the filter colour it needs ('B' or 'G').
 const room = (name, tip, rows, extra = {}) => ({ name, tip, rows, ...extra });
 export const ROOM_DEFS = [
   // BEGIN ROOMS
@@ -274,6 +275,147 @@ export const ROOM_DEFS = [
       '..........',
     ],
     { ordered: true, budget: 12 },
+  ),
+  // Rooms 23-32: colour filters.
+  room(
+    ['Blue Glass', '蓝色滤镜'],
+    ['A blue filter turns the beam blue', '蓝色滤镜把光束染成蓝色'],
+    [
+      '.......a#.',
+      '....\\.../.',
+      '....B2/...',
+      '../.\\.....',
+      '>...1/.G..',
+      '......\\.\\.',
+      '..\\../..X.',
+    ],
+    { colors: { 2: 'B' } },
+  ),
+  room(
+    ['Gold Glass', '金色滤镜'],
+    ['A gold ring needs light from a gold filter', '金圈传感器要经过金色滤镜的光'],
+    [
+      '..#.......',
+      '...\\.\\.X..',
+      '.....2....',
+      '>./..B....',
+      '\\G..1\\...X',
+      '..........',
+      '\\.\\\\.\\....',
+    ],
+    { colors: { 1: 'G' } },
+  ),
+  room(
+    ['Wrong Colour', '颜色不对'],
+    ['A filter stops light of the other colour', '滤镜会挡住另一种颜色的光'],
+    [
+      'G\\..../..B',
+      'b..\\./..X.',
+      '..........',
+      '.\\..\\.....',
+      '>..../B...',
+      '.../..\\..#',
+      '.#X.\\1..#.',
+    ],
+    { colors: { 1: 'B' } },
+  ),
+  room(
+    ['Blue Last', '蓝光压轴'],
+    ['In order, and the last one only takes blue', '按顺序点亮，最后一个只认蓝光'],
+    [
+      './../.....',
+      '>../....#.',
+      '...1/2../.',
+      '..3./....B',
+      '.B#\\..../.',
+      './../X....',
+      '#.........',
+    ],
+    { ordered: true, colors: { 3: 'B' } },
+  ),
+  room(
+    ['Gold Guard', '金色守卫'],
+    ['Gold light, with crystals all around', '要金光，四周还有水晶'],
+    [
+      '..2..\\....',
+      '.B.#\\./...',
+      '.........X',
+      '#/1...\\...',
+      '>./.G.#ab.',
+      'X\\...\\....',
+      '../.\\..X..',
+    ],
+    { colors: { 1: 'G' } },
+  ),
+  room(
+    ['Tinted Budget', '限步染色'],
+    ['Blue for sensor 2, with turns limited', '传感器 2 要蓝光，转动次数有限'],
+    [
+      '...\\./...X',
+      '.....1....',
+      '..a.#.\\../',
+      '>../.B....',
+      '...3.\\./..',
+      '.../..\\...',
+      '.X....a/2/',
+    ],
+    { budget: 10, colors: { 2: 'B' } },
+  ),
+  room(
+    ['Two Gold Rings', '双金圈'],
+    ['Both rings want gold; blue glass blocks it', '两个金圈都要金光，蓝色滤镜会挡住它'],
+    [
+      '....X..B..',
+      '#./../.G.2',
+      '...\\..../.',
+      '>./.X.....',
+      '..b...\\..\\',
+      '...1.G.#..',
+      '.../.\\\\.\\.',
+    ],
+    { colors: { 1: 'G', 2: 'G' } },
+  ),
+  room(
+    ['Gold in the Middle', '中段金光'],
+    ['Light 1, then 2 in gold, then 3', '先点亮 1，再用金光点亮 2，然后是 3'],
+    [
+      '..\\../B...',
+      '>../...a..',
+      '...1.2..a.',
+      '\\G\\.\\..../',
+      '....3.#...',
+      '\\..\\.\\...\\',
+      'X.......X.',
+    ],
+    { ordered: true, colors: { 2: 'G' } },
+  ),
+  room(
+    ['Glass Gauntlet', '滤镜回廊'],
+    ['Blue light through a field of crystals', '蓝光要穿过水晶阵'],
+    [
+      '../B/....a',
+      '.......X..',
+      '>.\\..#....',
+      '/../....G.',
+      '..2./1/#..',
+      '/.\\......X',
+      'B../..\\.#X',
+    ],
+    { colors: { 1: 'B' } },
+  ),
+  room(
+    ['Prism Lab', '棱镜实验室'],
+    ['Order, colour, shutters, crystals and a budget', '次序、颜色、光闸、水晶和步数一起来'],
+    [
+      'a.B.......',
+      '......X...',
+      '.\\./\\..../',
+      '#...1/./..',
+      '>...\\B.2..',
+      '.3.=./...\\',
+      '.../...\\#.',
+    ],
+    { ordered: true, budget: 13, colors: { 2: 'B' } },
   ),
   // END ROOMS
 ];

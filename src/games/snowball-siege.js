@@ -9,8 +9,8 @@ export const meta = {
   players: '1-2',
   touch: true,
   description: {
-    en: 'Clear 30 single-screen floors of the Cinder Keep, alone or with a friend (two players share the screen, with their own lives and keys). Throw snow: four hits pack an enemy into a snowball, but a half-coated enemy thaws and breaks free. Walk into a snowball to roll it: it defeats everything it touches, bounces off walls and heroes and breaks on the fourth hit, and shoves other snowballs into motion for chain bonuses. Jump up through planks, press Down + Jump to drop through them, grab fruit and power-ups, finish before the Ember Wraith hunts you, and beat three bosses with snowballs made from their minions.',
-    zh: '清除烬石要塞的30层单屏关卡，可单人或双人同屏合作（各自的生命和按键）。投雪：命中四次把敌人裹成雪球，但只裹一半的敌人会融化脱身。走向雪球就能把它推动：滚动的雪球会击败路上的一切，撞墙或撞到英雄会反弹，第四次撞击时碎裂，还会撞动其他雪球形成连锁加分。可以从木板下方跳上去，按下加跳跃穿过木板；拾取水果和增益道具，赶在余烬幽灵出现前通关，并用三名首领召唤的小怪做成雪球来击败它们。',
+    en: 'Clear 40 single-screen floors of the Cinder Keep, alone or with a friend (two players share the screen, with their own lives and keys). Throw snow: four hits pack an enemy into a snowball, but a half-coated enemy thaws and breaks free. Walk into a snowball to roll it: it defeats everything it touches, bounces off walls and heroes and breaks on the fourth hit, and shoves other snowballs into motion for chain bonuses. Jump up through planks, press Down + Jump to drop through them, grab fruit and power-ups, finish before the Ember Wraith hunts you, and beat three bosses with snowballs made from their minions. From floor 31 hot coals glow on some ledges: snow melts off a foe standing on them within moments and a snowball resting there breaks open sooner, so hit foes off the coals and roll balls away quickly, all the way to the return of the Furnace Queen on floor 40.',
+    zh: '清除烬石要塞的40层单屏关卡，可单人或双人同屏合作（各自的生命和按键）。投雪：命中四次把敌人裹成雪球，但只裹一半的敌人会融化脱身。走向雪球就能把它推动：滚动的雪球会击败路上的一切，撞墙或撞到英雄会反弹，第四次撞击时碎裂，还会撞动其他雪球形成连锁加分。可以从木板下方跳上去，按下加跳跃穿过木板；拾取水果和增益道具，赶在余烬幽灵出现前通关，并用三名首领召唤的小怪做成雪球来击败它们。从第31层起，部分平台上铺着炽热炭火：站在上面的敌人身上的雪转眼就会融化，停在上面的雪球也会更快裂开，所以要等敌人离开炭火再打，并尽快把雪球推走，直到第40层熔炉女王卷土重来。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'A D / ← →' },
@@ -102,6 +102,9 @@ export const RULES = Object.freeze({
   ballRoll: 180, // px/s given by a push, and the speed kept on flat ground (no friction)
   ballRest: 6.0, // a resting ball holds its enemy this long
   ballWobble: 1.5, // the last stretch of that, drawn as a visible wobble
+  coalThawDelay: 0.15, // on hot coals snow starts to melt almost at once
+  coalThawRate: 1.6, // and melts this many levels per second
+  coalBallMul: 2.5, // a snowball resting on coals melts this many times faster
   ballBounces: 4, // the ball shatters on its 4th wall hit
   ballKeep: 0.9, // speed kept after a wall (or boss) hit: energy never rises
   ballBreakSnow: 2, // snow left on an enemy that breaks out of a resting ball
@@ -789,6 +792,228 @@ export const FLOORS = freeze([
       '####################',
     ],
   },
+  // Floors 31-40: hot coals melt snow fast.
+  {
+    name: { en: 'Hot Coals', zh: '炽热炭火' },
+    idea: 'coal',
+    hurry: 170,
+    coals: [
+      [7, 14, 18],
+      [10, 12, 18],
+    ],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..w...........w...#',
+      '#=====........=====#',
+      '#..................#',
+      '#.......@......w...#',
+      '####################',
+    ],
+  },
+  {
+    name: { en: 'Cinder Maze', zh: '炭火迷阵' },
+    idea: 'free',
+    hurry: 195,
+    coals: [
+      [4, 15, 18],
+      [10, 1, 5],
+    ],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..............f...#',
+      '#========..========#',
+      '#..................#',
+      '#.........f........#',
+      '#....==========....#',
+      '#..................#',
+      '#.w.......@.....w..#',
+      '####################',
+    ],
+  },
+  {
+    name: { en: 'Coal Alley', zh: '炭火小巷' },
+    idea: 'free',
+    hurry: 220,
+    coals: [
+      [7, 16, 18],
+      [4, 4, 9],
+    ],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#.........t........#',
+      '#...============...#',
+      '#..................#',
+      '#..t............w..#',
+      '#=====........=====#',
+      '#..................#',
+      '#....w....@...w....#',
+      '####################',
+    ],
+  },
+  {
+    name: { en: 'Hot Crossfire', zh: '炽热交火' },
+    idea: 'free',
+    hurry: 220,
+    coals: [
+      [7, 1, 6],
+      [10, 13, 18],
+    ],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#.........f........#',
+      '#....==========....#',
+      '#..................#',
+      '#..j............t..#',
+      '#======......======#',
+      '#..................#',
+      '#...@.....w....w...#',
+      '####################',
+    ],
+  },
+  {
+    name: { en: 'Glowing Gauntlet', zh: '火光试炼' },
+    idea: 'free',
+    hurry: 170,
+    coals: [[7, 1, 4]],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#.............t....#',
+      '#..======..======..#',
+      '#..................#',
+      '#..j...............#',
+      '#=====........=====#',
+      '#........##........#',
+      '#......@.##.....w..#',
+      '####################',
+    ],
+  },
+  {
+    name: { en: 'Coal Roofs', zh: '炭火屋顶' },
+    idea: 'free',
+    hurry: 220,
+    coals: [
+      [1, 1, 6],
+      [4, 10, 15],
+      [10, 1, 6],
+    ],
+    rows: [
+      '#..j............w..#',
+      '#======......======#',
+      '#..................#',
+      '#..........w.......#',
+      '#.==============...#',
+      '#..................#',
+      '#.t................#',
+      '#======......======#',
+      '#..................#',
+      '#...w.....@........#',
+      '####################',
+    ],
+  },
+  {
+    name: { en: 'Brazier Pit', zh: '火盆深坑' },
+    idea: 'free',
+    hurry: 220,
+    coals: [
+      [4, 2, 8],
+      [7, 8, 11],
+    ],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..w...............#',
+      '#.=======..=======.#',
+      '#..................#',
+      '#..................#',
+      '#=====..====..=====#',
+      '#..................#',
+      '#.wj....@.......w..#',
+      '#####vv######vv#####',
+    ],
+  },
+  {
+    name: { en: 'Smoulder Drift', zh: '闷燃雪堆' },
+    idea: 'free',
+    hurry: 195,
+    coals: [
+      [4, 15, 18],
+      [7, 2, 8],
+      [1, 10, 14],
+    ],
+    rows: [
+      '#..................#',
+      '#....==========....#',
+      '#..................#',
+      '#..w............j..#',
+      '#=======....=======#',
+      '#..................#',
+      '#..w...........w...#',
+      '#.=======..=======.#',
+      '#..................#',
+      '#.........@........#',
+      '#vvv############vvv#',
+    ],
+  },
+  {
+    name: { en: 'Ash Furnace', zh: '灰烬熔炉' },
+    idea: 'free',
+    hurry: 195,
+    coals: [
+      [1, 14, 17],
+      [4, 4, 9],
+      [7, 13, 18],
+    ],
+    rows: [
+      '#...j...........w..#',
+      '#.=======..=======.#',
+      '#..................#',
+      '#..........w.......#',
+      '#...=============..#',
+      '#..................#',
+      '#...............t..#',
+      '#======......======#',
+      '#..................#',
+      '#..@...............#',
+      '########vvvv########',
+    ],
+  },
+  {
+    name: { en: "Queen's Hearth", zh: '女王炉膛' },
+    idea: 'queen',
+    hurry: 0,
+    boss: 'queen',
+    coals: [
+      [7, 16, 18],
+      [7, 1, 3],
+    ],
+    rows: [
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#..................#',
+      '#....==========....#',
+      '#..................#',
+      '#..................#',
+      '#=======....=======#',
+      '#..................#',
+      '#.........B......@.#',
+      '####################',
+    ],
+  },
 ]);
 
 // ---------------------------------------------------------------------------------------------
@@ -921,6 +1146,9 @@ export function loadFloor(s, index) {
   s.floor = index;
   s.grid = grid;
   s.start = start;
+  // Hot coals glow on the tiles listed as [row, first column, last column].
+  s.hot = Array(ROWS * COLS).fill(0);
+  for (const [r, c0, c1] of def.coals ?? []) for (let c = c0; c <= c1; c++) s.hot[r * COLS + c] = 1;
   const keep = (old, fresh) => ({
     ...fresh,
     power: old ? old.power : fresh.power,
@@ -1323,11 +1551,22 @@ function lob(s, from, toX, toY, flight, kind = 'ember') {
   s.hz.push({ kind, x: from.x - 5, y: from.y - 5, w: 10, h: 10, vx, vy, g, life: 3 });
 }
 
+// True when a body stands on a hot coal tile (the row just under its feet).
+export function onCoals(s, b) {
+  if (!s.hot) return false;
+  const r = Math.floor((b.y + b.h - TOP + 1) / T);
+  if (r < 0 || r >= ROWS) return false;
+  for (let c = Math.floor(b.x / T); c <= Math.floor((b.x + b.w - EPS) / T); c++)
+    if (c >= 0 && c < COLS && s.hot[r * COLS + c]) return true;
+  return false;
+}
+
 function foeTick(s, e) {
   e.sinceHit += STEP;
   e.flash = Math.max(0, e.flash - STEP);
-  if (e.snow > 0 && e.sinceHit > RULES.thawDelay)
-    e.snow = Math.max(0, e.snow - RULES.thawRate * STEP);
+  const hot = e.grounded !== false && onCoals(s, e);
+  if (e.snow > 0 && e.sinceHit > (hot ? RULES.coalThawDelay : RULES.thawDelay))
+    e.snow = Math.max(0, e.snow - (hot ? RULES.coalThawRate : RULES.thawRate) * STEP);
   const k = slowOf(e);
   const hero = nearest(s, e);
   if (e.kind === 'walker') patrol(s, e, FOES.walker.speed * k);
@@ -1413,7 +1652,7 @@ function breakOut(s, b) {
 function ballTick(s, b, emit) {
   if (inWall(s.grid, b) && !clearOfWalls(s.grid, b)) return void (b.dead = true);
   if (b.mode === 'rest') {
-    b.life -= STEP;
+    b.life -= onCoals(s, b) ? STEP * RULES.coalBallMul : STEP;
     if (b.life <= 0) return b.occupant ? breakOut(s, b) : (b.dead = true);
   }
   const wall = sweepX(s.grid, b, b.vx * STEP, true);
@@ -1928,7 +2167,8 @@ function clearFloor(s, emit) {
   s.marks = [];
   s.clear = Math.round(RULES.clearTime / STEP);
   setPrompt(s, true);
-  s.unlockTo = Math.min(FLOORS.length, s.floor + 2);
+  // A finished campaign stores one past the end, so a later expansion opens its first new floor.
+  s.unlockTo = s.floor + 2;
   say(
     s,
     chain >= 3 ? `Floor clear! Chain x${chain} bonus ${bonus}` : `Floor clear! Bonus ${bonus}`,
@@ -2057,7 +2297,7 @@ export function advance(s, dt, input, emit = () => {}) {
 // Floor select
 // ---------------------------------------------------------------------------------------------
 
-const MENU = { cols: 6, w: 68, h: 40, gap: 8, x0: 16, y0: 38 };
+const MENU = { cols: 8, w: 52, h: 40, gap: 6, x0: 11, y0: 38 };
 export const menuCell = (n) => {
   const i = n - 1;
   return {
@@ -2131,6 +2371,7 @@ export const PROMPTS = freeze({
   pickup: ['Grab fruit and power-ups they drop', '拾取敌人掉落的水果和道具'],
   hurry: ['Linger and the Ember Wraith comes', '磨蹭的话余烬幽灵会来'],
   vent: ['Vents drop snowballs out of the floor', '格栅会让雪球掉出地板'],
+  coal: ['Hot coals melt snow fast: hit foes once off them', '炭火让雪化得快：等敌人离开炭火再打'],
   golem: ['Roll its minions into the Kiln Golem', '把小怪做成雪球撞向窑炉巨像'],
   wyrm: ['Roll a ball into the Wyrm when stunned', '飞蛇晕倒时用雪球撞它'],
   queen: ['Dodge the fire, roll balls at the Queen', '躲开火雨，用雪球撞女王'],
@@ -2159,6 +2400,7 @@ const IDEA_EVENT = {
   wall: 'bounce',
   chain: 'chain',
   pickup: 'pickup',
+  coal: 'push',
 };
 const IDEA_SECONDS = { pickup: 4 };
 const IDEA_DEFAULT = 6;
@@ -2634,6 +2876,7 @@ export function snapshot(s) {
     floorCount: FLOORS.length,
     floorName: { ...def.name },
     idea: def.idea,
+    coals: (def.coals ?? []).map(([row, c0, c1]) => ({ row, c0, c1 })),
     floorTime: s.floorTime,
     intro: s.intro > 0,
     cleared: s.clear > 0,
@@ -2667,6 +2910,7 @@ export function snapshot(s) {
       vy: e.vy,
       dir: e.dir,
       snow: e.snow,
+      hot: onCoals(s, e),
       stage: stageOf(e),
       state: e.state,
       minion: !!e.minion,
@@ -2682,6 +2926,7 @@ export function snapshot(s) {
       bouncesLeft: RULES.ballBounces - b.bounces,
       life: b.life,
       wobbling: b.mode === 'rest' && b.life < RULES.ballWobble,
+      hot: onCoals(s, b),
       holds: b.occupant ? b.occupant.kind : null,
     })),
     shots: s.shots.map((x) => ({ ...copyRect(x), vx: x.vx })),
@@ -2734,6 +2979,8 @@ const THEMES = [
   { bg: '#0d1d33', far: '#14304f', stone: '#41618c', hi: '#86abd6', lo: '#2a4366' },
   { bg: '#1c1236', far: '#2a1b4f', stone: '#5a4a8c', hi: '#a592d6', lo: '#3a2d66' },
   { bg: '#2a110f', far: '#44201a', stone: '#8c4a3d', hi: '#d68a72', lo: '#5e2f27' },
+  // floors 31-40, the ash hearth: grey stone so the glowing coals read at a glance
+  { bg: '#15110f', far: '#2a211c', stone: '#6b5d55', hi: '#b5a399', lo: '#3d332e' },
 ];
 const PAL = {
   h: '#e2574c',
@@ -2917,6 +3164,13 @@ function drawTiles(ctx, s, theme) {
         rect(ctx, '#1a1e2b', x, y, T, T);
         for (let i = 0; i < 4; i++) rect(ctx, '#7d889f', x + 2 + i * 6, y + 2, 3, T - 4);
         rect(ctx, '#aab4c8', x, y, T, 2);
+      }
+      if (s.hot?.[r * COLS + c]) {
+        // Hot coals: a glowing crust on top of the tile, with embers that pulse.
+        const pulse = Math.floor((s.ticks ?? 0) / 30 + c) % 2;
+        rect(ctx, '#ff5a1f', x, y, T, 3);
+        rect(ctx, pulse ? '#ffd166' : '#ff9a3c', x + 3, y + 1, 4, 2);
+        rect(ctx, pulse ? '#ff9a3c' : '#ffd166', x + 14, y + 1, 4, 2);
       }
     }
   }
@@ -3264,7 +3518,7 @@ function drawMenu(ctx, s, env) {
 export function render(ctx, s, env) {
   if (s.menu) return drawMenu(ctx, s, env);
   const f = s.ticks / 2;
-  const theme = THEMES[Math.min(2, Math.floor(s.floor / 10))];
+  const theme = THEMES[Math.min(THEMES.length - 1, Math.floor(s.floor / 10))];
   drawBackdrop(ctx, s, theme, f);
   drawTiles(ctx, s, theme);
   for (const m of s.marks) {

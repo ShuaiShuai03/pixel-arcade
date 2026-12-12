@@ -7,6 +7,8 @@ import {
   LEVEL_COUNT,
   PRESS,
   compileLevel,
+  newState,
+  advance,
   neighbourJunction,
   selectStep,
   createGame,
@@ -94,6 +96,8 @@ function play({ level, seed = 1, hz = 60, lang = 'en', delay = FAST, policy, onF
   return { st, t, strikes, ends: h.ends, cleared: WIN(st, level), g, h };
 }
 const rate = (n, total) => `${n}/${total}`;
+// Timetables 21-22 teach spring points on an empty yard, like timetables 1-2 taught plain points.
+const TEACHING = new Set([21, 22]);
 
 // ---------------------------------------------------------------------------------------------
 // Scripted legal solutions: one per timetable, as frame/key pairs at 60 Hz after the level opens.
@@ -119,6 +123,16 @@ const SOLUTIONS = [
   '2R 10S 308R 316D 324S 478R 486S 774L 782L 790S 852L 860S 868U 876R 884S 944R 952S 1206L 1214L 1222S 1428R 1436D 1444S 2390S 3066S 4590S 5196S',
   '2S 216R 224S 628R 636S 768L 776L 784S 1350S 1358R 1366S 1400R 1408S 1840L 1848S 1882L 1890S 2000R 2008R 2016S 2200S 2482L 2490S 2538R 2546S 2660L 2668L 2676S 2952R 2960S 3020L 3028S 3142R 3150R 3158S 3312S 3598L 3606S 3838R 3846S 4090L 4098S 4258R 4266S 4450S',
   '2S 66R 74S 366R 374S 644L 652S 660D 668S 1534R 1542U 1550D 1558S 1830L 1838S 1956D 1964S 2186S 2346R 2354U 2362S 2476D 2484S 3052L 3060L 3068S 3076U 3084S 3834S 3948R 3956S 4092D 4100S 4528R 4536U 4544S 4658L 4666D 4674S 4764R 4772U 4780D 4788S 4892L 4900D 4908S 5532U 5540S 5672R 5680U 5688S 5932L 5940D 5948S 6076R 6084S 6118L 6126S 6228R 6236U 6244D 6252S 6318L 6326L 6334S 6816S',
+  '276S 570S 1292S 1510S 2498S 2716S',
+  '200S 720R 728S 778L 786S 1342R 1350S 1386L 1394S 1708S 2160R 2168S 2270L 2278S 2620R 2628S',
+  '278S 854R 862S 1078S 1344L 1352S 2050S 2174R 2182S 2804L 2812S 2862R 2870S 3524S 3728S',
+  '200S 916S 1214R 1222S 1928S 2200L 2208S 2246R 2254S 2974L 2982S 3176R 3184S 3820S 4064S',
+  '524R 532S 1682L 1690S 3100R 3108S 4266L 4274S 5294R 5302S 6822L 6830S',
+  '838D 846S 878U 886S 1462R 1470S 1502U 1510S 2104D 2112S 2220U 2228R 2236S 2268U 2276S 2558D 2566S 2666U 2674R 2682S 2718U 2726D 2734S 3002U 3010S 3544R 3552S 3692S',
+  '350D 358S 492D 500S 650U 658U 666R 674S 870S 902D 910S 1262U 1270S 1278U 1286R 1294S 1302D 1310S 1504U 1512S 1622U 1630S 1680R 1688D 1696S 2010U 2018U 2026R 2034S 2198D 2206S 3284U 3292U 3300R 3308S 3316U 3324S 3542R 3550D 3558S 3902U 3910S 3976U 3984R 3992S 4146U 4154D 4162S 4228U 4236R 4244S 4276U 4284S',
+  '870S 1020R 1028S 1388S 1602S 1772S 2456S 2488R 2496S 2672L 2680L 2688S 2720R 2728S 2852L 2860S 3036S 3068R 3076S 3364L 3372S 3696S 3820R 3828R 3836S 3932L 3940L 3948S 4170R 4178S 4386S',
+  '566R 574R 582S 614R 622S 758L 766L 774S 830L 838S 914R 922D 930S 974R 982S 1142L 1150L 1158S 1490U 1498R 1506R 1514S 1814L 1822S 2118R 2126S',
+  '472D 480D 488S 766U 774U 782R 790S 798U 806S 1036R 1044S 1104U 1112D 1120D 1128S 1316S 1496U 1504S 1744U 1752R 1760R 1768S 2140L 2148D 2156S 2210U 2218S 2500S 2670D 2678S 2814U 2822S 3008D 3016S 3102U 3110R 3118D 3126S 3244U 3252L 3260S 3268D 3276D 3284S 3530U 3538S 3618U 3626R 3634D 3642S 3802U 3810S 3920D 3928S 4124S',
 ];
 
 const parse = (script) =>
@@ -164,6 +178,34 @@ test('quality: every timetable is cleared with no strike by its scripted solutio
   }
 });
 
+// Replays a timetable's script through the level select, with that timetable built from `def`.
+function replayOn(def, level) {
+  const levels = LEVELS.map((l, i) => compileLevel(i === level - 1 ? def : l, i));
+  const env = { ...harness().env, progress: { unlocked: () => level, unlock() {} } };
+  const s = newState(env, levels);
+  advance(s, 1 / 60, input([], ['Space']));
+  const events = parse(SOLUTIONS[level - 1]);
+  let strikes = 0;
+  for (let i = 0; i < 60 * MAX_SECONDS && s.phase === 'playing' && s.level === level - 1; i++) {
+    const keys = events.filter((e) => e.frame === i).map((e) => e.key);
+    advance(s, 1 / 60, input([], keys));
+    strikes = Math.max(strikes, s.strikes);
+  }
+  return { won: s.level > level - 1 || s.phase === 'won', strikes };
+}
+
+test('quality: spring points change the play: each new script fails once its springs stop snapping back', () => {
+  let broken = 0;
+  for (let level = 21; level <= LEVEL_COUNT; level++) {
+    const def = LEVELS[level - 1];
+    const real = replayOn(def, level);
+    assert.ok(real.won && real.strikes === 0, `timetable ${level} script, springs on`);
+    const lever = replayOn({ ...def, spring: '' }, level);
+    if (lever.strikes > 0) broken++;
+  }
+  assert.ok(broken >= 9, `only ${broken} of 10 scripts relied on the springs`);
+});
+
 test('quality: the scripted solutions hold at 30 and 120 Hz too', () => {
   for (const hz of [30, 120])
     for (let level = 1; level <= LEVEL_COUNT; level += 1) {
@@ -203,7 +245,8 @@ test('quality: the whole campaign played in order unlocks each timetable once an
   assert.equal(h.ends[0].score, st.score);
   assert.ok(st.score > LEVEL_COUNT * RULES.scoreClear);
   assert.ok(unlocks.every((n, i) => i === 0 || n >= unlocks[i - 1]));
-  assert.equal(unlocked, LEVEL_COUNT);
+  // A finished campaign is stored one past the end, so a later expansion opens its first new level.
+  assert.equal(unlocked, LEVEL_COUNT + 1);
   assert.match(h.ends[0].message, /Every timetable/);
   const after = JSON.stringify(g.getState());
   g.update(1 / 60, input([], ['Space', 'ArrowRight']));
@@ -242,7 +285,7 @@ test('quality: a slower prompt-following player at 0.4-0.6 s wins at least 24 of
 
 test('quality: the fast player also wins on the late timetables at each step rate', () => {
   for (const hz of HZ)
-    for (const level of [8, 12, 16, 20]) {
+    for (const level of [8, 12, 16, 20, 25, 30]) {
       let wins = 0;
       for (let seed = 1; seed <= 10; seed++)
         if (play({ level, seed, hz, delay: FAST }).cleared) wins++;
@@ -491,7 +534,9 @@ test('quality: a player with no prompt who always sends trains the shortest way 
   assert.ok(table[0] >= 9, `the shortest-way player is competent on the first timetable: ${text}`);
   assert.ok(table.filter((w) => w > 5).length <= LEVEL_COUNT / 2, `wins more than half: ${text}`);
   assert.ok(table.filter((w) => w > 0).length >= 4, `plays properly: ${text}`);
-  table.slice(12).forEach((w, i) => assert.equal(w, 0, `timetable ${i + 13}: ${text}`));
+  table.slice(12).forEach((w, i) => {
+    if (!TEACHING.has(i + 13)) assert.equal(w, 0, `timetable ${i + 13}: ${text}`);
+  });
   assert.ok(table.slice(5).reduce((n, w) => n + w, 0) <= 5 * 10, text);
 });
 
@@ -542,7 +587,10 @@ test('quality: timetables get denser, mix train kinds and vary the quota as the 
   stats
     .slice(11)
     .forEach((q, i) =>
-      assert.ok(q.min <= 2.5, `timetable ${i + 12} closest departures ${q.min} s apart`),
+      assert.ok(
+        TEACHING.has(i + 12) || q.min <= 2.5,
+        `timetable ${i + 12} closest departures ${q.min} s apart`,
+      ),
     );
   const late = stats.slice(8);
   assert.ok(
