@@ -9,6 +9,7 @@ import {
 import { LEVELS, LEVEL_COUNT, clampLevel } from '../src/games/dungeon-dash-levels.js';
 import { MENU_COLUMNS, menuCell, menuTarget } from '../src/games/dungeon-dash-menu.js';
 import { SPIKE } from '../src/games/dungeon-dash-world.js';
+import { BLAST_RADIUS, CRACKED } from '../src/games/dungeon-dash-kegs.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const HZS = [30, 60, 120];
@@ -151,15 +152,83 @@ function pickGoal(now) {
   const foes = LEVELS[now.level - 1].needsClear ? now.enemies.filter((e) => reach(e)) : [];
   return { goal: foes.length ? foes.sort((a, b) => dist(a, p) - dist(b, p))[0] : now.exit };
 }
+// Powder kegs: a keg is useful if its blast, or the chain it starts, reaches a cracked wall.
+const cracksNear = (tiles, keg) =>
+  tiles.some((row, y) =>
+    row.some(
+      (t, x) =>
+        t === CRACKED && Math.hypot(30 + x * 20 - keg.x, 40 + y * 20 - keg.y) <= BLAST_RADIUS,
+    ),
+  );
+function usefulKegs(now) {
+  const useful = new Set(now.kegs.filter((k) => cracksNear(now.tiles, k)));
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const k of now.kegs)
+      if (!useful.has(k) && [...useful].some((u) => dist(u, k) <= BLAST_RADIUS)) {
+        useful.add(k);
+        grown = true;
+      }
+  }
+  return [...useful];
+}
+/** Walk to the nearest open cell clear of every burning keg's blast. */
+function fleeKeys(now, seen) {
+  const p = now.player,
+    lit = seen.kegs.filter((k) => k.fuse !== null);
+  if (!lit.some((k) => dist(k, p) < BLAST_RADIUS + 20)) return null;
+  const safe = (c) => lit.every((k) => dist(centre(c), k) > BLAST_RADIUS + 16),
+    plates = new Set(now.hazards.filter((h) => !h.disabled).map((h) => cellOf(h).join())),
+    start = cellOf(p),
+    prev = new Map([[start.join(), null]]),
+    queue = [start];
+  for (let k = 0; k < queue.length; k++) {
+    const cell = queue[k];
+    if (safe(cell)) {
+      let step = cell;
+      while (prev.get(step.join()) && prev.get(step.join()).join() !== start.join())
+        step = prev.get(step.join());
+      return keysToward(p, centre(step), 2);
+    }
+    for (const [a, b] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const next = [cell[0] + a, cell[1] + b];
+      if (now.tiles[next[1]]?.[next[0]] !== 0 || prev.has(next.join())) continue;
+      if (plates.has(next.join()) && !safe(cell)) {
+        const plate = now.hazards.find((h) => cellOf(h).join() === next.join());
+        if (plate.state !== 'safe') continue;
+      }
+      prev.set(next.join(), cell);
+      queue.push(next);
+    }
+  }
+  return keysToward(lit[0], p, 2);
+}
 function botFrame(now, seen, delay, evade = true) {
   const p = now.player,
     pressed =
       now.health <= (evade ? 3 : 2) && now.flasks > 0 && now.healCooldown === 0 ? ['KeyH'] : [],
-    reaction = (evade && dodgeKeys(now, seen, delay)) || fightKeys(now, seen, evade);
+    reaction =
+      fleeKeys(now, seen) || (evade && dodgeKeys(now, seen, delay)) || fightKeys(now, seen, evade);
   if (reaction) return input(reaction, pressed);
-  const { goal, use } = pickGoal(now),
+  let { goal, use } = pickGoal(now),
     path = route(now.tiles, p, goal);
-  if (!path) return input([], pressed);
+  if (!path) {
+    // Blocked by a cracked wall: wait out a burning fuse, or go and light a useful keg.
+    if (now.kegs.some((k) => k.fuse !== null)) return input([], pressed);
+    const keg = usefulKegs(now)
+      .filter((k) => route(now.tiles, p, k))
+      .sort((a, b) => dist(a, p) - dist(b, p))[0];
+    if (!keg) return input([], pressed);
+    if (dist(keg, p) < 22) return input(keysToward(p, keg, 3), ['Space', ...pressed]);
+    goal = keg;
+    use = false;
+    path = route(now.tiles, p, keg);
+  }
   if (use && dist(goal, p) < 24) return input([], [...pressed, 'KeyE']);
   const target = path.length > 1 ? centre(path[1]) : goal,
     plate =
@@ -265,22 +334,24 @@ const featuresOf = (n) => {
     secondGate: (spec.gates2 ?? []).length > 0,
     noClear: !spec.needsClear,
     awake: spec.alert,
+    kegs: (spec.kegs ?? []).length > 0,
+    cracks: (spec.cracks ?? []).length > 0,
   };
 };
-test('there are twenty distinct chambers, each with a bilingual name and tip', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('there are thirty distinct chambers, each with a bilingual name and tip', () => {
+  assert.equal(LEVEL_COUNT, 30);
   assert.equal(
     new Set(LEVELS.map((l) => JSON.stringify(buildLevel(LEVELS.indexOf(l) + 1).tiles))).size,
-    20,
+    30,
   );
-  assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, 20);
+  assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, 30);
   for (const l of LEVELS) {
     assert.ok(l.name.en && CJK.test(l.name.zh) && l.tip.en.length > 20 && CJK.test(l.tip.zh));
     assert.doesNotMatch(l.tip.en, CJK);
   }
   assert.equal(clampLevel(0), 1);
   assert.equal(clampLevel('x'), 1);
-  assert.equal(clampLevel(99), 20);
+  assert.equal(clampLevel(99), 30);
   assert.equal(clampLevel(7.9), 7);
 });
 test('exported level data is frozen all the way down and builds fresh copies', () => {
@@ -313,7 +384,20 @@ test('the curve teaches one idea at a time, then combines, then masters', () => 
     noClear: 14,
     awake: 14,
     armor: 15,
+    kegs: 21,
+    cracks: 21,
   });
+  // The powder chambers teach kegs and cracked walls alone, then remix every earlier idea.
+  assert.deepEqual(
+    Object.entries(featuresOf(21))
+      .filter(([, on]) => on)
+      .map(([k]) => k),
+    ['kegs', 'cracks'],
+  );
+  assert.ok(LEVEL_NUMBERS.slice(20).every((n) => featuresOf(n).kegs));
+  const finale = featuresOf(LEVEL_COUNT);
+  for (const key of ['kegs', 'cracks', 'gates', 'spikes', 'archers', 'warden', 'armor', 'shrine'])
+    assert.ok(finale[key], `the finale combines ${key}`);
   for (const n of [1, 2, 3, 4, 5, 6]) {
     const on = Object.entries(featuresOf(n)).filter(([k, v]) => v && firstSeen[k] === n);
     assert.ok(on.length <= 1, `chamber ${n} introduces ${on.map(([k]) => k)}`);
@@ -344,6 +428,10 @@ test('every tip names only what its chamber really contains', () => {
     if (/awake/i.test(en)) assert.ok(f.awake && f.noClear);
     if (/dodge/i.test(en)) assert.match(zh, /闪/);
     if (/sword|hold space to swing/i.test(en)) assert.match(zh, /挥剑/);
+    if (/keg|powder/i.test(en)) assert.ok(f.kegs, `tip ${n} kegs`);
+    if (/keg/i.test(en)) assert.match(zh, /火药/);
+    if (/cracked/i.test(en)) assert.ok(f.cracks, `tip ${n} cracks`);
+    if (/cracked/i.test(en)) assert.match(zh, /裂/);
   }
 });
 function flood(tiles, from) {
@@ -381,6 +469,34 @@ test('every chamber is solvable: levers reachable, then the key, the foes and th
       assert.equal(room.tiles[g.cy][g.cx], 2);
       room.tiles[g.cy][g.cx] = 0;
     }
+    // Light every keg the player can reach (and the kegs those chain to), break the cracked
+    // cells inside their blasts, and repeat: in the end no keg and no cracked wall is left over.
+    const lit = new Set();
+    for (let changed = true; changed;) {
+      changed = false;
+      const reach = flood(room.tiles, room.start);
+      for (const k of room.kegs)
+        if (
+          !lit.has(k) &&
+          (reach.has(cellOf(k).join()) || [...lit].some((u) => dist(u, k) <= BLAST_RADIUS))
+        ) {
+          lit.add(k);
+          changed = true;
+        }
+      room.tiles.forEach((row, y) =>
+        row.forEach((t, x) => {
+          if (
+            t === CRACKED &&
+            [...lit].some((k) => Math.hypot(30 + x * 20 - k.x, 40 + y * 20 - k.y) <= BLAST_RADIUS)
+          ) {
+            row[x] = 0;
+            changed = true;
+          }
+        }),
+      );
+    }
+    assert.equal(lit.size, room.kegs.length, `chamber ${n}: a keg can never be lit`);
+    assert.ok(!room.tiles.flat().includes(CRACKED), `chamber ${n}: a cracked wall cannot break`);
     const after = flood(room.tiles, room.start);
     for (const o of [...objects, ...room.levers, ...room.hazards, ...room.treasures])
       assert.ok(after.has(cellOf(o).join()), `chamber ${n} object at ${o.x},${o.y} unreachable`);
@@ -534,6 +650,15 @@ test('clearing a chamber unlocks the next and never lowers the saved value', () 
   assert.equal(high.value, 9);
   assert.ok(high.calls.every((n) => n > 3));
 });
+test('a save from the twenty-chamber game continues into the powder chambers', () => {
+  const store = memoryStore(20),
+    run = playLevel(20, 60, { progress: store });
+  assert.ok(run.cleared);
+  assert.deepEqual(store.calls, [21]);
+  const { g } = open(21, { progress: store });
+  assert.equal(g.getState().level, 21);
+  assert.ok(g.getState().kegs.length > 0);
+});
 test('a broken, throwing or junk progress store never stops play', () => {
   const stores = [
     undefined,
@@ -641,10 +766,10 @@ function playToEnd(kind, lang) {
 test('winning and losing each report once, in both languages, then freeze', () => {
   const words = {
     en: {
-      won: 'All twenty chambers cleared. The vault is yours!',
+      won: 'All thirty chambers cleared. The vault is yours!',
       lost: 'The guardians caught you. Read their windups and use your healing flasks.',
     },
-    zh: { won: '二十座密室全部通过，宝库属于你！', lost: '你被守卫击败。观察蓄力，及时使用药水。' },
+    zh: { won: '三十座密室全部通过，宝库属于你！', lost: '你被守卫击败。观察蓄力，及时使用药水。' },
   };
   for (const lang of ['en', 'zh'])
     for (const kind of ['won', 'lost']) {
@@ -722,7 +847,7 @@ test('every opening shows its name and tip in the footer, fits, and hides nothin
       assertFits(drawn, `${lang} chamber ${n}`);
       assertLanguage(drawn, lang);
       const spec = LEVELS[n - 1];
-      assert.ok(drawn.some((d) => d.text === `${n}/20 ${spec.name[lang]}`));
+      assert.ok(drawn.some((d) => d.text === `${n}/${LEVEL_COUNT} ${spec.name[lang]}`));
       const tip = drawn.find((d) => d.text === spec.tip[lang]);
       assert.ok(tip && tip.y >= 292, 'the tip sits in the footer strip, below the floor');
       const room = g.getState();
@@ -771,12 +896,12 @@ test('the select screen, hud and every state fit in both languages', () => {
 test('statuses read well, with singular labels and the current objective', () => {
   const { g } = open(5);
   const s = g.getState();
-  assert.match(s.status.en, /Sealed Gate 5\/20 · 5 hearts · 1 flask · E: pull the lever/);
-  assert.match(s.status.zh, /封闭闸门 5\/20 · 5颗心 · 1瓶药水/);
+  assert.match(s.status.en, /Sealed Gate 5\/30 · 5 hearts · 1 flask · E: pull the lever/);
+  assert.match(s.status.zh, /封闭闸门 5\/30 · 5颗心 · 1瓶药水/);
   const t = createDungeonState(2);
   t.health = 1;
   const text = createGame(harness().env).getState().status.en;
-  assert.match(text, /Entry Hall 1\/20/);
+  assert.match(text, /Entry Hall 1\/30/);
 });
 test('touch controls and the documented keys cover every action, including the select', () => {
   const codes = createGame(harness().env);

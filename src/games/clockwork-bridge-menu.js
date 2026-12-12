@@ -3,7 +3,7 @@ import { background, clamp, drawPixelText as text } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './clockwork-bridge-levels.js';
 
 export const MENU_COLUMNS = 6;
-const CELL = { w: 70, h: 36, gap: 6, x: 15, y: 30 };
+const CELL = { w: 70, h: 32, gap: 6, x: 15, y: 28 };
 const TIP_WIDTH = 440;
 const TIP_SIZE = 12;
 

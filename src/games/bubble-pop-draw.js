@@ -2,6 +2,7 @@
 import { drawPixelText as text, background } from '../shared/utils.js';
 import {
   CREATURE,
+  PUFFER,
   ROWS,
   R,
   SHOT_Y,
@@ -40,6 +41,8 @@ function bubble(ctx, x, y, color, r = R, outline = true) {
     ['#b89748', '#e6c66d', '#f2e0a0'],
     ['#458d85', '#76bfa8', '#b3dbbd'],
     ['#527b9d', '#79a8c9', '#bdd3db'],
+    null,
+    ['#9a6a9c', '#c79bc4', '#ead2e4'],
   ][color] || ['#667c83', '#a1b5b6', '#e2e8da'];
   const unit = r >= 9 ? 2 : 1;
   for (let py = -r; py < r; py += unit)
@@ -56,6 +59,7 @@ function bubble(ctx, x, y, color, r = R, outline = true) {
     ctx.stroke();
   }
   if (color === CREATURE && r >= 6) crab(ctx, x, y, r >= 10 ? 2 : 1);
+  else if (color === PUFFER && r >= 6) puffer(ctx, x, y, r >= 10 ? 2 : 1);
   else if (r >= 6) {
     ctx.fillStyle = '#fcf0cc';
     ctx.fillRect(x - r * 0.45, y - r * 0.5, Math.max(2, r * 0.35), 2);
@@ -64,6 +68,28 @@ function bubble(ctx, x, y, color, r = R, outline = true) {
     for (const [dx, dy, w, h] of SYMBOLS[color] ?? [])
       ctx.fillRect(x + dx * u, y + dy * u, w * u, h * u);
   }
+}
+/** A spiny puffer: it bursts when a match touches it and pops every bubble around it. */
+function puffer(ctx, x, y, u) {
+  ctx.fillStyle = '#f0c56a';
+  ctx.fillRect(x - 3 * u, y - 2 * u, 6 * u, 5 * u);
+  ctx.fillRect(x - 2 * u, y - 3 * u, 4 * u, 7 * u);
+  ctx.fillStyle = '#fbe7b0';
+  ctx.fillRect(x - 2 * u, y + u, 4 * u, 2 * u);
+  ctx.fillStyle = '#5b3a52';
+  for (const [dx, dy] of [
+    [-4, 0],
+    [3, 0],
+    [0, -4],
+    [-3, -3],
+    [2, -3],
+    [-3, 3],
+    [2, 3],
+  ])
+    ctx.fillRect(x + dx * u, y + dy * u, u, u);
+  ctx.fillStyle = '#10222c';
+  ctx.fillRect(x - 2 * u, y - u, u, u);
+  ctx.fillRect(x + u, y - u, u, u);
 }
 /** A small crab with raised claws: the creature a rescue level asks you to free. */
 function crab(ctx, x, y, u) {
@@ -206,6 +232,17 @@ function drawCavern(ctx, s, env) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, 13, 0, TAU);
     ctx.stroke();
+    if (p.kind === 'blast') {
+      const spread = 14 + Math.max(0, 0.75 - p.life) * 40;
+      ctx.fillStyle = '#f0c56a';
+      for (let n = 0; n < 8; n++)
+        ctx.fillRect(
+          p.x + Math.cos((n * TAU) / 8) * spread - 1,
+          p.y + Math.sin((n * TAU) / 8) * spread - 1,
+          3,
+          3,
+        );
+    }
   }
   const busy = isBusy(s);
   if (!busy) {
@@ -339,11 +376,12 @@ function drawCavern(ctx, s, env) {
       'center',
     );
 }
-const TIER_COLOR = { teach: '#6fa890', combo: '#c9a35e', master: '#c9705e' };
+const TIER_COLOR = { teach: '#6fa890', combo: '#c9a35e', master: '#c9705e', puffer: '#b884b4' };
 const TIER_NAME = {
   teach: { en: 'Teaching', zh: '教学' },
   combo: { en: 'Combination', zh: '组合' },
   master: { en: 'Mastery', zh: '精通' },
+  puffer: { en: 'Puffer Reef', zh: '河豚礁' },
 };
 function cellLabel(n, unlocked, env) {
   if (n > unlocked) return env.t('LOCKED', '未解锁');
@@ -366,7 +404,7 @@ function drawMenu(ctx, menu, env) {
       ctx,
       cellLabel(n, menu.unlocked, env),
       q.x + q.w / 2,
-      q.y + 26,
+      q.y + 23,
       open ? '#bfe3d6' : '#58697c',
       9,
       'center',

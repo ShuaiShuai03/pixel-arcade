@@ -11,6 +11,13 @@ import {
 } from '../src/games/ember-knights.js';
 import { resistsInterrupt, isArmored } from '../src/games/ember-knights-physics.js';
 import { STAGES, RULES, attackSpec } from '../src/games/ember-knights-stages.js';
+import {
+  GRATE,
+  grateStates,
+  grateSteer,
+  escapeFrom,
+  scorch,
+} from '../src/games/ember-knights-grates.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const step = (g, seconds, held = [], pressed = [], hz = 120) => {
@@ -683,4 +690,85 @@ test('knights: the campaign has the shape the contract asks for', () => {
   assert.equal(createGame(harness().env).getState().totalStages, STAGE_COUNT);
   assert.match(meta.description.en, new RegExp(String(STAGE_COUNT)));
   assert.match(meta.description.zh, new RegExp(String(STAGE_COUNT)));
+});
+
+const TRIAL = STAGES.findIndex((s) => s.grates.length) + 1;
+test('knights: a grate is calm, then glows, then flares, on its own offset', () => {
+  const stage = {
+    grates: [
+      [200, 0],
+      [300, 1],
+    ],
+    vent: { calm: 2, warn: 0.8, burn: 0.5 },
+  };
+  const at = (t) => grateStates(stage, t).map((g) => g.phase);
+  assert.deepEqual(at(0), ['calm', 'calm']);
+  assert.deepEqual(at(1.5), ['calm', 'warn']);
+  assert.deepEqual(at(2.1), ['warn', 'burn']);
+  assert.deepEqual(at(2.9), ['burn', 'calm']);
+  assert.deepEqual(at(3.4), ['calm', 'calm']);
+  assert.ok(Math.abs(grateStates(stage, 2.1)[0].left - 0.7) < 1e-9);
+  assert.deepEqual(grateStates(STAGES[0], 5), [], 'castle stages have no grates');
+});
+test('knights: fire burns once per flare, through guard and armor, and throws the fighter off', () => {
+  const g = { x: 200, phase: 'burn', flare: 3 };
+  const f = body({ x: 205, health: 100, stun: 0, blocking: true, flash: 0 });
+  f.attack = { type: 'heavy', armorAt: 0, poise: 3, age: 0.3 };
+  const near = body({ x: 200 + GRATE.half + 20, health: 100, stun: 0, flash: 0 });
+  assert.deepEqual(scorch([f, near], [g]), [0]);
+  assert.equal(f.health, 100 - GRATE.damage);
+  assert.ok(f.stun >= GRATE.stun && f.attack === null && !f.blocking);
+  assert.ok(f.vx > 0 && f.vy < 0 && !f.grounded, 'thrown up and away from the centre');
+  assert.equal(near.health, 100, 'standing beside the grate is safe');
+  assert.deepEqual(scorch([f, near], [g]), [], 'one flare burns once');
+  assert.deepEqual(scorch([f, near], [{ ...g, flare: 4 }]), [0], 'the next flare burns again');
+  const jumper = body({ x: 200, y: 260 - GRATE.flame - 1, health: 100, stun: 0 });
+  assert.deepEqual(scorch([jumper], [g]), [], 'a body above the flames is not burnt');
+  const glow = body({ x: 200, health: 100, stun: 0 });
+  assert.deepEqual(scorch([glow], [{ ...g, phase: 'warn' }]), [], 'the glow is only a warning');
+});
+test('knights: a careful fighter leaves a glowing grate, away from walls, and never walks in', () => {
+  const warn = [{ x: 200, phase: 'warn' }];
+  assert.deepEqual(grateSteer(body({ x: 205 }), warn, 0), { leave: true, move: 1 });
+  assert.deepEqual(grateSteer(body({ x: 195 }), warn, 1), { leave: true, move: -1 });
+  assert.deepEqual(grateSteer(body({ x: 30 }), [{ x: 30, phase: 'warn' }], 0).move, 1);
+  assert.deepEqual(grateSteer(body({ x: 170 }), warn, 1), { leave: false, move: 0 });
+  assert.equal(grateSteer(body({ x: 170 }), warn, -1), null);
+  assert.equal(grateSteer(body({ x: 205 }), [{ x: 200, phase: 'calm' }], 1), null);
+});
+test('knights: the first trial burns a player who stands on its grate, even guarding', () => {
+  const { g } = openStage(TRIAL);
+  const s0 = g.getState();
+  assert.equal(s0.grates.length, 1);
+  assert.equal(s0.grates[0].phase, 'calm');
+  const x = s0.grates[0].x;
+  for (let n = 0; n < 600 && Math.abs(g.getState().fighters[0].x - x) > 4; n++)
+    g.update(1 / 120, input([g.getState().fighters[0].x < x ? 'KeyD' : 'KeyA']));
+  const { vent } = STAGES[TRIAL - 1];
+  let seen = new Set();
+  for (let n = 0; n < 120 * (vent.calm + vent.warn + 0.3); n++) {
+    g.update(1 / 120, input(['KeyS']));
+    seen.add(g.getState().grates[0].phase);
+    if (g.getState().phase !== 'playing') break;
+  }
+  const s = g.getState();
+  assert.deepEqual([...seen].sort(), ['burn', 'calm', 'warn']);
+  assert.equal(s.fighters[0].burns, 1);
+  assert.equal(s.scorches, 0, 'the champion saw the glow and stayed clear');
+});
+test('knights: two-player duels have no grates', () => {
+  const g = createGame(harness({ mode: 2 }).env);
+  step(g, 6);
+  assert.deepEqual(g.getState().grates, []);
+});
+test('knights: a fighter leaves a grate the way the other fighter does not block', () => {
+  const g = { x: 240, phase: 'warn', left: 0.5 };
+  const me = body({ x: 230 });
+  assert.equal(escapeFrom(me, g), -1, 'the near edge');
+  assert.equal(escapeFrom(me, g, body({ x: 205 })), 1, 'the near edge is blocked: the far one');
+  assert.equal(escapeFrom(me, g, body({ x: 150 })), -1, 'a distant opponent blocks nothing');
+  assert.deepEqual(grateSteer(me, [g], 0, body({ x: 205 })), { leave: true, move: 1 });
+  const calm = [{ x: 240, phase: 'calm', left: 0.6 }];
+  assert.equal(grateSteer(body({ x: 212 }), calm, 1), null, 'a calm grate is walkable');
+  assert.deepEqual(grateSteer(body({ x: 212 }), calm, 1, null, 1), { leave: false, move: 0 });
 });

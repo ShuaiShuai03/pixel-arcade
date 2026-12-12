@@ -2,10 +2,12 @@ import {
   ARENA,
   BODY,
   DEG,
+  PILLAR,
   STEP,
   angleTo,
   deepFreeze,
   distTo,
+  segmentHitsBox,
   separate,
   shapeHitsBody,
   slide,
@@ -127,7 +129,7 @@ export function createWorld(random, level = 1) {
       x: START.x,
       y: START.y,
       hp: P.maxHp,
-      charges: P.maxCharges,
+      charges: levelOf(level).dashes,
       state: 'free',
       t: 0,
       face: 0,
@@ -137,6 +139,7 @@ export function createWorld(random, level = 1) {
       hitInv: 0,
     },
     r: null,
+    pillars: [],
     stats: { hits: 0, dodges: 0, damageTaken: 0 },
   };
   spawnRival(w);
@@ -147,6 +150,16 @@ function spawnRival(w) {
   const cfg = levelOf(w.level).rival;
   const fromRight = w.p.x < (ARENA.x0 + ARENA.x1) / 2;
   w.levelT = 0;
+  w.pillars = levelOf(w.level).pillars.map(([x, y]) => ({ x, y, hw: PILLAR.hw, hh: PILLAR.hh }));
+  // The player keeps their spot between duels: step them off a pillar that rises under them.
+  for (const q of w.pillars) {
+    const p = w.p,
+      penX = BODY.hw + PILLAR.hw - Math.abs(p.x - q.x),
+      penY = BODY.hh + PILLAR.hh - Math.abs(p.y - q.y);
+    if (penX <= 0 || penY <= 0) continue;
+    if (penX <= penY) p.x += (p.x >= q.x ? 1 : -1) * (penX + 1);
+    else p.y += (p.y >= q.y ? 1 : -1) * (penY + 1);
+  }
   w.r = {
     cfg,
     x: fromRight ? ARENA.x1 - 8 : ARENA.x0 + 8,
@@ -170,6 +183,8 @@ const say = (w, en, zh) => {
   w.msg = { en, zh, t: MSG_SECONDS };
 };
 
+// Pillar halls can hand out fewer dash charges, so some heavies must be met behind a pillar.
+export const dashSlots = (w) => levelOf(w.level).dashes;
 export const playerInvulnerable = (p) => p.dashInv > 0 || p.hitInv > 0;
 export const chargeCount = (p) => Math.floor(p.charges + 1e-9);
 
@@ -221,7 +236,7 @@ function takeAction(w, action, inp) {
 function playerTick(w, inp) {
   const p = w.p,
     r = w.r;
-  p.charges = Math.min(P.maxCharges, p.charges + STEP / P.rechargeTime);
+  p.charges = Math.min(dashSlots(w), p.charges + STEP / P.rechargeTime);
   p.dashInv = Math.max(0, p.dashInv - STEP);
   p.hitInv = Math.max(0, p.hitInv - STEP);
   if (r) p.face = angleTo(p, r);
@@ -236,7 +251,7 @@ function playerTick(w, inp) {
     if (p.t <= 0) p.state = 'free';
   } else if (p.state === 'dash') {
     p.dash.t -= STEP;
-    slide(p, r, p.dash.dx * P.dashSpeed * STEP, p.dash.dy * P.dashSpeed * STEP);
+    slide(p, r, p.dash.dx * P.dashSpeed * STEP, p.dash.dy * P.dashSpeed * STEP, w.pillars);
     if (p.dash.t <= 0) {
       p.state = 'free';
       p.dash = null;
@@ -259,7 +274,7 @@ function playerTick(w, inp) {
     dy = (inp.down ? 1 : 0) - (inp.up ? 1 : 0);
   if (!dx && !dy) return;
   const len = Math.hypot(dx, dy);
-  slide(p, r, (dx / len) * P.speed * STEP, (dy / len) * P.speed * STEP);
+  slide(p, r, (dx / len) * P.speed * STEP, (dy / len) * P.speed * STEP, w.pillars);
 }
 
 export const strikeActive = (s) => s.t >= P.strikeStartup && s.t < P.strikeStartup + P.strikeActive;
@@ -310,6 +325,34 @@ function finishStep(w) {
   w.events.push('open');
 }
 
+// Within trigger range, a rival with a pillar between it and the player keeps walking round it
+// instead of attacking a shape the pillar would block.
+const inReach = (w) => !w.pillars.some((q) => segmentHitsBox(w.r.x, w.r.y, w.p.x, w.p.y, q));
+
+// Walk toward the player; when a pillar stops the direct step, go round it the shorter way.
+function walkRival(w) {
+  const r = w.r,
+    p = w.p,
+    a = angleTo(r, p),
+    v = r.cfg.speed * STEP,
+    from = { x: r.x, y: r.y };
+  if (r.detour) {
+    r.detour.t -= STEP;
+    if (r.detour.t <= 0) r.detour = null;
+  }
+  if (!r.detour) {
+    slide(r, p, Math.cos(a) * v, Math.sin(a) * v, w.pillars);
+    if (distTo(r, from) > v * 0.5 || !w.pillars.length) return;
+    // Blocked: pick the side of the pillar that is nearer the player's side.
+    const q = w.pillars.reduce((m, k) => (distTo(r, k) < distTo(r, m) ? k : m)),
+      cross = (q.x - r.x) * Math.sin(a) - (q.y - r.y) * Math.cos(a);
+    r.detour = { sign: cross >= 0 ? 1 : -1, t: 0.5 };
+  }
+  const d = a + (r.detour.sign * Math.PI) / 2;
+  slide(r, p, Math.cos(d) * v, Math.sin(d) * v, w.pillars);
+  if (distTo(r, from) < v * 0.5) r.detour.sign *= -1;
+}
+
 function rivalTick(w) {
   const r = w.r,
     p = w.p;
@@ -319,9 +362,8 @@ function rivalTick(w) {
     if (r.t <= 0) r.state = 'idle';
   } else if (r.state === 'idle') {
     r.gapT -= STEP;
-    if (distTo(r, p) > r.cfg.trigger) {
-      const a = angleTo(r, p);
-      slide(r, p, Math.cos(a) * r.cfg.speed * STEP, Math.sin(a) * r.cfg.speed * STEP);
+    if (distTo(r, p) > r.cfg.trigger || (r.gapT <= 0 && !inReach(w))) {
+      walkRival(w);
     } else if (r.gapT <= 0) {
       r.stepIndex = 0;
       startStep(w);
@@ -337,7 +379,7 @@ function rivalTick(w) {
     a.t -= STEP;
     if (a.step.lunge) {
       const move = Math.min(a.step.lunge - a.lunged, (a.step.lunge / a.step.active) * STEP);
-      slide(r, p, Math.cos(a.angle) * move, Math.sin(a.angle) * move);
+      slide(r, p, Math.cos(a.angle) * move, Math.sin(a.angle) * move, w.pillars);
       a.lunged += move;
     }
     if (a.t <= 0) finishStep(w);
@@ -361,10 +403,10 @@ function resolveHits(w) {
   // together, so neither side wins a tie because of evaluation order.
   const s = p.state === 'strike' && strikeActive(p.strike) && !p.strike.hit ? p.strike : null;
   const canHurt = rivalVulnerable(r);
-  const strikeTouches = !!s && shapeHitsBody(s, r);
+  const strikeTouches = !!s && shapeHitsBody(s, r, w.pillars);
   const a = r.state === 'active' ? r.atk : null;
   let rivalLands = false;
-  if (a && !a.hit && shapeHitsBody(a, p)) {
+  if (a && !a.hit && shapeHitsBody(a, p, w.pillars)) {
     if (p.dashInv > 0) a.dodged = true;
     else rivalLands = p.hitInv <= 0;
   }
@@ -384,7 +426,7 @@ function resolveHits(w) {
     p.strike = null;
     w.stats.damageTaken += dmg;
     const away = angleTo(r, p);
-    slide(p, r, Math.cos(away) * P.knockback, Math.sin(away) * P.knockback);
+    slide(p, r, Math.cos(away) * P.knockback, Math.sin(away) * P.knockback, w.pillars);
     say(w, `Hit! -${dmg} HP`, `被击中！-${dmg} 生命`);
     w.events.push('hurt');
     pushFx(w, 'hurt', p.x, p.y);
@@ -397,7 +439,7 @@ function resolveHits(w) {
     w.score += SCORE_HIT;
     w.stats.hits++;
     const away = angleTo(p, r);
-    slide(r, p, Math.cos(away) * RIVAL_KNOCKBACK, Math.sin(away) * RIVAL_KNOCKBACK);
+    slide(r, p, Math.cos(away) * RIVAL_KNOCKBACK, Math.sin(away) * RIVAL_KNOCKBACK, w.pillars);
     say(w, 'Rival staggered! -1', '对手踉跄！-1');
     w.events.push('stagger');
     pushFx(w, 'spark', r.x, r.y);
@@ -428,7 +470,7 @@ function nextLevel(w) {
   w.defeated = null;
   w.buf = null;
   w.p.hp = P.maxHp;
-  w.p.charges = P.maxCharges;
+  w.p.charges = dashSlots(w);
   w.events.push('level');
   spawnRival(w);
 }
@@ -445,7 +487,7 @@ function tick(w, inp) {
   playerTick(w, inp);
   if (!w.r) return;
   rivalTick(w);
-  separate(w.p, w.r);
+  separate(w.p, w.r, w.pillars);
   resolveHits(w);
 }
 
@@ -541,12 +583,14 @@ export function snapshot(w) {
     tip: { ...cfg.tip, visible: tipVisible(w) },
     between: w.between,
     stats: { ...w.stats },
+    pillars: w.pillars.map((q) => ({ ...q })),
     player: {
       ...rect(p),
       hp: p.hp,
       maxHp: P.maxHp,
       state: p.state,
       charges: chargeCount(p),
+      maxCharges: dashSlots(w),
       chargeProgress: p.charges - Math.floor(p.charges + 1e-9),
       invulnerable: playerInvulnerable(p),
       dashInvulnRemaining: p.dashInv,

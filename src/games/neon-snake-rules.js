@@ -11,6 +11,15 @@ const MAX_DT = 1 / 30;
 const POINTER_SWIPE = 15;
 const FOCUS_SLOW = 1.9;
 const CALM_SLOW = 1.35;
+/** A portal pad sends the head out of its twin pad, still heading the same way. */
+export function warp(portals, p) {
+  for (const portal of portals ?? []) {
+    if (same(portal.a, p)) return { ...portal.b };
+    if (same(portal.b, p)) return { ...portal.a };
+  }
+  return p;
+}
+const portalCells = (s) => (s.portals ?? []).flatMap((p) => [p.a, p.b]);
 const KEYS = [
   ['ArrowUp', 'KeyW', 0, -1],
   ['ArrowDown', 'KeyS', 0, 1],
@@ -44,7 +53,10 @@ export function isGateOpen(s, g, offset = 0) {
 /** Next fruit: a bed of the current level, else the free cell nearest to its first bed cell. */
 export function spawnFood(s, random) {
   const available = (p) =>
-    inside(p) && ![...s.snake, ...s.rocks, ...s.gates, ...s.underpasses].some((v) => same(v, p));
+    inside(p) &&
+    ![...s.snake, ...s.rocks, ...s.gates, ...s.underpasses, ...portalCells(s)].some((v) =>
+      same(v, p),
+    );
   const bed = LEVELS[s.level - 1].beds[s.stageFruit] ?? [{ x: 0, y: 0 }];
   const free = bed.filter(available);
   if (free.length)
@@ -68,6 +80,9 @@ function loadLevel(s, level, random) {
   s.rocks = def.rocks;
   s.gates = def.gates;
   s.underpasses = def.passes;
+  s.portals = def.portals;
+  s.warps = 0;
+  s.warpFlash = null;
   s.gatePeriod = def.gatePeriod;
   s.target = def.target;
   s.snake = def.snake.map((p) => ({ ...p }));
@@ -156,17 +171,26 @@ export function stepSnake(s, direction, random) {
   if (cardinal(direction) && !(direction.x === -s.direction.x && direction.y === -s.direction.y))
     s.direction = { ...direction };
   const old = s.snake[0],
-    head = { x: old.x + s.direction.x, y: old.y + s.direction.y },
+    step = { x: old.x + s.direction.x, y: old.y + s.direction.y },
+    head = warp(s.portals, step),
     eating = s.food && same(head, s.food),
     body = eating ? s.snake : s.snake.slice(0, -1),
-    reason = crashReason(s, head) ?? (body.some((p) => same(p, head)) ? 'body' : null);
+    // A pad the body still lies on is solid: the head cannot slip into it and warp away.
+    padBlocked = head !== step && s.snake.slice(0, -1).some((p) => same(p, step)),
+    reason = padBlocked
+      ? 'body'
+      : (crashReason(s, head) ?? (body.some((p) => same(p, head)) ? 'body' : null));
   if (reason) {
     s.phase = 'lost';
-    s.crash = { ...head, reason };
+    s.crash = { ...(padBlocked ? step : head), reason };
     return;
   }
   s.steps++;
   s.stageSteps++;
+  if (head !== step) {
+    s.warps++;
+    s.warpFlash = { from: step, to: { ...head }, life: 0.3 };
+  }
   s.snake.unshift(head);
   if (!eating) s.snake.pop();
   trackCrossing(s, old, head);
@@ -267,6 +291,7 @@ function move(s, left, focus, env) {
     s.time += part;
     s.flash = Math.max(0, s.flash - part);
     s.celebration = s.celebration.filter((p) => (p.life -= part) > 0);
+    if (s.warpFlash && (s.warpFlash.life -= part) <= 0) s.warpFlash = null;
     left -= part;
     if (emptyTime <= part + 1e-10) {
       s.brake = 0;

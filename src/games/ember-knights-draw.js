@@ -4,6 +4,7 @@ import { STAGES, STAGE_COUNT, TIER_LABEL, RULES, stageTags } from './ember-knigh
 import { drawArena } from './ember-knights-arenas.js';
 import { menuCell } from './ember-knights-menu.js';
 import { bannerText } from './ember-knights-text.js';
+import { drawGrates } from './ember-knights-grates.js';
 
 const BODY = [
   '....aaaa....',
@@ -276,19 +277,19 @@ function drawMenu(ctx, s, env) {
       ctx,
       String(n),
       q.x + q.w / 2,
-      q.y + 10,
+      q.y + 9,
       open ? '#ffffff' : '#56657f',
       14,
       'center',
     );
     if (n < s.unlocked)
-      drawPixelText(ctx, env.t('CLEAR', '已通'), q.x + q.w / 2, q.y + 28, '#7fd6a0', 9, 'center');
+      drawPixelText(ctx, env.t('CLEAR', '已通'), q.x + q.w / 2, q.y + 26, '#7fd6a0', 9, 'center');
     else if (!open)
       drawPixelText(
         ctx,
         env.t('LOCKED', '未解锁'),
         q.x + q.w / 2,
-        q.y + 28,
+        q.y + 26,
         '#56657f',
         9,
         'center',
@@ -296,7 +297,7 @@ function drawMenu(ctx, s, env) {
     else {
       // The saved record cannot say whether the last duel was won, so it is never called "next".
       const label = n === STAGE_COUNT ? env.t('FINAL', '最终战') : env.t('NEXT', '下一场');
-      drawPixelText(ctx, label, q.x + q.w / 2, q.y + 28, '#ffb347', 9, 'center');
+      drawPixelText(ctx, label, q.x + q.w / 2, q.y + 26, '#ffb347', 9, 'center');
     }
   });
   const c = STAGES[s.menu.cursor - 1];
@@ -329,6 +330,7 @@ function drawMenu(ctx, s, env) {
 export function drawScene(ctx, s, env) {
   if (s.menu) return drawMenu(ctx, s, env);
   drawArena(ctx, s.champion, s.elapsed);
+  drawGrates(ctx, s.grates ?? [], s.elapsed);
   s.fighters.forEach((f, i) => drawFighter(ctx, f, i, s.elapsed));
   for (const p of s.sparks) {
     ctx.fillStyle = p.blocked ? '#bcf5ff' : '#ffcf8a';

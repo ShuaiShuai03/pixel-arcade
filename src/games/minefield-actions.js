@@ -1,5 +1,5 @@
 // Player actions on one field: reveal, chord, mark, inspect, explain, probe, cursor and taps.
-import { neighbors, revealCells, certifiedField } from './minefield-field.js';
+import { clueCells, revealCells, certifiedField } from './minefield-field.js';
 import { deduceVisible, cellName } from './minefield-solver.js';
 import { LEVEL_COUNT, levelOf, planOf, tipOf } from './minefield-levels.js';
 
@@ -26,6 +26,7 @@ export function createFieldState(level, score = 0) {
       width: plan.w,
       height: plan.h,
       mask: plan.mask,
+      cross: plan.cross,
       mineCount: plan.count,
       regions: plan.regions,
       layout: plan.layout,
@@ -107,7 +108,7 @@ export function revealAction(s, index, env, chordOnly = false) {
   }
   let targets = fresh ? s.field.opening : [index];
   if (!fresh && s.revealed[index]) {
-    const near = neighbors(index, s.width, s.height).filter((i) => s.mask[i]),
+    const near = clueCells(index, s.width, s.height, s.cross).filter((i) => s.mask[i]),
       flagged = near.filter((i) => s.flags[i]).length;
     if (flagged !== s.field.numbers[index]) {
       notice(
@@ -196,14 +197,14 @@ export function inspectAction(s) {
     );
     return;
   }
-  const near = neighbors(s.cursor, s.width, s.height).filter((i) => s.mask[i]),
+  const near = clueCells(s.cursor, s.width, s.height, s.cross).filter((i) => s.mask[i]),
     flags = near.filter((i) => s.flags[i]).length,
     hidden = near.filter((i) => !s.revealed[i] && !s.flags[i]).length,
     clue = s.field.numbers[s.cursor];
   notice(
     s,
-    `${cellName(s.cursor, s.width)}: clue ${clue}, ${flags} flagged, ${hidden} unmarked. ${flags > clue ? 'Too many flags.' : flags === clue ? 'C can open the unmarked neighbors.' : 'Compare nearby clues.'}`,
-    `${cellName(s.cursor, s.width)}：线索${clue}，${flags}面旗，${hidden}未标记。${flags > clue ? '旗帜过多。' : flags === clue ? 'C可展开未标记邻格。' : '请比较附近线索。'}`,
+    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? ' cross' : ''}: clue ${clue}, ${flags} flagged, ${hidden} unmarked. ${flags > clue ? 'Too many flags.' : flags === clue ? (s.cross[s.cursor] ? 'C can open the rest of its cross.' : 'C can open the unmarked neighbors.') : 'Compare nearby clues.'}`,
+    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? '十字' : ''}：线索${clue}，${flags}面旗，${hidden}未标记。${flags > clue ? '旗帜过多。' : flags === clue ? (s.cross[s.cursor] ? 'C可展开十字范围内其余格。' : 'C可展开未标记邻格。') : '请比较附近线索。'}`,
   );
 }
 

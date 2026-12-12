@@ -2,8 +2,8 @@
 import { clamp } from '../shared/utils.js';
 import { SECTOR_COUNT } from './sky-raiders-sectors.js';
 
-export const MENU_COLUMNS = 6;
-const CELL = { w: 70, h: 44, gap: 6, x: 15, y: 30 };
+export const MENU_COLUMNS = 8;
+const CELL = { w: 50, h: 34, gap: 6, x: 19, y: 30 };
 
 export const menuCell = (n) => {
   const i = n - 1;

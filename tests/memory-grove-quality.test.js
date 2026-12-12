@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createGame } from '../src/games/memory-grove.js';
 import { LEVELS, LEVEL_COUNT } from '../src/games/memory-grove-levels.js';
 import { createLevelState, stepMemory } from '../src/games/memory-grove-rules.js';
-import { menuCell } from '../src/games/memory-grove-menu.js';
+import { MENU_COLUMNS, menuCell } from '../src/games/memory-grove-menu.js';
 import { drawMemory, drawSelect, timingStrip } from '../src/games/memory-grove-draw.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -41,6 +41,7 @@ function rememberer(g, hz, delay, { keys = false, limit = 400 } = {}) {
   let heard = [],
     lastLit = -1,
     lastMode = '',
+    gusts = 0,
     cooldown = 0,
     frames = 0;
   const choose = (s) => {
@@ -72,6 +73,17 @@ function rememberer(g, hz, delay, { keys = false, limit = 400 } = {}) {
     const s = history[Math.max(0, history.length - 1 - lag)];
     if (history.length > lag + 2) history.shift();
     s.visible.forEach((v, i) => v !== null && known.set(i, v));
+    // A gust slides two hidden cards across the board: whatever was known moves with them.
+    if (s.gust && s.gusts > gusts) {
+      gusts = s.gusts;
+      const { a, b } = s.gust,
+        va = known.get(a),
+        vb = known.get(b);
+      known.delete(a);
+      known.delete(b);
+      if (va !== undefined) known.set(b, va);
+      if (vb !== undefined) known.set(a, vb);
+    }
     if (s.mode === 'listen' && lastMode !== 'listen') heard = [];
     if (s.lit >= 0 && s.lit !== lastLit) heard.push(s.lit);
     lastLit = s.lit;
@@ -112,6 +124,19 @@ test('every level has a scripted legal clear at 30, 60 and 120 Hz', () => {
       assert(s.mode === 'level-clear' || s.phase === 'won', `level ${n} at ${hz} Hz: ${s.mode}`);
       assert.equal(s.lives, LEVELS[n - 1].lives, `level ${n} lost no leaf`);
     }
+});
+test('clearing the last clearing stores one past the end, and that save opens the last clearing', () => {
+  const unlocks = [],
+    h = harness({ seed: 4 }),
+    g = createGame({ ...h.env, progress: progressAt(LEVEL_COUNT, unlocks) });
+  g.update(1 / 60, input([], ['Space']));
+  const act = rememberer(g, 60, 0.25);
+  for (let n = 0; n < 60 * 400 && g.getState().phase === 'playing'; n++) g.update(1 / 60, act());
+  assert.equal(g.getState().phase, 'won');
+  assert.deepEqual(unlocks, [LEVEL_COUNT + 1]);
+  assert.equal(g.getState().unlocked, LEVEL_COUNT);
+  const later = createGame({ ...harness().env, progress: progressAt(LEVEL_COUNT + 1) });
+  assert.equal(later.getState().menu.cursor, LEVEL_COUNT);
 });
 test('scripted play is identical at every frame rate', () => {
   for (const n of [3, 5, 8, 10, 15, 20]) {
@@ -156,7 +181,7 @@ test('the rememberer clears the whole run and wins once', () => {
   for (let i = 0; i < 60 * 300 && g.getState().phase === 'playing'; i++) g.update(1 / 60, act());
   assert.equal(h.ends.length, 1);
   assert.equal(h.ends[0].won, true);
-  assert(h.ends[0].message.includes('twenty'));
+  assert(h.ends[0].message.includes('thirty'));
 });
 
 const POLICIES = {
@@ -337,7 +362,7 @@ test('losing and winning each report once in English and Chinese, then freeze', 
   const act = rememberer(g, 60, 0.25);
   while (g.getState().phase === 'playing') g.update(1 / 60, act());
   assert.equal(h.ends.length, 1);
-  assert(h.ends[0].won && h.ends[0].message.includes('二十'));
+  assert(h.ends[0].won && h.ends[0].message.includes('三十'));
   const frozen = JSON.stringify(g.getState());
   for (let f = 0; f < 100; f++) g.update(1 / 60, input([], ['Space']));
   assert.equal(JSON.stringify(g.getState()), frozen);
@@ -436,7 +461,7 @@ test('every level screen and the select screen fit the canvas in English and Chi
         assertFits(ctx.texts, `${lang} select ${unlocked}/${cursor}`);
       }
   }
-  assert.equal(menuCell(6).y > menuCell(1).y, true);
+  assert.equal(menuCell(MENU_COLUMNS + 1).y > menuCell(1).y, true);
 });
 test('the timing strip names each phase and shows how long it lasts', () => {
   const t = (en) => en;

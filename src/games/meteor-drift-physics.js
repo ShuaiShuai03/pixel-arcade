@@ -164,7 +164,7 @@ export function hitRock(s, r, shot, random) {
   }
 }
 // Central impulses conserve pair momentum and cannot increase kinetic energy (e <= 1).
-export function resolvePair(a, b, ra, rb, ma, mb) {
+export function resolvePair(a, b, ra, rb, ma, mb, restitution = 0.9) {
   let dx = delta(b.x - a.x, WIDTH),
     dy = delta(b.y - a.y, HEIGHT),
     distance = Math.hypot(dx, dy);
@@ -177,7 +177,7 @@ export function resolvePair(a, b, ra, rb, ma, mb) {
     ny = distance < 1e-9 ? 0 : dy / distance,
     relative = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
   if (relative < 0) {
-    const impulse = (-(1 + 0.9) * relative) / (1 / ma + 1 / mb);
+    const impulse = (-(1 + restitution) * relative) / (1 / ma + 1 / mb);
     a.vx -= (impulse * nx) / ma;
     a.vy -= (impulse * ny) / ma;
     b.vx += (impulse * nx) / mb;

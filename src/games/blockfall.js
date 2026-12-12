@@ -24,8 +24,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `Rebuild ${LEVEL_COUNT} city districts. Clear lines, dig out marked rubble, drop an I down a shaft for a four-row burst, or finish within a fixed supply of pieces. Preview the next three pieces and hold one for later. X retries a district with its original board, queue and score. Cleared districts unlock a level select.`,
-    zh: `重建${LEVEL_COUNT}个城区：消除行数、挖出标记碎砖、让长条落入竖井一次消除四行，或在固定数量的方块内完成目标。可预览接下来三个方块，并暂存一个留待后用。X会用原始棋盘、队列和分数重试本城区。通关后可在城区选择中继续。`,
+    en: `Rebuild ${LEVEL_COUNT} city districts. Clear lines, dig out marked rubble, drop an I down a shaft for a four-row burst, finish within a fixed supply of pieces, or keep ahead of a rising floor that pushes up rubble rows. Preview the next three pieces and hold one for later. X retries a district with its original board, queue and score. Cleared districts unlock a level select.`,
+    zh: `重建${LEVEL_COUNT}个城区：消除行数、挖出标记碎砖、让长条落入竖井一次消除四行、在固定数量的方块内完成目标，或赶在不断上升的地面顶起碎砖前完成任务。可预览接下来三个方块，并暂存一个留待后用。X会用原始棋盘、队列和分数重试本城区。通关后可在城区选择中继续。`,
   },
   keys: [
     { label: { en: 'Move / soft drop', zh: '移动 / 软降' }, keys: 'Arrows / WASD' },

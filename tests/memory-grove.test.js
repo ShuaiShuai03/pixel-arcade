@@ -45,8 +45,8 @@ const ready = (level, seed = 1) => {
 const partnerOf = (s, i) => s.deck.findIndex((v, k) => k !== i && v === s.deck[i]);
 const strangerOf = (s, i) => s.deck.findIndex((v) => v !== s.deck[i]);
 
-test('twenty frozen levels follow a teaching, combination and mastery curve', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('thirty frozen levels follow a teaching, combination, mastery and wind curve', () => {
+  assert.equal(LEVEL_COUNT, 30);
   assert(
     Object.isFrozen(LEVELS) && LEVELS.every((l) => Object.isFrozen(l) && Object.isFrozen(l.layout)),
   );
@@ -68,12 +68,12 @@ test('twenty frozen levels follow a teaching, combination and mastery curve', ()
     for (const c of l.layout.cards)
       assert(c.x >= 112 && c.x + c.w <= 368 && c.y >= 54 && c.y + c.h <= 272);
   }
-  assert.equal(names.size, 40);
+  assert.equal(names.size, 60);
   assert.deepEqual([1, 7, 8, 14, 15, 20].map(levelBand), [0, 0, 1, 1, 2, 2]);
   // Teaching levels preview; mastery levels do not, and cues get shorter.
   assert([0, 1, 2, 3, 6].every((i) => LEVELS[i].preview >= 3));
   assert(
-    LEVELS.slice(14)
+    LEVELS.slice(14, 20)
       .filter((_, i) => i !== 1)
       .every((l) => l.preview === 0),
   );
@@ -82,6 +82,15 @@ test('twenty frozen levels follow a teaching, combination and mastery curve', ()
     cues,
     [...cues].sort((a, b) => b - a),
   );
+  // Wind arrives at 21: every second turn first, then every turn, never on echoes.
+  assert(LEVELS.slice(0, 20).every((l) => l.wind === 0));
+  const windy = LEVELS.slice(20);
+  assert(windy.every((l) => l.wind >= 1 && l.rule !== 'echo'));
+  assert.equal(windy[0].wind, 2);
+  assert(windy[0].preview >= 3 && /Wind/.test(windy[0].tip.en) && /风/.test(windy[0].tip.zh));
+  assert.deepEqual(new Set(windy.map((l) => l.rule)), new Set(['pairs', 'route', 'triples']));
+  const finale = LEVELS[LEVEL_COUNT - 1];
+  assert(finale.wind === 1 && finale.clock > 0 && finale.count >= 18);
   const lengths = LEVELS.filter((l) => l.echo).map((l) => l.echo.to);
   assert.deepEqual(
     lengths,
@@ -93,7 +102,7 @@ test('meta documents keys and touch covers every action', () => {
   const codes = meta.touchControls.map((c) => c.code);
   for (const code of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyT'])
     assert(codes.includes(code));
-  assert(meta.description.en.includes('twenty') && meta.description.zh.includes('二十'));
+  assert(meta.description.en.includes('thirty') && meta.description.zh.includes('三十'));
 });
 test('decks hold exact multiplicities and are deterministic', () => {
   for (const [symbols, copies] of [
@@ -336,10 +345,11 @@ test('Next works by key and by tap and carries score; the last clearing ends in 
   assert.equal(createLevelState(-3, seeded(1)).level, 1);
 });
 test('clearing the last level wins and a state that has ended ignores everything', () => {
-  const s = ready(LEVEL_COUNT);
-  s.sequence = s.sequence.slice(0, 1);
-  s.echo.length = 1;
-  turn(s, s.sequence[0]);
+  const s = ready(LEVEL_COUNT),
+    mate = partnerOf(s, 0);
+  s.matched = s.matched.map((_, k) => k !== 0 && k !== mate);
+  turn(s, 0);
+  turn(s, mate);
   untilMode(s, 'terminal');
   assert.equal(s.phase, 'won');
   const frozen = JSON.stringify(s);
@@ -438,4 +448,88 @@ test('queued taps give identical results at every frame rate', () => {
   });
   assert.deepEqual(outcomes[1], outcomes[0]);
   assert.deepEqual(outcomes[2], outcomes[0]);
+});
+
+// Wind ---------------------------------------------------------------------------------------------
+test('wind: after every second turn two hidden cards with different symbols trade places', () => {
+  const s = ready(21, 3),
+    deckBefore = s.deck.slice();
+  const a = 0,
+    b = strangerOf(s, a);
+  turn(s, a);
+  turn(s, b);
+  untilMode(s, 'ready');
+  assert.equal(s.gusts, 0, 'no gust after the first turn');
+  const c = partnerOf(s, a);
+  turn(s, a);
+  turn(s, c);
+  untilMode(s, 'gust');
+  const { a: ga, b: gb } = s.gust;
+  assert.ok(!s.matched[ga] && !s.matched[gb]);
+  assert.notEqual(s.deck[ga], s.deck[gb]);
+  assert.match(
+    promptText(s, (en) => en),
+    /WIND/,
+  );
+  assert.match(
+    promptText(s, (_, zh) => zh),
+    /起风/,
+  );
+  const before = s.deck.slice();
+  untilMode(s, 'ready');
+  assert.equal(s.deck[ga], before[gb]);
+  assert.equal(s.deck[gb], before[ga]);
+  assert.equal(s.gust, null);
+  assert.deepEqual(
+    s.deck.slice().sort((x, y) => x - y),
+    deckBefore.slice().sort((x, y) => x - y),
+  );
+});
+
+test('wind: a tap queued before a gust turns the card it chose, wherever the wind moves it', () => {
+  const s = ready(21, 3);
+  turn(s, 0);
+  turn(s, strangerOf(s, 0));
+  untilMode(s, 'ready');
+  turn(s, 0);
+  stepMemory(s, 1 / HZ, click(LEVELS[20].layout.cards[partnerOf(s, 0)]), noSound);
+  // Look ahead on a copy to learn which slots the coming gust will swap.
+  const probe = structuredClone(s);
+  untilMode(probe, 'gust');
+  const { a, b } = probe.gust,
+    chosen = s.deck[a];
+  // During the reveal the player taps slot a: the card there is the one they mean.
+  stepMemory(s, 1 / HZ, click(LEVELS[20].layout.cards[a]), noSound);
+  assert.deepEqual(s.queue, [a]);
+  untilMode(s, 'gust');
+  assert.deepEqual(s.queue, [b]);
+  for (let i = 0; i < 4 * HZ && !s.flipped.length; i++) stepMemory(s, 1 / HZ, idle(), noSound);
+  assert.deepEqual(s.flipped, [b]);
+  assert.equal(s.deck[b], chosen);
+});
+test('wind is the same at every frame rate, never touches older clearings and is not leaked', () => {
+  const play = (hz) => {
+    const s = createLevelState(25, seeded(8));
+    const step = (pointer) => stepMemory(s, 1 / hz, input([], [], pointer), noSound);
+    for (let k = 0; k < 6; k++) {
+      for (let i = 0; i < hz * 6 && s.mode !== 'ready'; i++) step({});
+      const open = s.matched.flatMap((m, i) => (m ? [] : [i]));
+      const c = LEVELS[24].layout.cards[open[k % open.length]];
+      step({ x: c.x + c.w / 2, y: c.y + c.h / 2, clicked: true });
+    }
+    for (let i = 0; i < hz * 6 && s.mode !== 'ready'; i++) step({});
+    return s;
+  };
+  const [x, y, z] = [30, 60, 120].map(play);
+  assert.deepEqual(x.deck, y.deck);
+  assert.deepEqual(y.deck, z.deck);
+  assert.equal(x.gusts, z.gusts);
+  assert.ok(x.gusts > 0);
+  for (let n = 1; n <= 20; n++) assert.deepEqual(createLevelState(n, seeded(1)).rolls, []);
+  const h = harness();
+  const g = createGame({ ...h.env, progress: { unlocked: () => 21, unlock() {} } });
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().level, 21);
+  assert.equal('rolls' in g.getState(), false);
+  assert.doesNotThrow(() => JSON.stringify(g.getState()));
 });

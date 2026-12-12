@@ -3,7 +3,14 @@ import { background, drawPixelText as text, clamp } from '../shared/utils.js';
 import { SHAPES } from './blockfall-board.js';
 import { LEVELS, LEVEL_COUNT } from './blockfall-levels.js';
 import { menuCell } from './blockfall-menu.js';
-import { CONTACT_LIMIT, LOCK, grounded, landingY, piecesLeft } from './blockfall-rules.js';
+import {
+  CONTACT_LIMIT,
+  LOCK,
+  grounded,
+  landingY,
+  piecesLeft,
+  riseLeft,
+} from './blockfall-rules.js';
 import { goalLabel, progressLabel, wrapText } from './blockfall-text.js';
 
 const COLORS = Object.freeze([
@@ -82,6 +89,16 @@ function drawLeftPanel(ctx, s, env) {
   text(ctx, env.t(goal[0], goal[1]), 18, 98, '#e0d4a6', 12);
   text(ctx, env.t(progress[0], progress[1]), 18, 118, '#e4e7d3', 14);
   if (left !== null) text(ctx, env.t(`PIECES ${left}`, `方块 ${left}`), 18, 140, '#e4e7d3', 12);
+  const rise = riseLeft(s);
+  if (rise !== null)
+    text(
+      ctx,
+      env.t(`▲ RISE IN ${rise}`, `▲ ${rise}块后抬升`),
+      18,
+      left === null ? 140 : 152,
+      rise <= 1 ? '#e8a77f' : '#c9b48a',
+      left === null ? 12 : 10,
+    );
   text(ctx, env.t('HOLD', '暂存'), 18, 165, '#93b5bd', 12);
   preview(ctx, s.hold, 26, 187, 16);
   if (!s.hold) text(ctx, '—', 34, 197, '#75939e', 22);
@@ -139,6 +156,18 @@ function drawWell(ctx, s) {
     ctx.fillStyle = Math.floor(s.clearTimer * 45) % 2 ? '#e9dcabdd' : '#b9d6c5aa';
     ctx.fillRect(X, Y + row * CELL, 140, CELL);
   }
+  // A rising row shoves up from the floor: a dust band lights the bottom of the well.
+  if (s.heaveFx > 0) {
+    ctx.fillStyle = '#d9b27a';
+    const h = Math.ceil((s.heaveFx / 0.35) * CELL);
+    ctx.fillRect(X, Y + 280 - h, 140, 2);
+    for (let x = 6; x < 140; x += 17) ctx.fillRect(X + x, Y + 278 - h, 3, 3);
+  }
+  const warn = riseLeft(s);
+  if (warn !== null && warn <= 1) {
+    ctx.fillStyle = '#e8a77f';
+    for (let x = 4; x < 140; x += 14) ctx.fillRect(X + x, Y + 281, 6, 2);
+  }
   ctx.fillStyle = '#344f5c';
   ctx.fillRect(X, 309, 140, 4);
   ctx.fillStyle = s.contactAge >= CONTACT_LIMIT ? '#dbaf84' : '#afc2a2';
@@ -195,12 +224,12 @@ export function drawMenu(ctx, menu, env) {
     ctx.fillRect(c.x, c.y, c.w, c.h);
     ctx.fillStyle = open ? '#173b49' : '#122632';
     ctx.fillRect(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
-    text(ctx, String(n), c.x + c.w / 2, c.y + 8, open ? '#eee0ad' : '#5f7a86', 16, 'center');
+    text(ctx, String(n), c.x + c.w / 2, c.y + 4, open ? '#eee0ad' : '#5f7a86', 16, 'center');
     text(
       ctx,
       open ? (n < menu.unlocked ? '✓' : '▶') : '—',
       c.x + c.w / 2,
-      c.y + 26,
+      c.y + 20,
       open ? '#bcd4c2' : '#5f7a86',
       10,
       'center',

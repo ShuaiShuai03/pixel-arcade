@@ -1,6 +1,5 @@
 import { clamp } from '../shared/utils.js';
 
-export const LEVEL_COUNT = 20;
 export const START_X = 70;
 export const WALL_PAD = 30;
 const FIELD_RAMP = 40;
@@ -11,12 +10,16 @@ const DEFAULT_DOCK_LENGTH = 130;
 const DEFAULT_RAMP = 120;
 const DEFAULT_IMPACT = 100;
 const EDDY_RADIUS = 50;
+export const FERRY_R = 18;
+const FERRY_CLEAR = 34;
 const SPAN_SKIP = 8;
 const MAX_PLUG = 40;
 const WAVE = [0, -1, 1, -0.7, 0.8, -1, 0.6, -0.5];
 
 // Distances are pixels, speeds px/s. Compact rows: flags [x, dy], rocks [x, dy, r], gates [x, gap, dy],
-// fields [x0, x1, vx, vy], eddies [x, dy, strength, direction]. dy is measured from the river centre.
+// fields [x0, x1, vx, vy], eddies [x, dy, strength, direction], ferries [x, period, phase] (a barge
+// on a rope that shuttles bank to bank, leaving a FERRY_CLEAR channel at each end of its run). dy is
+// measured from the river centre.
 // `spare` is how many flags may be missed; `pockets` are [x, speed] flow keys; `ramp` is the length over
 // which the water slows into the dock, `dockLength` the width of the dock marker and `impact` the
 // bump speed above which the hull is damaged.
@@ -534,6 +537,251 @@ const LEVEL_DATA = [
       [2300, 38],
     ],
   },
+  {
+    name: ['Rope Ferry', '绳索渡船'],
+    tip: [
+      'A ferry shuttles across. Pass behind it as it leaves.',
+      '渡船在两岸间往返。趁它离开时从它身后通过。',
+    ],
+    length: 1600,
+    speed: 44,
+    half: 84,
+    bend: 16,
+    ferries: [[800, 5, 0.1]],
+    flags: [
+      [300, -34],
+      [560, 36],
+      [1050, -34],
+      [1320, 34],
+    ],
+  },
+  {
+    name: ['Two Crossings', '两处渡口'],
+    tip: [
+      'Two ferries. Hold X to wait if one blocks your line.',
+      '两条渡船。挡住航线时按住 X 等一等。',
+    ],
+    length: 1900,
+    speed: 50,
+    half: 84,
+    bend: 20,
+    ferries: [
+      [700, 4.6, 0.35],
+      [1300, 4.2, 0.8],
+    ],
+    flags: [
+      [320, 36],
+      [520, -36],
+      [1000, 36],
+      [1550, -34],
+    ],
+  },
+  {
+    name: ['Ferry Gates', '渡口石门'],
+    tip: [
+      'A ferry waits behind each gate. Time the gap.',
+      '每道石门后都有渡船。看准时机穿过空隙。',
+    ],
+    length: 2000,
+    speed: 50,
+    half: 84,
+    bend: 18,
+    gates: [
+      [500, 104, 20],
+      [1150, 100, -20],
+    ],
+    ferries: [
+      [700, 4.4, 0.2],
+      [1350, 4, 0.6],
+    ],
+    flags: [
+      [320, -34],
+      [500, 38],
+      [950, 36],
+      [1150, -38],
+      [1600, 34],
+    ],
+  },
+  {
+    name: ['Ferry Weir', '堰口渡船'],
+    tip: [
+      'Stroke with Space over the back-current, then dodge the ferry.',
+      '用空格划过逆流，再避开渡船。',
+    ],
+    length: 2000,
+    speed: 48,
+    half: 82,
+    bend: 18,
+    fields: [[650, 860, -118, 0]],
+    ferries: [[1200, 4.2, 0.5]],
+    flags: [
+      [320, 34],
+      [560, -36],
+      [1000, 36],
+      [1450, -34],
+      [1700, 32],
+    ],
+  },
+  {
+    name: ['Drift Crossing', '漂流渡口'],
+    tip: [
+      'A side current pushes you toward the ferry. Steer against it.',
+      '横向水流把你推向渡船。逆着水流修正方向。',
+    ],
+    length: 2100,
+    speed: 56,
+    half: 84,
+    bend: 22,
+    fields: [[560, 860, 0, 32]],
+    ferries: [
+      [900, 4.4, 0.15],
+      [1500, 4, 0.55],
+    ],
+    flags: [
+      [320, -36],
+      [640, -40],
+      [1200, 38],
+      [1750, -34],
+    ],
+  },
+  {
+    name: ['Ferry Run', '渡口急流'],
+    tip: [
+      'Mastery: fast water and three ferries. Every flag counts.',
+      '精通：急流加三条渡船，每面旗帜都要拿。',
+    ],
+    length: 2500,
+    speed: 98,
+    half: 82,
+    bend: 24,
+    spare: 0,
+    impact: 60,
+    ferries: [
+      [800, 3.4, 0.1],
+      [1400, 3.2, 0.6],
+      [2000, 3, 0.3],
+    ],
+    flags: [
+      [340, -36],
+      [600, 38],
+      [1100, -38],
+      [1700, 38],
+      [2250, -34],
+    ],
+  },
+  {
+    name: ['Gate and Ferry', '石门渡船'],
+    tip: ['Mastery: tight gates with ferries right behind them.', '精通：窄门后面紧跟着渡船。'],
+    length: 2600,
+    speed: 100,
+    half: 80,
+    bend: 26,
+    spare: 0,
+    impact: 58,
+    gates: [
+      [600, 62, 24],
+      [1300, 62, -24],
+      [2000, 62, 24],
+    ],
+    ferries: [
+      [850, 3.4, 0.4],
+      [1550, 3.2, 0.9],
+    ],
+    flags: [
+      [360, -38],
+      [600, 30],
+      [1300, -30],
+      [2000, 30],
+      [2300, -36],
+    ],
+  },
+  {
+    name: ['Whirl Ferry', '漩涡渡口'],
+    tip: ['Mastery: whirlpools drag you toward a busy ferry.', '精通：漩涡把你拽向繁忙的渡船。'],
+    length: 2600,
+    speed: 98,
+    half: 82,
+    bend: 24,
+    spare: 0,
+    impact: 58,
+    eddies: [
+      [760, -34, 50, 1],
+      [1660, 36, 50, -1],
+    ],
+    ferries: [
+      [1100, 3, 0.25],
+      [2000, 3.2, 0.7],
+    ],
+    flags: [
+      [380, 40],
+      [760, 40],
+      [1400, -40],
+      [1660, -40],
+      [2300, 36],
+    ],
+  },
+  {
+    name: ['Ferry Weirs', '双堰渡口'],
+    tip: [
+      'Mastery: stroke over two back-currents between ferries.',
+      '精通：在渡船之间划过两段逆流。',
+    ],
+    length: 2700,
+    speed: 100,
+    half: 80,
+    bend: 24,
+    spare: 0,
+    impact: 56,
+    fields: [
+      [800, 950, -168, 0],
+      [1700, 1850, -170, 0],
+    ],
+    ferries: [
+      [1250, 3.2, 0.3],
+      [2150, 3, 0.8],
+    ],
+    flags: [
+      [380, -40],
+      [620, 40],
+      [1450, -40],
+      [2000, 40],
+      [2400, -36],
+    ],
+  },
+  {
+    name: ['Grand Crossing', '大渡口'],
+    tip: [
+      'Finale: ferries, gates, whirlpools and back-currents.',
+      '终章：渡船、石门、漩涡和逆流齐上阵。',
+    ],
+    length: 3200,
+    speed: 104,
+    half: 78,
+    bend: 30,
+    spare: 0,
+    dockLength: 60,
+    ramp: 10,
+    impact: 52,
+    eddies: [[760, -30, 52, 1]],
+    fields: [[1500, 1650, -170, 0]],
+    gates: [
+      [1100, 62, 24],
+      [2300, 62, -24],
+    ],
+    ferries: [
+      [1300, 3.2, 0.2],
+      [1950, 3, 0.65],
+      [2600, 3.2, 0.4],
+    ],
+    flags: [
+      [380, 40],
+      [760, 40],
+      [1100, 40],
+      [1800, -38],
+      [2300, -40],
+      [2850, 36],
+    ],
+  },
 ];
 
 const lerpKeys = (keys, x) => {
@@ -654,11 +902,26 @@ function buildLevel(d, index) {
     flags,
     fields: (d.fields ?? []).map(([x0, x1, vx, vy]) => ({ x0, x1, vx, vy })),
     eddies: (d.eddies ?? []).map(([x, dy, s, dir]) => ({ ...at(x, dy), r: EDDY_RADIUS, s, dir })),
+    ferries: (d.ferries ?? []).map(([x, period, phase]) => {
+      const { cy, half } = centre(x),
+        travel = half - FERRY_R - FERRY_CLEAR;
+      return { x, y0: cy - travel, y1: cy + travel, period, phase, r: FERRY_R };
+    }),
     dock,
   };
 }
 
 export const LEVELS = deepFreeze(LEVEL_DATA.map(buildLevel));
+export const LEVEL_COUNT = LEVELS.length;
+
+// Where a ferry is at river time t: an even shuttle between its two ends (a triangle wave).
+export function ferryAt(f, t) {
+  const u = (((t / f.period + f.phase) % 1) + 1) % 1,
+    rising = u < 0.5,
+    k = rising ? 2 * u : 2 - 2 * u,
+    speed = (2 * (f.y1 - f.y0)) / f.period;
+  return { x: f.x, y: f.y0 + (f.y1 - f.y0) * k, vy: rising ? speed : -speed, r: f.r };
+}
 
 // Water velocity at a point: base flow (fastest mid-river) plus cross-current fields plus eddies.
 export function currentAt(level, x, y) {

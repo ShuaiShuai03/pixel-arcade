@@ -1,5 +1,5 @@
 import { clamp } from '../shared/utils.js';
-import { LEVELS, LEVEL_COUNT, START_X, WALL_PAD, currentAt } from './raft-rush-levels.js';
+import { LEVELS, LEVEL_COUNT, START_X, WALL_PAD, currentAt, ferryAt } from './raft-rush-levels.js';
 
 // Distances are pixels and times are seconds. The simulation always advances in STEP slices.
 export const PHYSICS = Object.freeze({
@@ -77,12 +77,13 @@ function closestOnSegment(seg, px, py) {
   return [seg.ax + dx * u, seg.ay + dy * u];
 }
 
-// Pushes the raft out of every overlapped bank or rock and reflects only the inward velocity.
+// Pushes the raft out of every overlapped bank, rock or ferry and reflects only the inward velocity,
+// measured against the obstacle's own motion (a moving ferry hits as hard as you close on it).
 function resolveContacts(s, level, events) {
-  const touch = (nx, ny, depth) => {
+  const touch = (nx, ny, depth, ovy = 0) => {
     s.x += nx * depth;
     s.y += ny * depth;
-    const vn = s.vx * nx + s.vy * ny;
+    const vn = s.vx * nx + (s.vy - ovy) * ny;
     if (vn >= 0) return;
     s.vx -= (1 + P.restitution) * vn * nx;
     s.vy -= (1 + P.restitution) * vn * ny;
@@ -111,6 +112,15 @@ function resolveContacts(s, level, events) {
         d = Math.hypot(dx, dy);
       if (d >= R + r.r) continue;
       touch(d > 1e-6 ? dx / d : 0, d > 1e-6 ? dy / d : -1, R + r.r - d);
+      touched = true;
+    }
+    for (const f of level.ferries) {
+      const b = ferryAt(f, s.t),
+        dx = s.x - b.x,
+        dy = s.y - b.y,
+        d = Math.hypot(dx, dy);
+      if (d >= R + b.r) continue;
+      touch(d > 1e-6 ? dx / d : 0, d > 1e-6 ? dy / d : -1, R + b.r - d, b.vy);
       touched = true;
     }
   }
@@ -217,7 +227,7 @@ export function stepRaft(s, ctl) {
 
 const pair = (en, zh) => Object.freeze({ en, zh });
 export const TERMINAL_TEXT = Object.freeze({
-  won: pair('You docked all twenty rivers!', '二十条河流全部靠岸成功！'),
+  won: pair('You docked all thirty rivers!', '三十条河流全部靠岸成功！'),
   lost: pair('The raft broke apart.', '木筏解体了。'),
 });
 const OBJECTIVE = Object.freeze({

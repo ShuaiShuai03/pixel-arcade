@@ -9,6 +9,7 @@ import {
   searchLevel,
   solveLevel,
   walkPath,
+  roomDone,
 } from './crate-keeper-solver.js';
 import { LEVELS, LEVEL_COUNT, LESSONS, PAR_PUSHES, roomScore } from './crate-keeper-levels.js';
 import { MENU_COLUMNS, drawMenu, menuTarget } from './crate-keeper-menu.js';
@@ -22,8 +23,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Push one crate at a time onto every marked dock across twenty original warehouses, from a single shove to five-crate puzzles. Undo freely, ask for a hint, reset the room, and pick up where you left off.',
-    zh: '每次推动一个木箱，把木箱放到标记货位。二十间原创仓库，从单箱入门到五箱难题。可随时撤销、提示或重置，并可从上次进度继续。',
+    en: 'Push one crate at a time onto every marked dock across thirty original warehouses, from a single shove to five-crate puzzles and floors broken by pits that only a crate can fill. Undo freely, ask for a hint, reset the room, and pick up where you left off.',
+    zh: '每次推动一个木箱，把木箱放到标记货位。三十间原创仓库，从单箱入门到五箱难题，还有只能用箱子填平的地坑。可随时撤销、提示或重置，并可从上次进度继续。',
   },
   keys: [
     {
@@ -125,7 +126,7 @@ export function createGame(env) {
     facing = { dx: 0, dy: 1 },
     dead = deadSquares(state);
 
-  const done = () => state.crates.every((c) => state.goals.includes(c));
+  const done = () => roomDone(state);
   const trapped = () => state.crates.filter((c) => dead.includes(c));
   const clearQueue = () => {
     pending = null;
@@ -186,7 +187,7 @@ export function createGame(env) {
     env.end({
       won: true,
       score,
-      message: env.t('All twenty warehouses are in order!', '二十间仓库全部整理完毕！'),
+      message: env.t('All thirty warehouses are in order!', '三十间仓库全部整理完毕！'),
     });
   }
   function startMove(dx, dy) {
@@ -203,7 +204,9 @@ export function createGame(env) {
     }
     const from = state,
       fromCrate = from.crates.find((c) => !next.crates.includes(c)),
-      toCrate = next.crates.find((c) => !from.crates.includes(c)),
+      toCrate =
+        next.crates.find((c) => !from.crates.includes(c)) ??
+        (next.filled ?? []).find((p) => !(from.filled ?? []).includes(p)),
       pushed = fromCrate !== undefined;
     history.push({ state: from, moves, pushes, facing: previousFacing });
     state = next;
@@ -249,8 +252,10 @@ export function createGame(env) {
       env.sound('move');
       return;
     }
-    const fromCrate = old.crates.find((c) => !state.crates.includes(c)),
-      toCrate = state.crates.find((c) => !old.crates.includes(c));
+    const toCrate = state.crates.find((c) => !old.crates.includes(c)),
+      fromCrate =
+        old.crates.find((c) => !state.crates.includes(c)) ??
+        (old.filled ?? []).find((p) => !(state.filled ?? []).includes(p));
     motion = {
       elapsed: 0,
       duration: UNDO_SECONDS,

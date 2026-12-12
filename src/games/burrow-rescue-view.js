@@ -4,16 +4,21 @@ import {
   DUG,
   RULES,
   STEP,
+  blastable,
   centerOf,
   digWouldCrack,
   findSpans,
   followers,
   fuseTicks,
   inGrid,
+  levelOf,
   onLift,
+  playerInBlast,
   waitingBy,
 } from './burrow-rescue-map.js';
 import { LEVEL_COUNT } from './burrow-rescue-levels.js';
+
+export const blastsOf = (s) => s.blasts.map((b) => ({ c: b.c, r: b.r, remaining: b.t * STEP }));
 
 export function warnings(s) {
   return findSpans(s.grid)
@@ -43,6 +48,12 @@ function promptFor(s, warns) {
       return P(`Cracks! X: brace here (${secs}s)`, `裂缝！按X加支架（${secs}秒）`);
     return P(`Cracks! Leave the tunnel (${secs}s)`, `裂缝！离开隧道（${secs}秒）`);
   }
+  // A lit charge beside you outranks everything but the ceiling over your head.
+  const blast = s.blasts.find((b) => playerInBlast(s, b));
+  if (blast) {
+    const secs = Math.ceil(blast.t * STEP);
+    return P(`Charge lit! Get two tiles away (${secs}s)`, `炸药已点燃！离开两格远（${secs}秒）`);
+  }
   // Low air is actionable, so it outranks a crack that is somewhere else.
   if (s.oxygen < RULES.lowAir && p.r > 0)
     return P('Low air! Climb to the surface', '氧气不足！回到地面');
@@ -57,6 +68,11 @@ function promptFor(s, warns) {
     const tc = p.c + p.facing.dx;
     const tr = p.r + p.facing.dy;
     const ch = inGrid(tc, tr) ? s.grid[tr][tc] : ' ';
+    if (ch === 'R' && blastable(s, tc, tr) && levelOf(s).charges) {
+      return s.charges > 0
+        ? P('Space: light a charge, then back off', '空格：点燃炸药，然后后退')
+        : P('No charges: restock at the lift', '没有炸药：去升降梯补充');
+    }
     if (ch === 'R') return P("Rock can't be dug: go around", '岩石挖不动：绕过去');
     if (DIGGABLE.includes(ch)) {
       if (digWouldCrack(s, tc, tr)) {
@@ -73,6 +89,7 @@ function promptFor(s, warns) {
         : P('Space: dig', '空格：挖掘');
     }
   }
+  if (s.blasts.length) return P('Charge burning: stay back', '炸药燃烧中：保持距离');
   if (p.dig > 0 && !fol.length) return P('Space: dig', '空格：挖掘');
   if (p.r === 0 && s.oxygen < 60 && !fol.length)
     return P('Fresh air: wait here to refill', '地面空气清新：在此等待补氧', true);

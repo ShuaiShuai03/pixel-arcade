@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Your little ship rides concentric orbital lanes around a jewel planet. Hold Left or Right to orbit counter-clockwise or clockwise (you only move while a key is held). Gaps in the rings are transfer gates: press Up at a gate to move to the next lane out, Down to move in; anywhere else the ship cannot change lane. Fly over seeds to gather them, then stop at a bed of the same colour and shape and hold Space to plant. Beds accept only matching seeds, and some bloom open and closed (a check mark means open, a cross means closed). Drifting debris costs one of your three hull points and drops your seeds. Each garden also has a daylight bar: when it runs out it is dusk, and the hull fades by one point every 5 seconds. Run out of hull and the garden withers. Restore all 24 orbital gardens; your progress is saved.',
-    zh: '你的小飞船在宝石行星外的同心轨道上航行。按住左方向键逆时针绕行，按住右方向键顺时针绕行（只有按住时才会移动）。环上的缺口是换轨门：在门处按上方向键移到外一圈，按下方向键移到内一圈，其他地方无法换轨。飞过种子即可收集，然后停在颜色和形状相同的花床上，按住空格种植。花床只接受匹配的种子，有些花床会开合（对勾表示开，叉号表示关）。漂移的碎片会扣掉三点船体中的一点并让你丢下种子。每座花园还有一条日光条：耗尽后天黑，船体每 5 秒衰减一点。船体耗尽花园就会枯萎。修复全部 24 座轨道花园，进度会被保存。',
+    en: 'Your little ship rides concentric orbital lanes around a jewel planet. Hold Left or Right to orbit counter-clockwise or clockwise (you only move while a key is held). Gaps in the rings are transfer gates: press Up at a gate to move to the next lane out, Down to move in; anywhere else the ship cannot change lane. Fly over seeds to gather them, then stop at a bed of the same colour and shape and hold Space to plant. Beds accept only matching seeds, and some bloom open and closed (a check mark means open, a cross means closed). Drifting debris costs one of your three hull points and drops your seeds. Each garden also has a daylight bar: when it runs out it is dusk, and the hull fades by one point every 5 seconds. Run out of hull and the garden withers. From garden 25, vine beds (a leaf arrow points the way they grow) sprout a new transfer gate the moment you plant them, opening lanes that no gate reached before. Restore all 34 orbital gardens; your progress is saved.',
+    zh: '你的小飞船在宝石行星外的同心轨道上航行。按住左方向键逆时针绕行，按住右方向键顺时针绕行（只有按住时才会移动）。环上的缺口是换轨门：在门处按上方向键移到外一圈，按下方向键移到内一圈，其他地方无法换轨。飞过种子即可收集，然后停在颜色和形状相同的花床上，按住空格种植。花床只接受匹配的种子，有些花床会开合（对勾表示开，叉号表示关）。漂移的碎片会扣掉三点船体中的一点并让你丢下种子。每座花园还有一条日光条：耗尽后天黑，船体每 5 秒衰减一点。船体耗尽花园就会枯萎。从第 25 座花园起，藤蔓花床（叶子箭头指向它生长的方向）一种下就会长出新的换轨门，通往原本没有门的轨道。修复全部 34 座轨道花园，进度会被保存。',
   },
   keys: [
     { label: { en: 'Orbit left / right', zh: '向左 / 向右绕行' }, keys: 'Left / Right, A / D' },
@@ -64,7 +64,7 @@ export const RULES = Object.freeze({
 });
 const { cx: CX, cy: CY, step: STEP } = RULES;
 const TAU = Math.PI * 2;
-const MENU_COLS = 8;
+const MENU_COLS = 9;
 export const MESSAGE_CENTRE = 252;
 export const MESSAGE_WIDTH = 340;
 const DAYLIGHT_Y = 305;
@@ -599,6 +599,196 @@ const GARDEN_DEFS = [
       ],
     },
   ),
+  // Gardens 25-34: vine beds (5th bed field: 1 grows a gate outward, -1 inward). Planting one grows
+  // a fixed gate where it stands; seeds for beds beyond a vine also wait beyond it.
+  G('First Vine', '初生藤蔓', ['Plant a vine bed to grow a new gate', '种下藤蔓花床，长出新的门'], {
+    par: 25,
+    lanes: 2,
+    start: [0, 0],
+    seeds: [
+      [0, 120, 2],
+      [1, 180, 0],
+    ],
+    beds: [
+      [0, 240, 2, null, 1],
+      [1, 60, 0],
+    ],
+  }),
+  G('Vine Down', '向内藤蔓', ['Some vines grow inward', '有些藤蔓向内生长'], {
+    par: 30,
+    lanes: 3,
+    start: [2, 0],
+    gates: [[1, 180]],
+    seeds: [
+      [2, 90, 1],
+      [0, 120, 0],
+    ],
+    beds: [
+      [1, 300, 1, null, -1],
+      [0, 0, 0],
+    ],
+  }),
+  G('Blooming Vine', '开合藤蔓', ['A vine bed can bloom and close too', '藤蔓花床也会开合'], {
+    par: 32,
+    lanes: 2,
+    start: [0, 90],
+    seeds: [
+      [0, 270, 3],
+      [1, 180, 1],
+    ],
+    beds: [
+      [0, 0, 3, [3, 3, 0], 1],
+      [1, 90, 1],
+    ],
+  }),
+  G(
+    'Vine and Rocks',
+    '藤蔓与碎石',
+    ['Grow the vine, then dodge the rock', '先长出藤蔓，再躲碎片'],
+    {
+      par: 35,
+      lanes: 3,
+      start: [0, 0],
+      gates: [[1, 180]],
+      debris: [[1, 0, 30]],
+      seeds: [
+        [0, 90, 0],
+        [2, 270, 1],
+      ],
+      beds: [
+        [0, 180, 0, null, 1],
+        [1, 300, 1],
+      ],
+    },
+  ),
+  G('Vine Ladder', '藤蔓阶梯', ['Each vine opens the next lane', '每株藤蔓打开下一条轨道'], {
+    par: 70,
+    lanes: 4,
+    start: [0, 0],
+    debris: [[3, 200, -30]],
+    seeds: [
+      [0, 90, 2],
+      [1, 300, 3],
+      [2, 180, 1],
+      [3, 0, 0],
+    ],
+    beds: [
+      [0, 180, 2, null, 1],
+      [1, 60, 3, null, 1],
+      [2, 270, 1, null, 1],
+      [3, 135, 0],
+    ],
+  }),
+  G('Seeds for Later', '留待后用', ['Carry a seed for the lane beyond', '为远处的轨道带上种子'], {
+    par: 50,
+    lanes: 3,
+    cap: 2,
+    start: [0, 0],
+    gates: [[0, 90]],
+    debris: [[0, 240, -28]],
+    seeds: [
+      [0, 180, 0],
+      [1, 0, 1],
+      [2, 0, 2],
+    ],
+    beds: [
+      [1, 180, 1, null, 1],
+      [2, 90, 0],
+      [2, 270, 2],
+    ],
+  }),
+  G(
+    'Vine Drift',
+    '漂移藤蔓',
+    ['A drifting gate, then a vine inward', '先过漂移的门，再长向内的藤蔓'],
+    {
+      par: 35,
+      lanes: 3,
+      start: [2, 0],
+      gates: [[1, 90, 14]],
+      debris: [[2, 300, -30]],
+      seeds: [
+        [2, 180, 3],
+        [0, 0, 0],
+      ],
+      beds: [
+        [1, 270, 3, [3.2, 3, 0], -1],
+        [0, 180, 0],
+      ],
+    },
+  ),
+  G('Vine Gauntlet', '藤蔓考验', ['Two vines through the rocks', '穿过碎片种两株藤蔓'], {
+    par: 60,
+    lanes: 4,
+    start: [0, 90],
+    gates: [[1, 180]],
+    debris: [
+      [1, 180, -40],
+      [3, 200, 36],
+    ],
+    seeds: [
+      [0, 270, 1],
+      [2, 90, 2],
+      [3, 120, 0],
+    ],
+    beds: [
+      [0, 0, 1, null, 1],
+      [2, 0, 2, [3.2, 3, 1], 1],
+      [3, 270, 0],
+    ],
+  }),
+  G(
+    'Overgrown Hold',
+    '藤蔓满舱',
+    ['Two seeds aboard, two vines to grow', '带两粒种子，种两株藤蔓'],
+    {
+      par: 60,
+      lanes: 4,
+      cap: 2,
+      start: [1, 0],
+      gates: [[0, 180, 12]],
+      debris: [
+        [3, 90, -38],
+        [2, 300, 34],
+        [1, 180, -36],
+      ],
+      seeds: [
+        [1, 90, 0],
+        [0, 0, 3],
+        [2, 0, 1],
+      ],
+      beds: [
+        [1, 270, 0, null, 1],
+        [2, 180, 3, null, 1],
+        [3, 0, 1],
+      ],
+    },
+  ),
+  G('Garden of Vines', '藤蔓花园', ['Vines in and out: the whole garden', '内外藤蔓：整座花园'], {
+    par: 90,
+    lanes: 4,
+    cap: 2,
+    start: [3, 0],
+    gates: [[2, 180, -12]],
+    debris: [
+      [3, 45, 36],
+      [2, 120, -40],
+      [1, 300, 38],
+      [0, 180, -35],
+    ],
+    seeds: [
+      [3, 90, 0],
+      [3, 270, 2],
+      [1, 180, 1],
+      [0, 270, 3],
+    ],
+    beds: [
+      [2, 0, 0, [3.2, 3, 0], -1],
+      [1, 90, 2, null, -1],
+      [0, 0, 3],
+      [3, 180, 1, [3.2, 3, 1.5]],
+    ],
+  }),
 ];
 
 function buildGarden(def) {
@@ -610,12 +800,13 @@ function buildGarden(def) {
     par: def.par,
     start: { lane: def.start[0], a: rad(def.start[1]) },
     seeds: def.seeds.map(([lane, d, color], id) => ({ id, lane, a: rad(d), color })),
-    beds: def.beds.map(([lane, d, color, cycle], id) => ({
+    beds: def.beds.map(([lane, d, color, cycle, vine = 0], id) => ({
       id,
       lane,
       a: rad(d),
       color,
       cycle: cycle ? [...cycle] : null,
+      vine,
     })),
     gates: def.gates.map(([lo, d, spin = 0]) => ({
       lanes: [lo, lo + 1],
@@ -794,7 +985,7 @@ export function newState(env = {}) {
     ticks: 0,
     queued: 0,
     progress: env.progress || null,
-    stats: { gathered: 0, planted: 0, transfers: 0, refused: 0, hits: 0, dusk: 0 },
+    stats: { gathered: 0, planted: 0, transfers: 0, refused: 0, hits: 0, dusk: 0, vines: 0 },
   };
   const unlocked = readUnlocked(s.progress);
   loadGarden(s, 0);
@@ -877,10 +1068,16 @@ function pickTarget(s) {
   const free = s.seeds.filter((x) => !x.taken);
   const have = new Set(s.P.carry.map((x) => x.color));
   const beds = s.beds.filter((b) => !b.planted && have.has(b.color));
-  const goBeds = s.P.carry.length >= g.cap || free.length === 0;
+  // A seed is worth fetching only if a bed for it can be reached now (beyond an unplanted vine it
+  // cannot); otherwise plant what the hold already carries first.
+  const reachBed = (color) => s.beds.some((b) => !b.planted && b.color === color && routeTo(s, b));
+  const useful = free.filter((x) => routeTo(s, x) && reachBed(x.color));
+  const plantable = beds.filter((b) => routeTo(s, b));
+  const goBeds =
+    s.P.carry.length >= g.cap || free.length === 0 || (!useful.length && plantable.length > 0);
   const pool = goBeds
     ? beds.map((b) => ({ ...b, kind: 'plant' }))
-    : free.map((x) => ({ ...x, kind: 'gather' }));
+    : (useful.length ? useful : free).map((x) => ({ ...x, kind: 'gather' }));
   let best = null;
   for (const t of pool) {
     const r = routeTo(s, t);
@@ -1027,6 +1224,17 @@ function plantStep(s, space, dir, emit) {
   s.score += RULES.plantScore;
   s.stats.planted++;
   emit('coin');
+  if (bed.vine) {
+    // A vine bed grows a fixed transfer gate right where it stands, outward (1) or inward (-1).
+    const lo = bed.vine > 0 ? bed.lane : bed.lane - 1;
+    s.gates.push({ lanes: [lo, lo + 1], a: bed.a, spin: 0, vine: true });
+    s.stats.vines++;
+    say(
+      s,
+      `The vine grew a gate: press ${bed.vine > 0 ? 'Up' : 'Down'}`,
+      `藤蔓长出了门：按${bed.vine > 0 ? '上' : '下'}方向键`,
+    );
+  }
   think(s);
 }
 
@@ -1036,7 +1244,8 @@ function finishGarden(s, emit) {
   s.P.inv = RULES.clearTime + 1;
   s.P.dir = 0;
   const n = s.level + 1;
-  saveUnlocked(s.progress, Math.min(GARDEN_COUNT, n + 1));
+  // The last garden stores one past the catalog, so a later expansion opens its first new garden.
+  saveUnlocked(s.progress, n + 1);
   say(s, 'Garden restored!', '花园已修复！', RULES.clearTime);
   emit('coin');
   s.cue = cueFor(s);
@@ -1257,6 +1466,7 @@ export function snapshotOf(s) {
       planted: b.planted,
       open: bedOpen(s, b),
       timed: !!b.cycle,
+      vine: b.vine,
       changesIn: bedChange(s, b),
       progress: b.prog / RULES.plantTime,
       ...pt(b.lane, b.a),
@@ -1266,6 +1476,7 @@ export function snapshotOf(s) {
       angle: x.a,
       spin: x.spin,
       half: RULES.gateHalf,
+      vine: !!x.vine,
     })),
     debris: s.debris.map((d) => ({
       lane: d.lane,
@@ -1406,11 +1617,23 @@ function drawGates(ctx, s) {
     }
     const m = posOf(gate.lanes[0], gate.a);
     const o = posOf(gate.lanes[1], gate.a);
-    ctx.strokeStyle = '#fff3a8';
+    ctx.strokeStyle = gate.vine ? '#4ee38a' : '#fff3a8';
+    ctx.lineWidth = gate.vine ? 3 : 2;
     ctx.beginPath();
     ctx.moveTo(m.x, m.y);
     ctx.lineTo(o.x, o.y);
     ctx.stroke();
+    ctx.lineWidth = 2;
+    // A grown vine wears leaves along its stem, so it reads as a vine and not only by colour.
+    if (gate.vine)
+      for (const k of [0.33, 0.66]) {
+        const lx = m.x + (o.x - m.x) * k;
+        const ly = m.y + (o.y - m.y) * k;
+        const side = k < 0.5 ? 1 : -1;
+        const nx = -Math.sin(gate.a) * 4 * side;
+        const ny = Math.cos(gate.a) * 4 * side;
+        disc(ctx, lx + nx, ly + ny, 3, '#2e9b4d');
+      }
     if (gate.spin) driftArrows(ctx, gate, (m.x + o.x) / 2, (m.y + o.y) / 2);
   }
 }
@@ -1452,6 +1675,20 @@ function drawBeds(ctx, s) {
       ctx.stroke();
       ctx.setLineDash([]);
       bedMark(ctx, p.x + 13, p.y - 13, open);
+    }
+    if (b.vine && !b.planted) {
+      // A vine bed shows a leaf arrow pointing out or in: the way its gate will grow.
+      const ux = Math.cos(b.a) * b.vine;
+      const uy = Math.sin(b.a) * b.vine;
+      const tipX = p.x + ux * 17;
+      const tipY = p.y + uy * 17;
+      ctx.fillStyle = '#4ee38a';
+      ctx.beginPath();
+      ctx.moveTo(tipX, tipY);
+      ctx.lineTo(tipX - ux * 7 - uy * 5, tipY - uy * 7 + ux * 5);
+      ctx.lineTo(tipX - ux * 7 + uy * 5, tipY - uy * 7 - ux * 5);
+      ctx.closePath();
+      ctx.fill();
     }
     if (b.planted) {
       box(ctx, '#2e9b4d', p.x - 1, p.y - 2, 3, 10);
@@ -1589,8 +1826,8 @@ function drawMenu(ctx, s, env) {
   text(ctx, env.t('ORBIT GARDENER', '轨道园丁'), 240, 22, '#ffe066', 16, 'center');
   const { sel, unlocked } = s.menu;
   for (let i = 1; i <= GARDEN_COUNT; i++) {
-    const x = 60 + ((i - 1) % MENU_COLS) * 46;
-    const y = 60 + Math.floor((i - 1) / MENU_COLS) * 44;
+    const x = 40 + ((i - 1) % MENU_COLS) * 46;
+    const y = 44 + Math.floor((i - 1) / MENU_COLS) * 38;
     const open = i <= unlocked;
     box(ctx, i === sel ? '#ffe066' : '#3a4258', x - 2, y - 2, 36, 36);
     box(ctx, open ? '#262c3e' : '#14171f', x, y, 32, 32);

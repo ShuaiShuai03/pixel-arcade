@@ -1,6 +1,14 @@
 // Canvas drawing for River Hop: frog, banks, decks, traffic, HUD and the crossing select.
 import { drawPixelText as text, background } from '../shared/utils.js';
-import { TOP, ROW, LEVELS, LEVEL_COUNT, ferryV } from './river-hop-levels.js';
+import {
+  TOP,
+  ROW,
+  LEVELS,
+  LEVEL_COUNT,
+  STONE_HOLD,
+  STONE_UNDER,
+  ferryV,
+} from './river-hop-levels.js';
 import {
   FROG_TIME,
   turtleState,
@@ -188,6 +196,52 @@ function drawTurtles(ctx, lane, o, s) {
   }
   if (phase === 'warning') text(ctx, '↓', o.x + o.w / 2, y + 5, '#f1e1ab', 14, 'center');
 }
+/** A mossy stone settles into the water as it loads; a sunken one shows its shadow and rings. */
+function drawStone(ctx, lane, o, s) {
+  const y = TOP + lane.row * ROW;
+  if (o.under > 0) {
+    const rise = 1 - o.under / STONE_UNDER;
+    ctx.fillStyle = '#1d3b48';
+    ctx.fillRect(o.x + 4, y + 9, o.w - 8, 10);
+    ctx.strokeStyle = '#8fb3b5';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(o.x + o.w / 2, y + 14, o.w / 2 - 2 + rise * 4, 6 + rise * 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#b9d2cf';
+    for (let n = 0; n < 3; n++)
+      ctx.fillRect(
+        o.x + 8 + ((n * 17 + Math.floor(s.time * 9)) % (o.w - 14)),
+        y + 10 + n * 3,
+        2,
+        2,
+      );
+    return;
+  }
+  const load = o.load / STONE_HOLD,
+    sink = Math.round(load * 6),
+    shake = load > 0.6 ? (Math.floor(s.time * 30) % 2) * 2 - 1 : 0,
+    x = o.x + shake;
+  ctx.fillStyle = '#3f4a49';
+  ctx.fillRect(x + 2, y + 4 + sink, o.w - 4, 20 - sink);
+  ctx.fillRect(x, y + 7 + sink, o.w, 14 - sink);
+  ctx.fillStyle = load > 0.6 ? '#6c7466' : load > 0.3 ? '#7f8b74' : '#8f9d7f';
+  ctx.fillRect(x + 3, y + 5 + sink, o.w - 6, 15 - sink);
+  ctx.fillStyle = load > 0.6 ? '#5d7a4f' : '#7fae63';
+  ctx.fillRect(x + 5, y + 5 + sink, o.w - 10, 3);
+  ctx.fillRect(x + 7, y + 9 + sink, 6, 2);
+  ctx.fillRect(x + o.w - 15, y + 11 + sink, 7, 2);
+  ctx.fillStyle = '#566154';
+  ctx.fillRect(x + o.w / 2 - 4, y + 13 + sink, 9, 1);
+  // The waterline climbs the stone as weight pushes it down.
+  ctx.fillStyle = '#9fc3c4';
+  ctx.fillRect(o.x - 2, y + 21, o.w + 4, 1);
+  if (load > 0) {
+    ctx.fillStyle = '#c6dfda';
+    ctx.fillRect(o.x - 3, y + 20 - sink, 3, 1);
+    ctx.fillRect(o.x + o.w, y + 20 - sink, 3, 1);
+  }
+}
 function drawFerry(ctx, lane, o, s) {
   const y = TOP + lane.row * ROW;
   ctx.fillStyle = '#463f3a';
@@ -313,6 +367,7 @@ function drawCrossing(ctx, s, env) {
     for (const o of lane.objects) {
       if (lane.kind === 'turtles') drawTurtles(ctx, lane, o, s);
       else if (lane.kind === 'ferry') drawFerry(ctx, lane, o, s);
+      else if (lane.kind === 'stones') drawStone(ctx, lane, o, s);
       else if (lane.water) drawLog(ctx, lane, o);
       else drawCar(ctx, lane, o, s);
     }

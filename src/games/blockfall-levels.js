@@ -1,5 +1,7 @@
-// The 20 districts. Rows are listed top to bottom and sit on the floor of the well:
+// The 30 districts. Rows are listed top to bottom and sit on the floor of the well:
 // '.' empty, '#' plain rubble, 'x' marked rubble. `queue` fixes a limited piece supply.
+// `rise` (districts 21-30) pushes up a plain rubble row every `every` pieces; its gap column
+// cycles through the digits of `gaps`.
 const deepFreeze = (value) => {
   if (value && typeof value === 'object') Object.values(value).forEach(deepFreeze);
   return Object.freeze(value);
@@ -219,6 +221,117 @@ export const LEVELS = deepFreeze([
     goal: { kind: 'burst', n: 4 },
     interval: 0.3,
     rows: shaft(8, '#######.##'),
+  },
+  {
+    name: { en: 'Groundswell', zh: '地面隆起' },
+    tip: {
+      en: 'Every six pieces the ground pushes up a rubble row with one gap. Clear six lines.',
+      zh: '每放六块，地面会顶起一行只有一个缺口的碎砖。消除六行。',
+    },
+    goal: { kind: 'lines', n: 6 },
+    interval: 0.62,
+    rows: [],
+    rise: { every: 6, gaps: '27' },
+  },
+  {
+    name: { en: 'Rising Gap', zh: '上升缺口' },
+    tip: {
+      en: 'Rising rows keep their gap in the right column. Keep it open and clear eight lines.',
+      zh: '顶起的碎砖缺口都在最右列。保持这一列畅通，消除八行。',
+    },
+    goal: { kind: 'lines', n: 8 },
+    interval: 0.58,
+    rows: ['#########.'],
+    rise: { every: 5, gaps: '9' },
+  },
+  {
+    name: { en: 'Swell Shaft', zh: '隆起竖井' },
+    tip: {
+      en: 'Each rising row deepens the right shaft. A vertical I clears four rows at once.',
+      zh: '每次顶起都会加深右侧竖井，竖直长条一次消除四行。',
+    },
+    goal: { kind: 'burst', n: 4 },
+    interval: 0.56,
+    rows: shaft(2, '#########.'),
+    rise: { every: 4, gaps: '9' },
+  },
+  {
+    name: { en: 'Buried Marks', zh: '掩埋标记' },
+    tip: {
+      en: 'Open the plain row first, then clear the marked rubble as the floor pushes it up.',
+      zh: '先打通普通碎砖行，再趁地面把它越顶越高时清除标记碎砖。',
+    },
+    goal: { kind: 'rubble' },
+    interval: 0.54,
+    rows: ['###..#####', 'xxxxxx....', 'xxxxxxx...', 'xxxxxxxx..'],
+    rise: { every: 3, gaps: '05' },
+  },
+  {
+    name: { en: 'Swell Supply', zh: '隆起补给' },
+    tip: {
+      en: 'Sixteen pieces and a rising floor. Filling a rising gap counts toward five lines.',
+      zh: '只有十六个方块，地面还在上升。填平顶起的行也算在五行之内。',
+    },
+    goal: { kind: 'lines', n: 5 },
+    interval: 0.5,
+    rows: shaft(2, '###...####'),
+    queue: 'IOTLJSZIOTLJSZIO',
+    rise: { every: 4, gaps: '4' },
+  },
+  {
+    name: { en: 'Quick Swell', zh: '快速隆起' },
+    tip: {
+      en: 'The floor rises every five pieces. Fill each new gap and clear eight lines.',
+      zh: '每五块地面就上升一次。填满每个新缺口，消除八行。',
+    },
+    goal: { kind: 'lines', n: 8 },
+    interval: 0.46,
+    rows: [],
+    rise: { every: 5, gaps: '1638' },
+  },
+  {
+    name: { en: 'Deep Cheese', zh: '深层奶酪' },
+    tip: {
+      en: 'Five marked rows ride up on a rising floor. Dig down fast.',
+      zh: '五个标记行随着地面不断上升，快速向下挖掘。',
+    },
+    goal: { kind: 'rubble' },
+    interval: 0.42,
+    rows: ['xxxxx.xxxx', 'xx.xxxxxxx', 'xxxxxxxx.x', 'x.xxxxxxxx', 'xxxxxxx.xx'],
+    rise: { every: 7, gaps: '4' },
+  },
+  {
+    name: { en: 'Pressure Well', zh: '高压竖井' },
+    tip: {
+      en: 'The left shaft deepens with every rise. Let it grow, then clear four rows at once.',
+      zh: '每次抬升都会加深左侧竖井。等它够深，再一次消除四行。',
+    },
+    goal: { kind: 'burst', n: 4 },
+    interval: 0.38,
+    rows: ['.#########'],
+    rise: { every: 4, gaps: '0' },
+  },
+  {
+    name: { en: 'Tremor Blitz', zh: '震动闪电' },
+    tip: {
+      en: 'Ten lines at high speed while the floor rises every six pieces.',
+      zh: '地面每六块上升一次，高速消除十行。',
+    },
+    goal: { kind: 'lines', n: 10 },
+    interval: 0.32,
+    rows: ['##.#######'],
+    rise: { every: 6, gaps: '27183645' },
+  },
+  {
+    name: { en: 'City Core', zh: '城市核心' },
+    tip: {
+      en: 'The core: six marked rows ride a rising floor at full speed.',
+      zh: '城市核心：六个标记行随地面上升，全速前进。',
+    },
+    goal: { kind: 'rubble' },
+    interval: 0.28,
+    rows: ['xxxxxxx.xx', 'xxx.xxxxxx', 'xxxxxxxxx.', '.xxxxxxxxx', 'xxxxx.xxxx', 'xx.xxxxxxx'],
+    rise: { every: 6, gaps: '50' },
   },
 ]);
 export const LEVEL_COUNT = LEVELS.length;

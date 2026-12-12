@@ -1,5 +1,6 @@
 // Level data for Orbit Invaders: formations, enemy roles, boss patterns, bunkers and lessons.
 // Levels 1-7 teach one idea each, 8-14 combine them and 15-20 are mastery tests.
+// Levels 21-30 add shield projectors: teach, remix with every earlier idea, then a finale.
 const freeze = (value) => {
   if (value && typeof value === 'object') Object.values(value).forEach(freeze);
   return Object.freeze(value);
@@ -12,9 +13,19 @@ export const ROLES = freeze({
   artillery: { hp: 2, score: 175, fire: 'aim' },
   gunner: { hp: 2, score: 175, fire: 'fan' },
   warden: { hp: 3, score: 200, fire: 'pair' },
+  projector: { hp: 2, score: 225, fire: 'drop' },
   commander: { score: 1500, fire: 'boss' },
 });
-const ROLE_CODES = { S: 'scout', D: 'diver', A: 'artillery', G: 'gunner', W: 'warden' };
+const ROLE_CODES = {
+  S: 'scout',
+  D: 'diver',
+  A: 'artillery',
+  G: 'gunner',
+  W: 'warden',
+  P: 'projector',
+};
+/** A live projector shields every other ship whose centre lies within this many pixels of its own. */
+export const SHIELD_REACH = 48;
 export const FAN_SPREAD = Object.freeze([-48, 0, 48]);
 export const PAIR_OFFSETS = Object.freeze([-8, 8]);
 
@@ -493,8 +504,8 @@ const RAW = [
   lvl(
     text("Orbit's End", '轨道终局'),
     text(
-      'The final dreadnought uses every pattern. Read each warning.',
-      '最终战舰会用上所有弹幕：看清每一次预警。',
+      'This dreadnought uses every pattern. Read each warning.',
+      '这艘战舰会用上所有弹幕：看清每一次预警。',
     ),
     'master',
     {
@@ -509,6 +520,204 @@ const RAW = [
       time: 200,
     },
   ),
+  lvl(
+    text('Shield Picket', '护盾哨线'),
+    text(
+      'A projector shields ships beside and above it. Shoot it first.',
+      '护盾发射器保护它两侧和上方的舰船，先击毁它。',
+    ),
+    'shield',
+    {
+      volley: 2,
+      aimShare: 0.3,
+      rows: ['SSSSSSSS', 'SSSSSSSS', 'SSSPPSSS'],
+      speed: 22,
+      gap: 1.1,
+      vy: 140,
+      bunkers: STD_BUNKERS,
+      time: 115,
+    },
+  ),
+  lvl(
+    text('Screen Line', '屏障阵线'),
+    text(
+      'Rounds on a shielded ship are wasted. Aim through the gaps.',
+      '射向受保护舰船的炮弹会被挡下，从空隙瞄准。',
+    ),
+    'shield',
+    {
+      armor: 1,
+      volley: 2,
+      aimShare: 0.3,
+      rows: ['SSSSSSSS', 'SPSSSSPS', 'S.SSSS.S'],
+      speed: 22,
+      gap: 1.0,
+      vy: 140,
+      bunkers: STD_BUNKERS,
+      time: 120,
+    },
+  ),
+  lvl(
+    text('Guarded Dive', '护航俯冲'),
+    text(
+      'A swooping diver leaves its shield behind. Hit it in the open.',
+      '俯冲机一旦扑下就离开了护盾，趁它暴露时击毁。',
+    ),
+    'shield',
+    {
+      armor: 1,
+      volley: 2,
+      aimShare: 0.5,
+      rows: ['SSSSSSS', 'SDPSPDS', 'SS.S.SS'],
+      speed: 23,
+      gap: 0.9,
+      vy: 150,
+      dive: 4.5,
+      bunkers: STD_BUNKERS,
+      time: 120,
+    },
+  ),
+  lvl(
+    text('Battery Screen', '炮阵屏障'),
+    text(
+      'Projectors screen the artillery. Break them, then the battery.',
+      '发射器掩护着炮兵：先击破它们，再打炮阵。',
+    ),
+    'shield',
+    {
+      armor: 1,
+      volley: 2,
+      aimShare: 0.8,
+      rows: ['AAAAA', 'SPSPS'],
+      dx: 45,
+      speed: 23,
+      gap: 0.9,
+      vy: 150,
+      bunkers: THREE_BUNKERS,
+      time: 115,
+    },
+  ),
+  lvl(
+    text('Fan Shelter', '扇幕庇护'),
+    text(
+      'Gunners fan out behind their screens. Slip the rays, then strike.',
+      '炮手躲在屏障后散射：钻过射线再出手。',
+    ),
+    'shield',
+    {
+      armor: 1,
+      volley: 2,
+      aimShare: 0.5,
+      rows: ['GGGGG', 'PSSSP', '.SSS.'],
+      dx: 45,
+      speed: 24,
+      gap: 0.95,
+      vy: 140,
+      bunkers: STD_BUNKERS,
+      time: 140,
+    },
+  ),
+  lvl(
+    text('Warden Web', '守卫之网'),
+    text(
+      'Wardens behind two projectors: open the web, then the wall.',
+      '两台发射器护着守卫：先撕开护盾网，再打火墙。',
+    ),
+    'shield',
+    {
+      aimShare: 0.4,
+      volley: 2,
+      rows: ['WWWWW', 'SPSPS', 'S.S.S'],
+      dx: 45,
+      speed: 24,
+      gap: 0.95,
+      vy: 145,
+      bunkers: THREE_BUNKERS,
+      time: 135,
+    },
+  ),
+  lvl(
+    text('Shielded Frigate', '护盾旗舰'),
+    text(
+      'Two projectors shield the frigate. Drop them to open its hull.',
+      '两台发射器护着旗舰：先击毁它们，再攻击船体。',
+    ),
+    'shield',
+    {
+      rows: ['SSSPPSSS'],
+      dx: 38,
+      top: 105,
+      boss: 'bulwark',
+      speed: 17,
+      gap: 1.8,
+      vy: 150,
+      bunkers: THREE_BUNKERS,
+      time: 200,
+    },
+  ),
+  lvl(
+    text('Lead Screen', '预判屏障'),
+    text(
+      'Led shots and divers under shields. Keep moving, then break the screen.',
+      '预判射击与俯冲机都有护盾：保持移动，再击破屏障。',
+    ),
+    'shield',
+    {
+      armor: 1,
+      aimShare: 0.5,
+      volley: 2,
+      rows: ['AAAAAA', 'SPSSPS', 'D.DD.D'],
+      dx: 45,
+      speed: 25,
+      gap: 0.95,
+      vy: 150,
+      dive: 4,
+      lead: true,
+      bunkers: THREE_BUNKERS,
+      time: 125,
+    },
+  ),
+  lvl(
+    text('Shield Storm', '护盾风暴'),
+    text(
+      'Every escort shielded at once. Projectors first, then the heavy hitters.',
+      '所有护航舰同时受保护：先打发射器，再打重火力。',
+    ),
+    'shield',
+    {
+      aimShare: 0.4,
+      volley: 2,
+      rows: ['WGAAGW', 'SPDDPS', 'S.SS.S'],
+      dx: 45,
+      speed: 26,
+      gap: 0.95,
+      vy: 150,
+      dive: 4,
+      lead: true,
+      bunkers: THREE_BUNKERS,
+      worn: 2,
+      time: 135,
+    },
+  ),
+  lvl(
+    text('Aegis Dreadnought', '神盾战舰'),
+    text(
+      'The last dreadnought hides behind projectors. Drop them, read every warning.',
+      '最终战舰躲在发射器后：先击毁它们，看清每次预警。',
+    ),
+    'shield',
+    {
+      rows: ['WGDPPDGW'],
+      dx: 38,
+      top: 105,
+      boss: 'dread',
+      speed: 17,
+      gap: 1.5,
+      vy: 160,
+      bunkers: THREE_BUNKERS,
+      time: 220,
+    },
+  ),
 ];
 
 export const LEVELS = freeze(RAW.map((level) => ({ ...BASE, ...level })));
@@ -517,6 +726,7 @@ export const TIER_NAME = freeze({
   teach: text('Teaching', '教学'),
   combo: text('Combination', '组合'),
   master: text('Mastery', '精通'),
+  shield: text('Shield Web', '护盾网'),
 });
 
 /** The level definition for a 1-based number; out-of-range numbers use the nearest level. */
@@ -529,7 +739,7 @@ export function bossPhase(boss) {
   return boss.hp > (boss.maxHp * 2) / 3 ? 0 : boss.hp > boss.maxHp / 3 ? 1 : 2;
 }
 
-/** The enemy fleet of a level, laid out from its row strings (S scout, D diver, A artillery, G gunner, W warden; '.' is a gap). */
+/** The enemy fleet of a level, laid out from its row strings (S scout, D diver, A artillery, G gunner, W warden, P projector; '.' is a gap). */
 export function makeFleet(number) {
   const level = levelOf(number),
     fleet = [];
@@ -549,6 +759,8 @@ export function makeFleet(number) {
       slotX: x - 240,
       slotY: y - 60,
       flash: 0,
+      shielded: false,
+      shieldHit: 0,
     });
   if (level.boss) add(240, 65, 'commander', 3, BOSSES[level.boss].hp);
   level.rows.forEach((row, r) =>

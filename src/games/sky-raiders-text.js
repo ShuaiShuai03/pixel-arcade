@@ -145,8 +145,68 @@ export const SECTOR_TEXT = [
   row(
     'Regent Carrier',
     '摄政航母',
-    'The final carrier uses every volley: turrets first, then the core, charges ready.',
-    '最终航母会用出所有齐射：先打炮塔再打核心，随时准备拦截弹。',
+    'A heavy carrier fires five volleys: turrets first, then the core, charges ready.',
+    '重型航母会用出五种齐射：先打炮塔再打核心，随时准备拦截弹。',
+  ),
+  row(
+    'Drift Field',
+    '漂雷空域',
+    'Shoot a drifting mine to blast raiders near it. Never fly into one.',
+    '射击漂浮的浮雷，爆炸会摧毁附近的敌机。千万别撞上浮雷。',
+  ),
+  row(
+    'Powder Sky',
+    '火药天穹',
+    'A blast also wipes out enemy rounds: set off a mine as a burst passes.',
+    '浮雷爆炸也会清除敌弹：在连射经过时引爆它。',
+  ),
+  row(
+    'Chain Reef',
+    '连锁暗礁',
+    'A row of mines chains: one shot sets off the whole row.',
+    '成排的浮雷会连锁引爆：一发就能引爆整排。',
+  ),
+  row(
+    'Charge Field',
+    '引爆雷场',
+    'An interception charge sets off every mine it reaches. Turrets first.',
+    '拦截弹会引爆它触及的每一枚浮雷。先打炮塔。',
+  ),
+  row(
+    'Smoke Harbor',
+    '烟雾港湾',
+    'Blast mines as bombers pass them, then dodge the charged stream.',
+    '轰炸机经过浮雷时引爆它，再躲开蓄能炮的弹流。',
+  ),
+  row(
+    'Mine Gauntlet',
+    '雷区走廊',
+    'Mines drift through cross strikes: shoot a path open, then move.',
+    '浮雷飘进十字打击区：先打出通道，再移动。',
+  ),
+  row(
+    'Flak Canyon',
+    '高炮峡谷',
+    "Set off mines beside the carrier's turrets to strip them.",
+    '在航母炮塔旁引爆浮雷，拆掉炮塔。',
+  ),
+  row(
+    'Storm Minefield',
+    '风暴雷区',
+    'Rings and grids crowd the minefield: blast a mine to clear rounds.',
+    '环形弹幕和网格挤满雷区：引爆浮雷清除敌弹。',
+  ),
+  row(
+    'Sapper Line',
+    '工兵防线',
+    'Mines, turrets and cross strikes: blast a path, then break the core.',
+    '浮雷、炮塔与十字打击：炸开通路，再击破核心。',
+  ),
+  row(
+    'Minelayer Throne',
+    '布雷王座',
+    'The last carrier fires every volley amid mines: blast, dodge, strike.',
+    '最后的航母在雷区中用出所有齐射：引爆、闪避、反击。',
   ),
 ];
 
@@ -161,6 +221,11 @@ export function endMessage(env, { won, cause, total }) {
     return env.t(
       'Hull collision exhausted your shields. Give large ships room.',
       '机体碰撞耗尽了护盾，请与大型舰船保持距离。',
+    );
+  if (cause === 'mine')
+    return env.t(
+      'Mines exhausted your shields. Shoot them from a distance; never fly into one.',
+      '浮雷耗尽了护盾。从远处射击浮雷，千万别撞上去。',
     );
   if (cause === 'hazard')
     return env.t(

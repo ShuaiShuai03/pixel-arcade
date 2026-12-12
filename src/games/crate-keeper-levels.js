@@ -1,4 +1,4 @@
-// Crate Keeper level data: twenty original warehouses, each with its push-optimal par from the solver.
+// Crate Keeper level data: thirty original warehouses (rooms 21-30 add pits, '^'), each with its push-optimal par from the solver.
 const pair = ([en, zh]) => Object.freeze([en, zh]);
 
 export const LEVELS = Object.freeze([
@@ -118,11 +118,94 @@ export const LEVELS = Object.freeze([
     '#  #..@.#',
     '#########',
   ]),
+  Object.freeze(['########', '#   #  #', '#.^    #', '# #@$$ #', '#   #  #', '########']),
+  Object.freeze([
+    '########',
+    '# . @  #',
+    '#$ $$ ##',
+    '#  #   #',
+    '#^# #  #',
+    '#  .   #',
+    '########',
+  ]),
+  Object.freeze([
+    '########',
+    '# #    #',
+    '#.     #',
+    '##  ^$##',
+    '#.  $$ #',
+    '#@#    #',
+    '########',
+  ]),
+  Object.freeze([
+    '########',
+    '# #   .#',
+    '# ^@ # #',
+    '# #$   #',
+    '# $ $  #',
+    '##    .#',
+    '########',
+  ]),
+  Object.freeze([
+    '#########',
+    '##      #',
+    '#.  #$  #',
+    '# ^$  #.#',
+    '##$ $  ^#',
+    '# @  #  #',
+    '#########',
+  ]),
+  Object.freeze([
+    '#########',
+    '#   #. ##',
+    '#@ $#  .#',
+    '# ^  $  #',
+    '# $ #$^ #',
+    '#      ##',
+    '#########',
+  ]),
+  Object.freeze([
+    '#########',
+    '#       #',
+    '#$$   #$#',
+    '#  #  $^#',
+    '# @. ## #',
+    '#..  #  #',
+    '#########',
+  ]),
+  Object.freeze([
+    '#########',
+    '#  # .. #',
+    '#^$  $ @#',
+    '# . ##  #',
+    '#  $ $  #',
+    '#     ###',
+    '#########',
+  ]),
+  Object.freeze([
+    '#########',
+    '# # $  .#',
+    '#  $ $$ #',
+    '# ##^$@ #',
+    '#  #  . #',
+    '##. ^   #',
+    '#########',
+  ]),
+  Object.freeze([
+    '#########',
+    '# #  #  #',
+    '#@   $. #',
+    '##.. #  #',
+    '## $$$ ^#',
+    '# ^   $ #',
+    '#########',
+  ]),
 ]);
 export const LEVEL_COUNT = LEVELS.length;
 /** Fewest pushes for each level, proven by the breadth-first solver in the tests. */
 export const PAR_PUSHES = Object.freeze([
-  1, 4, 6, 9, 9, 10, 13, 13, 15, 16, 17, 19, 20, 22, 24, 24, 26, 26, 27, 31,
+  1, 4, 6, 9, 9, 10, 13, 13, 15, 16, 17, 19, 20, 22, 24, 24, 26, 26, 27, 31, 8, 12, 10, 12, 12, 12,
+  15, 14, 16, 17,
 ]);
 const WALKS_PER_PUSH = 5;
 const ROOM_BASE = 600;
@@ -157,6 +240,16 @@ export const TITLES = Object.freeze(
     ['Night shift', '夜班仓库'],
     ['Grand depot', '大型货栈'],
     ['Final inspection', '终极检验'],
+    ['Pit stop', '地坑站'],
+    ['Sunken aisle', '下陷过道'],
+    ['Pit and dock', '坑与货位'],
+    ['Low floor', '低洼地面'],
+    ['Double drop', '双坑货仓'],
+    ['Split cellar', '分隔地窖'],
+    ['Deep store', '深库'],
+    ['Sinkhole row', '塌陷排'],
+    ['Pit maze', '坑道迷宫'],
+    ['Final descent', '最终下沉'],
   ].map(pair),
 );
 export const LESSONS = Object.freeze(
@@ -222,6 +315,34 @@ export const LESSONS = Object.freeze(
     [
       'Final room: five crates. Take it one dock at a time.',
       '最后一间：五只箱子。一个货位一个货位地来。',
+    ],
+    [
+      'A pit stops you: push a crate in to fill it, then walk over.',
+      '地坑会挡路：把箱子推进去填平，再走过去。',
+    ],
+    [
+      'Fill every pit and cover every dock to finish the room.',
+      '填平所有地坑并放满所有货位才算完成。',
+    ],
+    ['Choose which crate fills the pit before you push.', '推之前先选好用哪只箱子填坑。'],
+    [
+      'A filled pit is floor again, for you and for crates.',
+      '填平的地坑重新变成地面，人和箱子都能走。',
+    ],
+    ['Two pits, two docks: fill the pits in the right order.', '两个坑两个货位：按正确顺序填坑。'],
+    ['A pit can wall off a dock until it is filled.', '地坑可能隔开货位，填平前过不去。'],
+    [
+      'Three docks and a pit: a spare crate goes in the pit.',
+      '三个货位一个坑：多出的箱子用来填坑。',
+    ],
+    ['Undo (Z) lifts a crate back out of a pit.', '撤销（Z）能把箱子从坑里拉回来。'],
+    [
+      'Two pits, three docks: plan the fills, then the deliveries.',
+      '两个坑三个货位：先规划填坑，再送货。',
+    ],
+    [
+      'Final room: two pits, three docks. Fill, then deliver.',
+      '最后一间：两个坑三个货位。先填坑，再送货。',
     ],
   ].map(pair),
 );

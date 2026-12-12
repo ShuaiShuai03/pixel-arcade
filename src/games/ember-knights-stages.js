@@ -1,4 +1,4 @@
-// Ember Knights campaign data: attack frame data, champion archetypes and the 20 duel stages.
+// Ember Knights campaign data: attack frame data, champion archetypes and the 30 duel stages.
 
 // Rules shared by the duel, the champions' reading of the player and the tests.
 export const RULES = {
@@ -620,6 +620,236 @@ const ROWS = [
     speed: 1.1,
     poise: 3,
   },
+  // Ember trials (21-30): fire grates on the floor glow, then flare. Taught on a slow lone grate,
+  // then mixed with every champion style; the reading curve starts gentle again and rises.
+  {
+    id: 'grate-keeper',
+    who: 'recruit',
+    name: t('Grate Keeper', '火栅看守'),
+    arena: 'forge',
+    tier: 'ember',
+    lesson: t(
+      'Grates glow, then flare. Step off a glowing grate before it burns.',
+      '火栅先发光再喷火。在火起之前离开发光的火栅。',
+    ),
+    reaction: 0.42,
+    react: 0.7,
+    punish: 0.8,
+    rhythm: 0.7,
+    pace: 1.1,
+    hp: 120,
+    startupMin: 0.5,
+    grates: [[240, 0]],
+    vent: { calm: 3.4, warn: 1, burn: 0.7 },
+  },
+  {
+    id: 'ash-shieldman',
+    who: 'guard',
+    name: t('Ash Shieldman', '灰烬盾卫'),
+    arena: 'hall',
+    tier: 'ember',
+    lesson: t(
+      'Fire burns through any guard. Never block on a glowing grate.',
+      '火焰无视举盾。别在发光的火栅上格挡。',
+    ),
+    reaction: 0.38,
+    react: 0.72,
+    punish: 0.8,
+    rhythm: 0.75,
+    pace: 1,
+    poise: 1,
+    hp: 130,
+    startupMin: 0.45,
+    grates: [[240, 0]],
+    vent: { calm: 3, warn: 0.95, burn: 0.7 },
+  },
+  {
+    id: 'cinder-fencer',
+    who: 'duelist',
+    name: t('Cinder Fencer', '煤渣剑手'),
+    arena: 'garden',
+    tier: 'ember',
+    lesson: t(
+      'A parried foe is stunned. Parry it on a glowing grate to burn it.',
+      '被招架的对手会被震晕。在发光的火栅上招架它，让它被烧。',
+    ),
+    reaction: 0.35,
+    react: 0.75,
+    punish: 0.8,
+    rhythm: 0.8,
+    pace: 0.85,
+    poise: 1,
+    hp: 130,
+    grates: [
+      [200, 0],
+      [290, 1.9],
+    ],
+    vent: { calm: 3, warn: 0.9, burn: 0.7 },
+  },
+  {
+    id: 'bellows-smith',
+    who: 'hammer',
+    name: t('Bellows Smith', '风箱铁匠'),
+    arena: 'forge',
+    tier: 'ember',
+    lesson: t(
+      'Armor cannot stop fire. Bait its braced swing beside a grate.',
+      '披甲挡不住火焰。在火栅旁引出它的蓄势重击。',
+    ),
+    reaction: 0.33,
+    react: 0.78,
+    punish: 0.82,
+    rhythm: 0.85,
+    pace: 1.1,
+    poise: 2,
+    hp: 130,
+    grates: [[240, 0]],
+    vent: { calm: 2.8, warn: 0.85, burn: 0.7 },
+  },
+  {
+    id: 'smoke-sentinel',
+    who: 'sentinel',
+    name: t('Smoke Sentinel', '烟雾哨兵'),
+    arena: 'rampart',
+    tier: 'ember',
+    lesson: t(
+      'Two grates flare in turn. Keep moving between their fires.',
+      '两道火栅轮流喷火。在火焰之间不停走位。',
+    ),
+    reaction: 0.31,
+    react: 0.8,
+    punish: 0.85,
+    rhythm: 0.85,
+    pace: 0.95,
+    poise: 2,
+    hp: 100,
+    grates: [
+      [150, 0],
+      [330, 2.1],
+    ],
+    vent: { calm: 2.8, warn: 0.85, burn: 0.7 },
+  },
+  {
+    id: 'slag-berserker',
+    who: 'berserker',
+    name: t('Slag Berserker', '熔渣狂战士'),
+    arena: 'cellar',
+    tier: 'ember',
+    lesson: t(
+      'Its chains root it in place. Block beside a grate as it glows.',
+      '连击让它停在原地。在火栅旁格挡，等火栅发光。',
+    ),
+    reaction: 0.29,
+    react: 0.85,
+    punish: 0.9,
+    rhythm: 0.9,
+    pace: 0.6,
+    speed: 1.1,
+    poise: 2,
+    hp: 120,
+    grates: [
+      [200, 0],
+      [280, 1.6],
+    ],
+    vent: { calm: 2.6, warn: 0.8, burn: 0.7 },
+  },
+  {
+    id: 'ash-lancer',
+    who: 'lancer',
+    name: t('Ash Lancer', '灰烬枪兵'),
+    arena: 'bridge',
+    tier: 'ember',
+    lesson: t(
+      'Its reach keeps you on the grates. Step in when the fire drops.',
+      '长枪逼你站上火栅。火焰落下时贴近。',
+    ),
+    reaction: 0.27,
+    react: 0.85,
+    punish: 0.9,
+    rhythm: 0.95,
+    pace: 0.8,
+    poise: 3,
+    hp: 120,
+    grates: [
+      [170, 0],
+      [310, 1.7],
+    ],
+    vent: { calm: 2.6, warn: 0.8, burn: 0.7 },
+  },
+  {
+    id: 'flare-dancer',
+    who: 'dancer',
+    name: t('Flare Dancer', '焰舞者'),
+    arena: 'garden',
+    tier: 'ember',
+    lesson: t(
+      'Quick grates and quick feints. Watch the glow as well as the blade.',
+      '火栅更快，佯攻也快。既看剑锋，也看火光。',
+    ),
+    reaction: 0.25,
+    react: 0.9,
+    punish: 0.9,
+    rhythm: 0.95,
+    pace: 0.7,
+    speed: 1.1,
+    poise: 3,
+    hp: 100,
+    grates: [
+      [190, 0],
+      [290, 1.4],
+    ],
+    vent: { calm: 2.2, warn: 0.75, burn: 0.6 },
+  },
+  {
+    id: 'crucible-marshal',
+    who: 'marshal',
+    name: t('Crucible Marshal', '熔炉元帅'),
+    arena: 'rampart',
+    tier: 'ember',
+    lesson: t(
+      'Three grates and full armor. Parry the heavy where a grate glows.',
+      '三道火栅加全身披甲。在火栅发光处招架重击。',
+    ),
+    reaction: 0.23,
+    react: 0.9,
+    punish: 0.95,
+    rhythm: 1,
+    pace: 0.8,
+    poise: 3,
+    hp: 140,
+    grates: [
+      [130, 0],
+      [240, 1.2],
+      [350, 2.4],
+    ],
+    vent: { calm: 2.8, warn: 0.8, burn: 0.7 },
+  },
+  {
+    id: 'ember-sovereign',
+    who: 'regent',
+    name: t('Ember Sovereign', '余烬君主'),
+    arena: 'throne',
+    tier: 'ember',
+    lesson: t(
+      'The finale: every stance over three grates. Read blade and fire.',
+      '终局：三道火栅上的全部架势。看清剑锋与火光。',
+    ),
+    reaction: 0.22,
+    react: 0.95,
+    punish: 0.95,
+    rhythm: 1,
+    pace: 0.65,
+    hp: 150,
+    dmg: 1.1,
+    speed: 1.1,
+    poise: 3,
+    grates: [
+      [150, 0],
+      [240, 1.3],
+      [330, 2.6],
+    ],
+    vent: { calm: 2.8, warn: 0.8, burn: 0.7 },
+  },
 ];
 
 const POISE_AT = 0.1;
@@ -628,6 +858,7 @@ export const TIER_LABEL = {
   teach: t('LESSON', '教学'),
   combo: t('COMBO', '连招'),
   master: t('MASTERY', '精通'),
+  ember: t('EMBER TRIAL', '余烬试炼'),
 };
 
 // A stage's poise gives every move of the champion armor from early in its windup.
@@ -664,6 +895,8 @@ const resolve = (row) => {
     time: row.time ?? 60,
     startStamina: row.startStamina ?? 100,
     mass: archetype.mass ?? 80,
+    grates: row.grates ?? [],
+    vent: row.vent ?? null,
   };
 };
 
@@ -679,6 +912,7 @@ export function stageTags(stage) {
   if (stage.time < 60) tags.push(t('SHORT CLOCK', '限时'));
   if (stage.startStamina < 100) tags.push(t('WINDED', '气喘'));
   if (stage.armoredHeavy) tags.push(t('ARMORED', '披甲'));
+  if (stage.grates?.length) tags.push(t('FIRE GRATES', '火栅'));
   if (stage.defense.filter((d) => d === 'parry').length * 2 > stage.defense.length)
     tags.push(t('READS RHYTHM', '读节奏'));
   return tags;

@@ -10,7 +10,13 @@ import {
   drawWrappedShip,
 } from '../src/games/meteor-drift.js';
 import { LEVELS, LEVEL_COUNT } from '../src/games/meteor-drift-levels.js';
-import { MAX_SPEED, MAGAZINE } from '../src/games/meteor-drift-step.js';
+import {
+  MAX_SPEED,
+  MAGAZINE,
+  CORE_EJECT,
+  gravityKick,
+  simulateMeteors,
+} from '../src/games/meteor-drift-step.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 test('meteor wrap and spawn are deterministic and safe', () => {
   assert.equal(wrap(-1, 480), 479);
@@ -758,4 +764,138 @@ test('meteor nearly coincident contacts use a unit normal and never amplify ener
   stepMeteors(s, 0, input(), seeded(1));
   assert(s.rocks.every((r) => Math.abs(r.vx) <= 1));
   assert(s.rocks.reduce((e, r) => e + 0.5 * r.mass * (r.vx * r.vx + r.vy * r.vy), 0) <= 1 + 1e-9);
+});
+
+// Gravity wells (sectors 23 onward).
+const GRAVITY = LEVELS.findIndex((l) => l.wells.length) + 1;
+const calm = () => ({
+  held: () => false,
+  pressed: () => false,
+  pointer: { x: -1, y: -1, down: false, clicked: false },
+});
+function gravitySector(seed = 1) {
+  const s = createMeteorState(seeded(seed), GRAVITY);
+  // One harmless, still-forming rock far away keeps the sector from counting as cleared.
+  s.rocks = [{ ...s.rocks[0], x: 420, y: 60, vx: 0, vy: 0, birth: 99 }];
+  s.invulnerable = 0;
+  return s;
+}
+test('meteor wells pull every body toward the core with softened inverse-square gravity', () => {
+  const w = { x: 100, y: 100, mu: 230000, core: 14 },
+    near = { x: 150, y: 100, vx: 0, vy: 0 },
+    far = { x: 250, y: 100, vx: 0, vy: 0 };
+  gravityKick([w], near, 0.1);
+  gravityKick([w], far, 0.1);
+  assert.ok(near.vx < 0 && far.vx < 0 && near.vy === 0, 'pulled straight toward the core');
+  assert.ok(Math.abs(near.vx) > Math.abs(far.vx) * 4, 'the pull falls off with distance');
+  const centre = { x: 100, y: 100, vx: 0, vy: 0 };
+  gravityKick([w], centre, 0.1);
+  assert.deepEqual([centre.vx, centre.vy], [0, 0], 'softening keeps the centre finite');
+  const across = { x: 470, y: 100, vx: 0, vy: 0 };
+  gravityKick([{ ...w, x: 10 }], across, 0.1);
+  assert.ok(across.vx > 0, 'gravity reaches across the wrapped edge');
+});
+test('meteor gravity conserves orbital energy in free flight within a small tolerance', () => {
+  const s = gravitySector(),
+    w = s.wells[0];
+  s.shots = [];
+  s.ship.x = w.x + 80;
+  s.ship.y = w.y - 50;
+  s.ship.vx = 0;
+  s.ship.vy = 0;
+  const energy = () => {
+    const r = Math.hypot(s.ship.x - w.x, s.ship.y - w.y);
+    return (s.ship.vx ** 2 + s.ship.vy ** 2) / 2 - w.mu / Math.sqrt(r * r + 22 * 22);
+  };
+  const start = energy();
+  for (let i = 0; i < 240 * 1.5; i++) simulateMeteors(s, 1 / 240, calm(), seeded(1));
+  assert.ok(Math.hypot(s.ship.vx, s.ship.vy) > 20, 'the ship fell toward the well');
+  assert.ok(Math.abs(energy() - start) < Math.abs(start) * 0.02, 'no energy invented or lost');
+});
+test('meteor cores eject and damage the pilot, absorb rounds and bounce rocks elastically', () => {
+  const s = gravitySector(),
+    w = s.wells[0];
+  s.ship.x = w.x + 28;
+  s.ship.y = w.y;
+  s.ship.vx = -5;
+  s.ship.vy = 0;
+  simulateMeteors(s, 1 / 240, calm(), seeded(1));
+  assert.equal(s.hull, 2, 'even a gentle touch of the core costs hull');
+  assert.equal(s.coreHits, 1);
+  assert.ok(s.ship.vx >= CORE_EJECT - 1, 'the core throws the pilot clear');
+  s.invulnerable = 0;
+  s.ship = { ...s.ship, x: w.x + 100, y: w.y, vx: 0, vy: 0 };
+  s.shots = [{ x: w.x + 5, y: w.y, vx: -350, vy: 0, life: 0.5, radius: 2, mass: 0.02 }];
+  simulateMeteors(s, 1 / 240, calm(), seeded(1));
+  assert.equal(s.shots.length, 0, 'a round inside a core is absorbed');
+  const t = createMeteorState(seeded(2), GRAVITY),
+    core = t.wells[0],
+    rock = t.rocks[0];
+  t.rocks = [rock];
+  Object.assign(rock, { x: core.x + core.core + rock.radius - 0.5, y: core.y, vx: -60, vy: 0 });
+  rock.birth = 0;
+  simulateMeteors(t, 1 / 240, calm(), seeded(1));
+  assert.ok(rock.vx > 55, 'the rock rebounds at nearly its arrival speed');
+});
+test('meteor rocks still forming rebound off cores instead of passing through them', () => {
+  for (const level of LEVELS.map((l, i) => i + 1).filter((n) => LEVELS[n - 1].wells.length))
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = createMeteorState(seeded(seed), level);
+      s.invulnerable = 99;
+      // Check every substep while the rocks are still forming (birth lasts 1.1 s).
+      for (let i = 0; i < 240 * 1.05; i++) {
+        simulateMeteors(s, 1 / 240, calm(), seeded(seed));
+        for (const w of s.wells)
+          for (const r of s.rocks)
+            assert.ok(
+              Math.hypot(r.x - w.x, r.y - w.y) >= w.core + r.radius - 1,
+              `sector ${level} seed ${seed}: a forming rock entered a core`,
+            );
+      }
+      for (const w of s.wells)
+        for (const r of s.rocks)
+          assert.ok(
+            Math.hypot(r.x - w.x, r.y - w.y) >= w.core + r.radius - 0.5,
+            `sector ${level} seed ${seed}: a rock sits inside a core`,
+          );
+    }
+});
+test('meteor pilot can always climb away from a core it is next to', () => {
+  for (const l of LEVELS.filter((x) => x.wells.length))
+    for (const w of l.wells) {
+      const r = w.core + 15,
+        pull = (w.mu * r) / (r * r + 22 * 22) ** 1.5,
+        escape = Math.sqrt((2 * w.mu) / Math.sqrt(r * r + 22 * 22));
+      assert.ok(CORE_EJECT > escape, `${l.name.en}: ejection outruns the well`);
+      assert.ok(pull < 220, `${l.name.en}: counter-thrust can hold against the pull`);
+    }
+});
+test('meteor saves from before the gravity sectors keep working and continue into them', () => {
+  const h = harness({ seed: 3 }),
+    store = { value: GRAVITY - 1, calls: [] };
+  store.unlocked = () => store.value;
+  store.unlock = (n) => {
+    store.calls.push(n);
+    store.value = Math.max(store.value, n);
+  };
+  h.env.progress = store;
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, GRAVITY - 1);
+  assert.equal(g.getState().menu.total, LEVEL_COUNT);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().level, GRAVITY - 1);
+  assert.deepEqual(g.getState().wells, []);
+  const after = createGame({ ...h.env, progress: { unlocked: () => GRAVITY, unlock() {} } });
+  after.update(1 / 60, input([], ['Space']));
+  assert.equal(after.getState().level, GRAVITY);
+  assert.ok(after.getState().wells.length >= 1);
+  const ctx = mockContext(),
+    arcs = [];
+  ctx.arc = (x, y, r) => arcs.push({ x, y, r });
+  after.draw(ctx);
+  const well = after.getState().wells[0];
+  assert.ok(
+    arcs.some((a) => a.x === well.x && a.y === well.y && a.r === well.core),
+    'the core is drawn',
+  );
 });

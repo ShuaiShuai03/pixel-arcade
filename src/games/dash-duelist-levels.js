@@ -77,8 +77,16 @@ const level = (tier, court, name, tip, rival, ...patterns) =>
     court,
     name: Object.freeze({ en: name[0], zh: name[1] }),
     tip: Object.freeze({ en: tip[0], zh: tip[1] }),
-    rival: Object.freeze({ ...rival, patterns: Object.freeze(patterns) }),
+    rival: Object.freeze({ ...rival, patterns: Object.freeze(patterns.filter((x) => x.steps)) }),
+    pillars: Object.freeze(
+      (patterns.find((x) => x.pillars)?.pillars ?? []).map((q) => Object.freeze([...q])),
+    ),
+    dashes: patterns.find((x) => x.pillars)?.dashes ?? 3,
   });
+// Stone pillars [x, y] that block movement and shelter whatever stands behind them.
+const pillars = (...list) => Object.freeze({ pillars: list });
+// The same, in a hall that allows only `dashes` dash charges.
+const hall = (dashes, ...list) => Object.freeze({ pillars: list, dashes });
 
 export const LEVELS = Object.freeze([
   // Teaching: one new idea at a time.
@@ -322,6 +330,137 @@ export const LEVELS = Object.freeze([
     pattern(1.2, step('cut', 0.65), step('cut', 0.65), step('sweep', 0.8)),
     pattern(1.2, step('bigSweep', 0.9), step('cut', 0.7), step('cut', 0.7)),
     pattern(1.2, step('sweep', 0.8), step('cut', 0.7), step('cut', 0.7)),
+  ),
+  // Pillars: stone columns block movement and stop every shape at their edge.
+  level(
+    'teach',
+    3,
+    ['Pillar Cover', '石柱掩护'],
+    [
+      'A pillar stops attacks: the dark floor behind it is safe. Step behind it, then strike when OPEN.',
+      '石柱能挡住攻击：柱后的暗色地面是安全的。躲到柱后，破绽时再出招。',
+    ],
+    { id: 'mira', hp: 5, speed: 78, trigger: 84, gap: 1.1 },
+    pattern(1.3, step('thrust', 1)),
+    pillars([240, 120], [240, 216]),
+  ),
+  level(
+    'teach',
+    3,
+    ['Charge Shelter', '冲锋掩体'],
+    [
+      'Only one dash here. A heavy charge stops at a pillar too: hide behind one instead.',
+      '这里只有一次闪身。重击冲锋同样会被石柱挡住：躲到柱后吧。',
+    ],
+    { id: 'mira', hp: 6, speed: 82, trigger: 84, gap: 1 },
+    pattern(1.4, step('charge', 1.05)),
+    pattern(1.1, step('thrust', 0.95)),
+    hall(1, [200, 168], [320, 110], [320, 226]),
+  ),
+  level(
+    'teach',
+    3,
+    ['Ring Shadow', '环影'],
+    [
+      'A ring sweep reaches all round Kade, but not past a pillar. Fight close to a column.',
+      '环形横扫覆盖凯德四周，但越不过石柱。贴着石柱作战。',
+    ],
+    { id: 'kade', hp: 6, speed: 88, trigger: 50, gap: 1 },
+    pattern(1.2, step('sweep', 1.1)),
+    pattern(1, step('cut', 1)),
+    pillars([170, 130], [310, 206]),
+  ),
+  level(
+    'teach',
+    3,
+    ['Slash Columns', '斩击石廊'],
+    [
+      "Reed's slashes chain. A pillar beside you blocks one; sidestep or dash the next.",
+      '芦苇的斩击会连发。身边的石柱能挡下一击，下一击要侧移或闪身。',
+    ],
+    { id: 'reed', hp: 7, speed: 88, trigger: 48, gap: 0.9 },
+    pattern(1.2, step('slash', 0.9), step('slash', 0.9)),
+    pattern(1, step('slash', 0.85)),
+    pillars([150, 110], [250, 168], [350, 226]),
+  ),
+  level(
+    'teach',
+    3,
+    ['Colonnade', '石柱长廊'],
+    [
+      'Four pillars, two dashes. Lanes and charges stop at pillars; Mira walks round for a line.',
+      '四根石柱，两次闪身。突刺和冲锋会被石柱挡住；米拉会绕行寻找角度。',
+    ],
+    { id: 'mira', hp: 7, speed: 88, trigger: 84, gap: 0.9 },
+    pattern(1.2, step('thrust', 0.85), step('charge', 1)),
+    pattern(1, step('thrust', 0.85), step('thrust', 0.85)),
+    hall(2, [180, 116], [180, 220], [300, 116], [300, 220]),
+  ),
+  level(
+    'master',
+    3,
+    ['Pillar Rush', '石柱急袭'],
+    [
+      'Mastery: one dash, fast thrusts and heavy charges. Keep a pillar close for the charge.',
+      '精通：只有一次闪身，还有快速突刺和重击冲锋。冲锋时要靠近石柱。',
+    ],
+    { id: 'mira', hp: 8, speed: 100, trigger: 84, gap: 0.7 },
+    pattern(1.3, step('charge', 0.95), step('thrust', 0.6)),
+    pattern(1.1, step('thrust', 0.7), step('thrust', 0.7)),
+    hall(1, [170, 130], [300, 206], [330, 110]),
+  ),
+  level(
+    'master',
+    3,
+    ['Stone Whirl', '石间旋风'],
+    [
+      'Mastery: Kade chains cuts into a heavy ring. Only a pillar or a dash beats the big ring.',
+      '精通：凯德连劈接重击巨环。只有石柱或闪身能躲过巨环。',
+    ],
+    { id: 'kade', hp: 8, speed: 104, trigger: 50, gap: 0.65 },
+    pattern(1.4, step('cut', 0.6), step('cut', 0.6), step('bigSweep', 0.9)),
+    pattern(1.3, step('sweep', 0.7), step('cut', 0.6)),
+    hall(2, [200, 120], [280, 216]),
+  ),
+  level(
+    'master',
+    3,
+    ['Reed Among Stones', '石林芦苇'],
+    [
+      'Mastery: quick triple slashes, rings and two dashes. A ring finds a gap round pillars.',
+      '精通：快速三连斩、环扫，只有两次闪身。环扫会绕过石柱找到空隙。',
+    ],
+    { id: 'reed', hp: 8, speed: 102, trigger: 48, gap: 0.65 },
+    pattern(1.4, step('slash', 0.55), step('slash', 0.55), step('slash', 0.55)),
+    pattern(1.3, step('slash', 0.55), step('sweep', 0.65)),
+    hall(2, [170, 168], [260, 110], [260, 226], [360, 168]),
+  ),
+  level(
+    'master',
+    3,
+    ['Heavy Colonnade', '重击石廊'],
+    [
+      'Mastery: twin heavy charges and two dashes. Shelter or sidestep, keep a dash spare.',
+      '精通：双重击冲锋，只有两次闪身。躲到柱后或侧移，留一次闪身备用。',
+    ],
+    { id: 'mira', hp: 8, speed: 104, trigger: 84, gap: 0.65 },
+    pattern(1.4, step('charge', 0.95), step('thrust', 0.55), step('charge', 0.95)),
+    pattern(1.2, step('thrust', 0.55), step('cut', 0.55)),
+    hall(2, [150, 120], [240, 216], [330, 120]),
+  ),
+  level(
+    'master',
+    3,
+    ['Hall of Pillars', '石柱大殿'],
+    [
+      'Finale: Kade with every heavy, two dashes, four pillars. Shelter, sidestep, dash, strike.',
+      '终章：凯德使出全部重击，你只有两次闪身和四根石柱。掩护、侧移、闪身、出招。',
+    ],
+    { id: 'kade', hp: 8, speed: 108, trigger: 52, gap: 0.65 },
+    pattern(1.35, step('cut', 0.65), step('bigSweep', 0.95), step('cut', 0.65)),
+    pattern(1.35, step('sweep', 0.75), step('cut', 0.65), step('cut', 0.65)),
+    pattern(1.35, step('bigSweep', 0.95), step('sweep', 0.75)),
+    hall(2, [170, 116], [170, 220], [310, 116], [310, 220]),
   ),
 ]);
 export const LEVEL_COUNT = LEVELS.length;

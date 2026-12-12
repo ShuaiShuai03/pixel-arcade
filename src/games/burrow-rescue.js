@@ -2,7 +2,7 @@ import { clamp } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './burrow-rescue-levels.js';
 import { RULES, actorPos, drainRate, levelOf, playerRect } from './burrow-rescue-map.js';
 import { advance, newState } from './burrow-rescue-sim.js';
-import { buildStatus, objectiveOf, shownPrompt, warnings } from './burrow-rescue-view.js';
+import { blastsOf, buildStatus, objectiveOf, shownPrompt, warnings } from './burrow-rescue-view.js';
 import { drawBurrow } from './burrow-rescue-draw.js';
 import { MENU_COLUMNS, drawMenu, menuTarget } from './burrow-rescue-menu.js';
 
@@ -15,12 +15,18 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Dig tunnels, wake stranded miners and lead them to the lift through twenty mine levels. Space digs the earth you face. Four dug tiles in a row (three in loose soil) crack and collapse when the countdown ends: press X on a dug tile to place a beam and split the tunnel. Air drains underground and refills at the surface or from tanks. X also wakes a miner beside you. Stand on the lift while they walk to it. Pick a level on the select screen and continue where you left off.',
-    zh: '挖掘隧道，唤醒被困矿工，并在二十个矿区关卡中带他们回到升降梯。空格键挖开面前的泥土。连续挖出4格隧道（松软土为3格）会出现裂缝，倒计时结束后坍塌：在挖出的格子上按X放置支架即可分段。氧气在地下持续下降，在地面或氧气罐处补充。X也可唤醒身边的矿工。矿工走向升降梯时请站在梯上等候。可在选择界面挑选关卡，并从上次进度继续。',
+    en: 'Dig tunnels, wake stranded miners and lead them to the lift through thirty mine levels. Space digs the earth you face. Four dug tiles in a row (three in loose soil) crack and collapse when the countdown ends: press X on a dug tile to place a beam and split the tunnel. Air drains underground and refills at the surface or from tanks. In the deepest mines, Space at rock lights a blasting charge: step two tiles away before it shatters the rock. Charges restock at the lift. X also wakes a miner beside you. Stand on the lift while they walk to it. Pick a level on the select screen and continue where you left off.',
+    zh: '挖掘隧道，唤醒被困矿工，并在三十个矿区关卡中带他们回到升降梯。空格键挖开面前的泥土。连续挖出4格隧道（松软土为3格）会出现裂缝，倒计时结束后坍塌：在挖出的格子上按X放置支架即可分段。氧气在地下持续下降，在地面或氧气罐处补充。在最深的矿井里，面向岩石按空格可点燃炸药：在它炸碎岩石前退开两格。炸药在升降梯补充。X也可唤醒身边的矿工。矿工走向升降梯时请站在梯上等候。可在选择界面挑选关卡，并从上次进度继续。',
   },
   keys: [
     { label: { en: 'Move / face', zh: '移动 / 转向' }, keys: 'WASD / Arrows' },
-    { label: { en: 'Dig the earth you face', zh: '挖掘面前的泥土' }, keys: 'Space' },
+    {
+      label: {
+        en: 'Dig the earth you face / light a charge at rock',
+        zh: '挖掘面前的泥土 / 对岩石点燃炸药',
+      },
+      keys: 'Space',
+    },
     { label: { en: 'Place a beam / wake a miner', zh: '放置支架 / 唤醒矿工' }, keys: 'X' },
     {
       label: { en: 'Level select', zh: '选择关卡' },
@@ -32,7 +38,7 @@ export const meta = {
     ['ArrowUp', 'Up', '上', 'left'],
     ['ArrowDown', 'Down', '下', 'left'],
     ['ArrowRight', 'Right', '右', 'left'],
-    ['Space', 'Dig', '挖掘', 'right'],
+    ['Space', 'Dig / Blast', '挖掘 / 爆破', 'right'],
     ['KeyX', 'Beam / Guide', '支架 / 带人', 'right'],
   ].map(([code, en, zh, side]) => ({ code, side, label: { en, zh } })),
 };
@@ -87,8 +93,8 @@ export function createGame(env) {
       score: s.score,
       message: won
         ? env.t(
-            'All twenty mine levels are clear. Every miner is home!',
-            '二十个矿区关卡全部通关，矿工们都平安回家了！',
+            'All thirty mine levels are clear. Every miner is home!',
+            '三十个矿区关卡全部通关，矿工们都平安回家了！',
           )
         : env.t(
             `The mine took your last life on level ${s.level + 1}. Brace and watch your air.`,
@@ -146,6 +152,9 @@ export function createGame(env) {
         oxygenDrain: drainRate(s),
         beams: s.beams,
         beamsMax: level.beams,
+        charges: s.charges,
+        chargesMax: level.charges ?? 0,
+        blasts: blastsOf(s),
         fuse: level.fuse,
         lift: { ...s.lift },
         tiles: s.grid.map((row) => row.join('')),

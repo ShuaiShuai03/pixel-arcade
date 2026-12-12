@@ -3,6 +3,7 @@ import { EPS, STEP, LIMIT, thrust, fireRound, separateHulls } from './sky-raider
 import { resolveProjectileStep } from './sky-raiders-step.js';
 import { makeEnemy, makeCarrier, steerEnemy, enemyAttack } from './sky-raiders-ai.js';
 import { scheduleHazards, stepHazards } from './sky-raiders-hazards.js';
+import { scheduleMines, shootMines, stepMines } from './sky-raiders-mines.js';
 import { SECTORS, SECTOR_COUNT, sectorPower } from './sky-raiders-sectors.js';
 import { endMessage } from './sky-raiders-text.js';
 import { MENU_COLUMNS, menuTarget } from './sky-raiders-menu.js';
@@ -26,8 +27,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `Pilot a vector-thrust interceptor through ${SECTOR_COUNT} sectors and destroy each carrier. Hold Fire and let the cannon cool when hot. Flashing lanes and columns strike where you were, so keep moving. Break marked turrets before armored cores. Your three interception charges expand at a visible finite speed; use them before rounds reach you. Supply pods: W raises your cannon up to level 3, + restores a shield, K restores a charge. Progress is saved, so you can pick any cleared sector.`,
-    zh: `驾驶矢量推进截击机穿越${SECTOR_COUNT}片空域，逐一击破航母。按住射击，炮口过热时等待冷却。闪烁的横带和光柱会打击你原先所在的位置，所以要不断移动。先击破标记炮塔，再攻击装甲核心。三枚拦截弹以可见速度向外扩散，要在敌弹接近前使用。补给舱：W 将火炮升至最高3级，+ 恢复护盾，K 恢复一枚拦截弹。进度会保存，可选择任何已通关的空域。`,
+    en: `Pilot a vector-thrust interceptor through ${SECTOR_COUNT} sectors and destroy each carrier. Hold Fire and let the cannon cool when hot. Flashing lanes and columns strike where you were, so keep moving. Break marked turrets before armored cores. Later sectors drop mines: shoot one, or catch it with a charge, and its blast wipes out nearby enemy rounds, damages raiders and sets off neighbouring mines, but flying into a mine costs a shield. Your three interception charges expand at a visible finite speed; use them before rounds reach you. Supply pods: W raises your cannon up to level 3, + restores a shield, K restores a charge. Progress is saved, so you can pick any cleared sector.`,
+    zh: `驾驶矢量推进截击机穿越${SECTOR_COUNT}片空域，逐一击破航母。按住射击，炮口过热时等待冷却。闪烁的横带和光柱会打击你原先所在的位置，所以要不断移动。先击破标记炮塔，再攻击装甲核心。后期空域会投下浮雷：射击或用拦截弹引爆它，爆炸会清除附近敌弹、伤害敌机并引爆相邻浮雷，但撞上浮雷会损失护盾。三枚拦截弹以可见速度向外扩散，要在敌弹接近前使用。补给舱：W 将火炮升至最高3级，+ 恢复护盾，K 恢复一枚拦截弹。进度会保存，可选择任何已通关的空域。`,
   },
   keys: [
     {
@@ -89,6 +90,8 @@ export function createSkyState(level = 1) {
     damageCause: '',
     hazardClock: sector.hazard?.first ?? 0,
     hazardCount: 0,
+    mineClock: sector.mines?.first ?? 0,
+    mineCount: 0,
     player: {
       id: 0,
       shape: 'player',
@@ -109,6 +112,8 @@ export function createSkyState(level = 1) {
     pickups: [],
     waves: [],
     hazards: [],
+    mines: [],
+    blasts: [],
     particles: [],
     damageFlash: 0,
   };
@@ -215,6 +220,10 @@ function advanceSector(s) {
   s.hazards = [];
   s.hazardClock = sector.hazard?.first ?? 0;
   s.hazardCount = 0;
+  s.mines = [];
+  s.blasts = [];
+  s.mineClock = sector.mines?.first ?? 0;
+  s.mineCount = 0;
   s.lives = Math.min(MAX_SHIELDS, s.lives + 1);
   s.player.power = Math.max(s.player.power, sectorPower(s.level));
 }
@@ -230,12 +239,17 @@ function tick(s, h, input, env) {
     steerEnemy(e, h);
     if (e.ai || e.script) enemyAttack(s, e, h, env);
   }
+  shootMines(s, h);
   resolveProjectileStep(s, h, env, true);
   containPlayer(s.player);
   // Against the wall the pilot cannot give way, so the other hull yields.
   separateHulls([s.player, ...s.enemies], s.player);
-  if (!s.cleanup && s.transition === 0) scheduleHazards(s, env, h);
+  if (!s.cleanup && s.transition === 0) {
+    scheduleHazards(s, env, h);
+    scheduleMines(s, env, h);
+  }
   stepHazards(s, env, h);
+  stepMines(s, env, h);
   for (const e of s.enemies) e.entryWarning = e.y < 80;
   for (const p of s.pickups) p.vx *= Math.exp(-0.6 * h);
   s.pickups = s.pickups.filter((p) => !p.collected && p.life > 0 && p.y < 340);
@@ -258,6 +272,7 @@ function tick(s, h, input, env) {
   if (boss?.dead) {
     s.cleanup = true;
     s.hazards = [];
+    s.mines = [];
   }
   if (s.cleanup) {
     if (!s.bullets.some((b) => b.owner === 'enemy')) {

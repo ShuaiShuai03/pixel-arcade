@@ -2,6 +2,7 @@
 //   .  empty      a  plain (1 hit)   b  armoured (2 hits)   c  heavy (3 hits)
 //   R  reactor (1 hit; destroying it damages every nearby brick and chains into other reactors)
 //   <  >  drifting plain brick, sliding left / right      {  }  drifting armoured brick
+//   #  steel (never breaks and need not be cleared)       [  ]  drifting steel, sliding left / right
 // A drifting row holds only drifting bricks that share one direction, so rows never collide.
 import { clamp } from '../shared/utils.js';
 
@@ -14,7 +15,12 @@ const CELLS = Object.freeze({
   '>': Object.freeze({ hp: 1, kind: 'normal', drift: 1 }),
   '{': Object.freeze({ hp: 2, kind: 'normal', drift: -1 }),
   '}': Object.freeze({ hp: 2, kind: 'normal', drift: 1 }),
+  '#': Object.freeze({ hp: 1, kind: 'steel', drift: 0 }),
+  '[': Object.freeze({ hp: 1, kind: 'steel', drift: -1 }),
+  ']': Object.freeze({ hp: 1, kind: 'steel', drift: 1 }),
 });
+/** Steel deflects the ball but never breaks; a field is clear when only steel remains. */
+export const isSteel = (brick) => brick.kind === 'steel';
 const FIELD_TOP = 58;
 const BRICK_HEIGHT = 14;
 const COLUMN_PITCH = 48;
@@ -180,6 +186,77 @@ export const LEVELS = Object.freeze([
     'Everything at once: armour, reactors and two drifting rows. Break the star!',
     '一切齐聚：装甲、反应堆和两排漂移砖。击破这颗星！',
     ['cbbRRbbc', '}}}}}}}}', 'bRaaaaRb', '{{{{{{{{', 'aabccbaa'],
+  ),
+  // Steel expansion: unbreakable steel is taught alone, then remixed with every earlier idea.
+  field(
+    'Steel Beams',
+    '钢梁',
+    'Grey steel never breaks and does not need clearing. Bounce the ball off it or around it.',
+    '灰色钢块打不碎，也不用清除。让球从钢块上弹开，或绕过它。',
+    ['aaaaaaaa', 'aaaaaaaa', '.##..##.'],
+  ),
+  field(
+    'Ricochet Row',
+    '弹射横排',
+    'Steel teeth leave wide windows. Steer the ball through a window to hit the row behind.',
+    '钢齿之间留有宽窗口。把球打进窗口，击中后面那一排。',
+    ['aaaaaaaa', '#.#..#.#', 'aaaaaaaa'],
+  ),
+  field(
+    'Steel Corridors',
+    '钢铁走廊',
+    'Steel walls split the field into lanes. Each lane must be cleared from below.',
+    '钢墙把区域分成几条通道，每条都要从下方打通。',
+    ['aa#aa#aa', 'aa#aa#aa', 'aa#aa#aa', 'aa.aa.aa'],
+  ),
+  field(
+    'Shutters',
+    '活动百叶',
+    'Drifting steel shutters slide together. Wait for a window to line up, then shoot.',
+    '漂移钢板一起滑动。等窗口对准时再出球。',
+    ['aaaaaaaa', 'aaaaaaaa', '[.[.[.[.'],
+  ),
+  field(
+    'Fire Behind Steel',
+    '钢后之火',
+    'A reactor blast reaches past steel. Set off the reactors to crack bricks you cannot reach.',
+    '反应堆的爆炸能越过钢块。引爆反应堆，震碎够不着的砖块。',
+    ['aaRaaRaa', '#a#aa#a#', 'aaaaaaaa'],
+  ),
+  field(
+    'Bank Vault',
+    '金库',
+    'A steel vault with two doors in its floor. Armour and triple-hit bricks guard the reactors.',
+    '钢铁金库的底部有两扇门。装甲砖和三层砖守着反应堆。',
+    ['#cccccc#', '#bRbbRb#', '#aaaaaa#', '##.aa.##'],
+  ),
+  field(
+    'Pinball Lanes',
+    '弹珠通道',
+    'Staggered steel posts throw the ball around. Let the rebounds do the work, but watch the drop.',
+    '错落的钢柱会把球弹来弹去。让反弹替你干活，但要留意落点。',
+    ['bbbbbbbb', 'aaaaaaaa', '.#..#..#', '..#..#..'],
+  ),
+  field(
+    'Drift Gate',
+    '漂移闸门',
+    'A drifting steel gate sweeps one way while a drifting row below sweeps the other.',
+    '漂移钢闸朝一个方向滑动，下方的漂移排朝另一个方向滑动。',
+    ['cbbRRbbc', 'aaaaaaaa', ']].]].]]', '<<<<<<<<'],
+  ),
+  field(
+    'Foundry',
+    '铸造厂',
+    'Steel, reactors and a drifting armoured row share one foundry floor. Pick your openings.',
+    '钢块、反应堆和一排装甲漂移砖挤在铸造厂里，挑好突破口。',
+    ['R#bccb#R', 'aa#..#aa', '}}}}}}}}', '#a.##.a#', 'aaaaaaaa'],
+  ),
+  field(
+    'Steel Star',
+    '钢铁之星',
+    'The finale: steel, armour, triple-hit bricks, reactors, drifting rows and shutters at once.',
+    '终局：钢块、装甲、三层砖、反应堆、漂移排和活动百叶一起登场。',
+    ['c#bRRb#c', '}}}}}}}}', 'b#aRRa#b', '[.[.[.[.', 'aabccbaa'],
   ),
 ]);
 export const LEVEL_COUNT = LEVELS.length;

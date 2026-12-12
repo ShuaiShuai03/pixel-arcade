@@ -143,3 +143,38 @@ export function drawHeart(ctx, x, y, flash, tick) {
   ctx.fillStyle = '#fff4d8';
   ctx.fillRect(cx - 2, cy - 2, 4, 4);
 }
+
+/** A trellis gate across a pest lane: shut is a full wooden lattice, open is two side posts. */
+export function drawTrellis(ctx, x, y, open) {
+  ctx.fillStyle = '#5a3a1e';
+  ctx.fillRect(x + 1, y + 1, 3, TILE - 2);
+  ctx.fillRect(x + TILE - 4, y + 1, 3, TILE - 2);
+  if (open) {
+    ctx.fillStyle = '#7ad46a';
+    ctx.fillRect(x + 1, y + 1, 3, 3);
+    ctx.fillRect(x + TILE - 4, y + 1, 3, 3);
+    return;
+  }
+  ctx.fillStyle = '#8a5a2e';
+  for (let k = 0; k < 4; k++) {
+    ctx.fillRect(x + 2, y + 3 + k * 5, TILE - 4, 2);
+    ctx.fillRect(x + 4 + k * 5, y + 2, 2, TILE - 4);
+  }
+  ctx.fillStyle = '#c84a3a';
+  ctx.fillRect(x + 10, y + 10, 4, 4);
+}
+
+/** The lane lever: a post with a handle leaning to the lane it has open (A left, B right). */
+export function drawLever(ctx, x, y, openLane) {
+  ctx.fillStyle = '#3a3f48';
+  ctx.fillRect(x + 6, y + 17, 12, 5);
+  ctx.fillStyle = '#8a93a0';
+  ctx.fillRect(x + 11, y + 8, 2, 10);
+  const lean = openLane === 'a' ? -1 : 1;
+  for (let k = 0; k < 5; k++) ctx.fillRect(x + 11 + lean * k, y + 8 - k, 2, 2);
+  ctx.fillStyle = '#7ad0ff';
+  ctx.fillRect(x + 10 + lean * 5, y + 1, 4, 4);
+  ctx.fillStyle = '#e8f4ff';
+  ctx.fillRect(x + 3, y + 2, 2, 2);
+  ctx.fillRect(x + 19, y + 2, 2, 2);
+}

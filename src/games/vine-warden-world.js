@@ -17,6 +17,7 @@ import {
 import { LEVELS, LEVEL_COUNT } from './vine-warden-levels.js';
 import { claims, nextStep } from './vine-warden-route.js';
 import { refreshPrompt } from './vine-warden-prompts.js';
+import { flipLever, readLanes } from './vine-warden-lanes.js';
 
 function say(s, en, zh) {
   s.message = { en, zh, ttl: RULES.messageTicks };
@@ -38,13 +39,18 @@ export function loadLevel(s, level) {
   s.gates = [];
   s.heart = { c: 0, r: 0 };
   s.usefulSoil = [];
+  // Soil beside either lane is useful, whichever lane the lever has open.
+  const laneSoil = (c, r) =>
+    [-1, 0, 1].some((dr) => [-1, 0, 1].some((dc) => 'ab'.includes(tileAt(s, c + dc, r + dr))));
   s.grid.forEach((row, r) =>
     row.forEach((ch, c) => {
       if (ch === 'G') s.gates.push({ c, r });
       if (ch === 'h') s.heart = { c, r };
-      if (ch === 's' && rootTilesAt(s, c, r).length) s.usefulSoil.push({ c, r });
+      if (ch === 's' && (rootTilesAt(s, c, r).length || laneSoil(c, r)))
+        s.usefulSoil.push({ c, r });
     }),
   );
+  readLanes(s);
   Object.assign(s, {
     seeds: def.seeds,
     health: def.health,
@@ -82,7 +88,7 @@ export function newState(level = 1) {
     acc: 0,
     nextId: 1,
     message: null,
-    stats: { planted: 0, harvested: 0, caught: 0, leaked: 0 },
+    stats: { planted: 0, harvested: 0, caught: 0, leaked: 0, flips: 0 },
   };
   loadLevel(s, level);
   return s;
@@ -115,6 +121,15 @@ function plantSeed(s, emit) {
 
 function harvest(s, emit) {
   const { c, r } = facingOf(s.player);
+  if (tileAt(s, c, r) === 'L') {
+    flipLever(s);
+    s.player.act = 14;
+    s.stats.flips++;
+    const lane = s.openLane.toUpperCase();
+    say(s, `Lever: lane ${lane} open`, `拉杆：${lane}道已打开`);
+    emit('move');
+    return;
+  }
   const plant = plantAt(s, c, r);
   if (!plant) return say(s, 'Nothing to harvest there', '这里没有可收获的植物');
   if (stageOf(plant) < 3) {
@@ -164,7 +179,7 @@ function tickPlayer(s, dir, emit) {
   }
   const { c, r } = facingOf(p);
   const ch = tileAt(s, c, r);
-  if (ch === '#' || ch === 'h' || plantAt(s, c, r)) return;
+  if (ch === '#' || ch === 'h' || ch === 'L' || plantAt(s, c, r)) return;
   p.from = { c: p.c, r: p.r };
   p.c = c;
   p.r = r;

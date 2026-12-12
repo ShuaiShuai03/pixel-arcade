@@ -73,6 +73,7 @@ export const THEMES = deepFreeze([
 
 // Cover layouts are 19 columns by 6 rows of 22 px tiles on a 24 px pitch.
 //   column c sits at x = 12 + 24c, row r at y = 100 + 24r.  b brick (two hits)   s steel (solid)
+//   p ricochet plate: solid steel whose faces bounce shells instead of stopping them
 const GRID_X = 12;
 const GRID_Y = 100;
 const PITCH = 24;
@@ -533,7 +534,7 @@ const DEFS = [
   },
   {
     name: ['Bastion Prime', '堡垒核心'],
-    tip: ['The last field. Spend rounds only on sure hits.', '最后一战，只在有把握时开火。'],
+    tip: ['The old keep. Spend rounds only on sure hits.', '古老的要塞，只在有把握时开火。'],
     theme: 5,
     cover: [
       '...................',
@@ -550,6 +551,217 @@ const DEFS = [
     live: 3,
     gap: 2.9,
   },
+  {
+    name: ['Ricochet Yard', '弹板场'],
+    tip: [
+      'Plates bounce shells. Bank shots off their faces.',
+      '弹板会反弹炮弹，借它的侧面折射打击。',
+    ],
+    theme: 2,
+    cover: [
+      '...................',
+      '...p...........p...',
+      '...................',
+      '..bb.p.......p.bb..',
+      '...................',
+      '.....b.......b.....',
+    ],
+    roster: 'r1 r3 g2 s0 s4 h2 h1 r2 g0',
+    ammo: 4.4,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Mirror Court', '镜面庭'],
+    tip: [
+      'Plates block enemy fire: hide behind one, then step out.',
+      '弹板也会挡住敌方炮弹：躲在它后面，再侧身出击。',
+    ],
+    theme: 0,
+    cover: [
+      '...................',
+      '.p.bb.........bb.p.',
+      '...................',
+      '....p.........p....',
+      '...................',
+      '..bb...........bb..',
+    ],
+    roster: 'g0 g4 r2 h2+ s1 s3 r1 r3 g2',
+    ammo: 4.3,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Bank Shot Alley', '折射巷'],
+    tip: [
+      'Gunners hold the middle. Bounce shots off the side plates.',
+      '炮手守在中路，借左右弹板反弹打击。',
+    ],
+    theme: 1,
+    cover: [
+      '...................',
+      '..sss.........sss..',
+      '..p.............p..',
+      '.......b...b.......',
+      '....p.........p....',
+      '...................',
+    ],
+    roster: 'g1 g3 h2 r0 r4 s2 h2 r1 s3',
+    ammo: 4.2,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Echo Foundry', '回声铸厂'],
+    tip: [
+      'Your own ricochet can hit you. Mind the angle.',
+      '你自己的反弹炮弹也会击中你，注意角度。',
+    ],
+    theme: 1,
+    cover: [
+      '...................',
+      '.pp...b.....b...pp.',
+      '...................',
+      '...b.p.......p.b...',
+      '...................',
+      '.b...............b.',
+    ],
+    roster: 'h2 s0 s4 g1 g3 r2 r1 r3 h2',
+    ammo: 4.1,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Pinball Works', '弹球工坊'],
+    tip: ['Plates line the road. Heavies take two hits.', '道路两旁布满弹板，重型车要两发。'],
+    theme: 3,
+    cover: [
+      '...................',
+      '.p.p.p.......p.p.p.',
+      '...................',
+      '...bbp.......pbb...',
+      '...................',
+      '..p.............p..',
+    ],
+    roster: 'h1 h3 g0 g4 s2 r2 s1 s3 r0',
+    ammo: 4.0,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Deflector Line', '偏转线'],
+    tip: ['Scouts weave between plates. Lead them.', '侦察车在弹板间穿行，提前瞄准。'],
+    theme: 4,
+    cover: [
+      '...................',
+      '..b..p.......p..b..',
+      '.....b.......b.....',
+      '.bb.............bb.',
+      '.p...............p.',
+      '...................',
+    ],
+    roster: 's0 s4 s1 s3 h2+ g2 r1 r3 g0',
+    ammo: 4.0,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Shatter Hall', '碎镜厅'],
+    tip: [
+      'Brick and plates mix. Break bricks, bank off plates.',
+      '砖墙与弹板交错：打碎砖墙，借弹板打出角度。',
+    ],
+    theme: 2,
+    cover: [
+      '...................',
+      '.bpb.bb.....bb.bpb.',
+      '...................',
+      '..p..b.......b..p..',
+      '.......b...b.......',
+      '..b.............b..',
+    ],
+    roster: 'g0 g4 h2+ s1 s3 r2 r0 r4 h1',
+    ammo: 3.9,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Glass Fortress', '玻璃要塞'],
+    tip: [
+      'Armored heavies take three hits: bank shots off plates.',
+      '加厚的重型车要三发才击毁，借弹板打出角度。',
+    ],
+    theme: 5,
+    cover: [
+      '...................',
+      '.ss.p.s.....s.p.ss.',
+      '...................',
+      '...p.b.......b.p...',
+      '.s...............s.',
+      '.....b.......b.....',
+    ],
+    roster: 'h2+ h1+ s0 s4 g2 r1 r3 g0',
+    ammo: 3.9,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Ricochet Siege', '反弹围城'],
+    tip: ['Raiders charge through the plates. Hold the beacon.', '突袭车穿过弹板冲锋，守住信标。'],
+    theme: 3,
+    cover: [
+      '...................',
+      '.p.bb.p.....p.bb.p.',
+      '.....p.......p.....',
+      '...b...........b...',
+      '.p...b.......b...p.',
+      '...................',
+    ],
+    roster: 'r0 r4 r1 r3 h2+ g2 s0 s4 h2 r2',
+    ammo: 3.8,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
+  {
+    name: ['Mirror Bastion', '镜面堡垒'],
+    tip: [
+      'The last field: plates, steel and every kind of tank.',
+      '最后一战：弹板、钢墙和所有车型。',
+    ],
+    theme: 5,
+    cover: [
+      '...................',
+      '.sp.b.s.bbb.s.b.ps.',
+      '.p...............p.',
+      '...b.p.......p.b...',
+      '.s.b...........b.s.',
+      '..b.............b..',
+    ],
+    roster: 'h2+ h2+ s0 s4 g1 g3 r1 r3 s2 r2 g2',
+    ammo: 3.8,
+    speed: 1.02,
+    rate: 1.13,
+    live: 3,
+    gap: 2.9,
+  },
 ];
 
 function parseCover(n, rows) {
@@ -559,7 +771,7 @@ function parseCover(n, rows) {
   rows.forEach((row, r) =>
     [...row].forEach((ch, c) => {
       if (ch === '.') return;
-      if (ch !== 'b' && ch !== 's') throw new Error(`Field ${n} has unknown cover "${ch}"`);
+      if (!'bsp'.includes(ch)) throw new Error(`Field ${n} has unknown cover "${ch}"`);
       const x = GRID_X + c * PITCH,
         y = GRID_Y + r * PITCH;
       tiles.push({
@@ -568,8 +780,9 @@ function parseCover(n, rows) {
         y,
         w: TILE,
         h: TILE,
-        hp: ch === 's' ? null : 2,
-        steel: ch === 's',
+        hp: ch === 'b' ? 2 : null,
+        steel: ch !== 'b',
+        ...(ch === 'p' ? { plate: true } : {}),
       });
     }),
   );

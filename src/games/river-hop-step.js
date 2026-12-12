@@ -7,6 +7,8 @@ import {
   TURTLE_WARN,
   TURTLE_DIVE,
   TURTLE_CYCLE,
+  STONE_HOLD,
+  STONE_UNDER,
   ferryX,
   ferryV,
   riverLanes,
@@ -36,6 +38,7 @@ const freshFrog = () => ({
   hop: null,
   pose: 'idle',
   support: null,
+  stoneFrom: null,
 });
 export function createRiverState(level = 1) {
   const start = clampLevel(level);
@@ -137,7 +140,7 @@ export function riverSupport(s, f = s.frog) {
       return { kind: 'home', home: n, vx: 0, rects: [homeRect(n)] };
   for (const lane of s.lanes) {
     if (!lane.water || turtleState(lane, s.time) === 'down') continue;
-    const rects = lane.objects.map((o) => deck(lane, o));
+    const rects = lane.objects.filter((o) => !o.under).map((o) => deck(lane, o));
     if (feet.every((foot) => containingInterval(rects, foot)))
       return { kind: lane.kind, row: lane.row, lane, vx: laneVelocity(lane, s.time), rects };
   }
@@ -314,7 +317,8 @@ function recordImpulse(s, source, before, after) {
   };
 }
 function launch(s, command, support) {
-  const f = s.frog;
+  const f = s.frog,
+    stone = standingStone(s);
   if (
     (command.dx < 0 && f.x <= MIN_X + EPS) ||
     (command.dx > 0 && f.x >= MAX_X - EPS) ||
@@ -331,6 +335,8 @@ function launch(s, command, support) {
   f.vy = (command.dy * ROW) / FLIGHT;
   f.vz = JUMP;
   f.grounded = false;
+  // A sideways hop along a stone does not reset it: its sinking clock keeps running.
+  f.stoneFrom = command.dy === 0 ? (stone?.id ?? null) : null;
   f.hop = { dx: command.dx, dy: command.dy, age: 0 };
   f.support = null;
   f.pose = 'takeoff';
@@ -366,6 +372,79 @@ function nextDive(s, dt) {
     }
   return next;
 }
+/** The stepping stone carrying the frog right now, if any: its weight is what sinks it. */
+export function standingStone(s) {
+  const f = s.frog;
+  if (!f.grounded || s.spawnDelay > 0 || s.transition > 0 || s.phase !== 'playing') return null;
+  const lane = s.lanes.find((l) => l.kind === 'stones' && l.row === f.row);
+  if (!lane) return null;
+  const feet = riverFeet(f);
+  return (
+    lane.objects.find(
+      (o) => !o.under && feet.every((foot) => containingInterval([deck(lane, o)], foot)),
+    ) ?? null
+  );
+}
+/** The stone whose clock is running: the one under the frog, or the one it is hopping along. */
+function loadedStone(s) {
+  const f = s.frog;
+  if (f.grounded || f.stoneFrom === null || s.spawnDelay > 0 || s.transition > 0)
+    return standingStone(s);
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones') {
+      const o = lane.objects.find((x) => x.id === f.stoneFrom && !x.under);
+      if (o) return o;
+    }
+  return null;
+}
+/** Next moment a loaded stone goes under or a sunken stone resurfaces. */
+function nextStone(s, dt) {
+  const carrying = loadedStone(s);
+  let next = null;
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones')
+      for (const o of lane.objects) {
+        const t = o.under > 0 ? o.under : o === carrying ? STONE_HOLD - o.load : null;
+        if (t !== null && t >= -EPS && t <= dt + EPS && (next === null || t < next))
+          next = Math.max(0, t);
+      }
+  return next;
+}
+/**
+ * A stone loads while weighted, and its clock keeps running through a sideways hop along it; it
+ * bobs back up once the frog settles anywhere else, and rises again after sinking.
+ */
+function settleStones(s, h) {
+  const carrying = loadedStone(s);
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones')
+      for (const o of lane.objects) {
+        if (o.under > 0) {
+          o.under = o.under - h <= EPS ? 0 : o.under - h;
+          o.load = 0;
+        } else if (o === carrying) o.load = Math.min(STONE_HOLD, o.load + h);
+        else o.load = 0;
+      }
+}
+function sinkLoadedStones(s) {
+  let sunk = false;
+  for (const lane of s.lanes)
+    if (lane.kind === 'stones')
+      for (const o of lane.objects)
+        if (!o.under && o.load >= STONE_HOLD - EPS) {
+          o.under = STONE_UNDER;
+          o.load = 0;
+          sunk = true;
+          s.ripples.push({
+            x: o.x + o.w / 2,
+            y: TOP + lane.row * ROW + 14,
+            life: 0.55,
+            type: 'water',
+          });
+          if (s.ripples.length > 12) s.ripples.shift();
+        }
+  return sunk;
+}
 function nextWrap(s, dt) {
   let next = null;
   for (const lane of s.lanes)
@@ -380,6 +459,7 @@ function nextWrap(s, dt) {
 }
 function advance(s, h, vx = 0, vy = 0, air = false, ax = 0, ay = 0, ferry = null) {
   const end = s.time + h;
+  settleStones(s, h);
   for (const lane of s.lanes)
     for (const o of lane.objects) {
       if (lane.kind === 'ferry') o.x = ferryX(lane, end);
@@ -513,12 +593,13 @@ function tick(s, h, held) {
       traffic = trafficTime(s, vx, vy, ax, ay, remaining),
       loss = support ? surfaceLoss(s, support, vx, remaining) : null,
       dive = nextDive(s, remaining),
+      stone = nextStone(s, remaining),
       wrap = nextWrap(s, remaining),
       timeout = Math.max(0, s.timeLeft),
       wallX = wallTime(f.x, vx, ax, MIN_X, MAX_X, remaining),
       wallY = wallTime(f.y, vy, ay, center(0), center(9), remaining);
     let t = remaining;
-    for (const event of [landing, traffic, loss, dive, wrap, timeout, wallX, wallY])
+    for (const event of [landing, traffic, loss, dive, stone, wrap, timeout, wallX, wallY])
       if (event !== null && event >= -EPS && event < t) t = Math.max(0, event);
     advance(s, t, vx, vy, air, ax, ay, support?.kind === 'ferry' ? support.lane : null);
     remaining -= t;
@@ -541,6 +622,13 @@ function tick(s, h, held) {
       hurt(s, 'water');
       continue;
     }
+    if (at(stone)) {
+      const sunk = sinkLoadedStones(s);
+      if (sunk && f.grounded && !riverSupport(s)) {
+        hurt(s, 'sunk');
+        continue;
+      }
+    }
     if (at(landing)) {
       const landingVelocity = { vx: f.vx, vy: f.vy, vz: f.vz };
       f.z = 0;
@@ -549,7 +637,10 @@ function tick(s, h, held) {
       f.hop = null;
       support = riverSupport(s);
       if (!support) {
-        hurt(s, 'water');
+        const sank = s.lanes.some(
+          (l) => l.kind === 'stones' && l.objects.some((o) => o.id === f.stoneFrom && o.under > 0),
+        );
+        hurt(s, sank ? 'sunk' : 'water');
         continue;
       }
       const before = landingVelocity;

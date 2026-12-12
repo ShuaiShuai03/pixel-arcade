@@ -4,7 +4,9 @@ import { createGame, meta } from '../src/games/minefield.js';
 import { LEVELS, LEVEL_COUNT, levelOf, planOf, tipOf } from '../src/games/minefield-levels.js';
 import {
   certifiedField,
+  clueCells,
   createField,
+  crossCells,
   deductionSolves,
   neighbors,
   openingCells,
@@ -40,9 +42,9 @@ function scene(level, seed = 1) {
   return { h, g, field: certifiedField(planOf(level), first, seeded(seed)) };
 }
 
-test('meta describes a 20-field game and every touch control maps to a handled key', () => {
+test('meta describes a 30-field game and every touch control maps to a handled key', () => {
   assert.equal(meta.id, 'minefield');
-  assert.match(meta.description.en, /20 fields/);
+  assert.match(meta.description.en, /30 fields/);
   const handled = ['KeyV', 'KeyI', 'KeyH', 'Space', 'KeyF', 'KeyC', 'KeyX', 'Enter'];
   assert.deepEqual(meta.touchControls.map((c) => c.code).sort(), handled.sort());
 });
@@ -438,4 +440,63 @@ test('a failure while building a field leaves the board unopened with an explana
   assert.equal(g.getState().started, false);
   assert.match(g.getState().notice.en, /failed to start/);
   assert.equal(g.getState().phase, 'playing');
+});
+
+// Cross sensors ----------------------------------------------------------------------------------
+test('a cross sensor counts two tiles straight out in four directions and nothing diagonal', () => {
+  assert.deepEqual(crossCells(12, 5, 5), [2, 7, 10, 11, 13, 14, 17, 22]);
+  assert.deepEqual(crossCells(0, 5, 5), [1, 2, 5, 10]);
+  assert.deepEqual(crossCells(-1, 5, 5), []);
+  assert.deepEqual(clueCells(12, 5, 5, null), neighbors(12, 5, 5));
+  const cross = Array(25).fill(false);
+  cross[12] = true;
+  assert.deepEqual(clueCells(12, 5, 5, cross), crossCells(12, 5, 5));
+  const plan = { w: 5, h: 5, mask: Array(25).fill(true), cross, count: 0, regions: [] };
+  const f = createField({ ...plan, count: 4 }, 0, () => 0);
+  assert.equal(f.cross[12], true);
+  const counted = crossCells(12, 5, 5).filter((i) => f.mines[i]).length;
+  assert.equal(f.numbers[12], counted);
+  assert.ok(Object.isFrozen(f.cross));
+});
+
+test('cross fields flood, prove and certify through the cross, and old fields have none', () => {
+  for (let n = 1; n <= 20; n++) assert.ok(planOf(n).cross.every((c) => !c));
+  for (const n of [21, 26, 30]) {
+    const plan = planOf(n),
+      first = plan.mask.indexOf(true, Math.floor(plan.h / 2) * plan.w + 2),
+      f = certifiedField(plan, first, seeded(n));
+    assert.ok(deductionSolves(f));
+    for (let i = 0; i < f.mines.length; i++)
+      if (f.mask[i] && f.cross[i])
+        assert.equal(f.numbers[i], crossCells(i, f.w, f.h).filter((c) => f.mines[c]).length);
+    const zero = f.numbers.findIndex((v, i) => v === 0 && f.cross[i] && f.mask[i] && !f.mines[i]);
+    if (zero >= 0) {
+      const none = Array(f.w * f.h).fill(false),
+        area = revealCells(f, none, none, zero);
+      for (const c of crossCells(zero, f.w, f.h)) if (f.mask[c]) assert.ok(area.includes(c));
+    }
+    const shown = openingCells(f),
+      d = deduceVisible(f, shown);
+    assert.ok(d.safe.every((i) => !f.mines[i]) && d.mines.every((i) => f.mines[i]));
+  }
+});
+
+test('inspecting a cross clue names it, and C chords across the cross', () => {
+  const { g } = scene(21, 3),
+    s = g.getState(),
+    i = s.revealed.findIndex((open, n) => open && s.cross[n] && s.numbers[n] > 0);
+  assert.ok(i >= 0, 'the opening shows a numbered cross clue');
+  for (let guard = 0; guard < 80 && g.getState().cursor !== i; guard++) {
+    const c = g.getState().cursor,
+      dx = (i % s.width) - (c % s.width),
+      dy = Math.floor(i / s.width) - Math.floor(c / s.width);
+    key(g, dy ? (dy > 0 ? 'ArrowDown' : 'ArrowUp') : dx > 0 ? 'ArrowRight' : 'ArrowLeft');
+    for (let k = 0; k < 20; k++) g.update(1 / 60, input());
+  }
+  assert.equal(g.getState().cursor, i);
+  key(g, 'KeyI');
+  assert.match(g.getState().notice.en, / cross: clue /);
+  assert.match(g.getState().notice.zh, /十字：线索/);
+  key(g, 'KeyC');
+  assert.match(g.getState().notice.en, /Chord needs \d+ flags here/);
 });

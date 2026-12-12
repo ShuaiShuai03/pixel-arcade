@@ -1,11 +1,16 @@
 // The bottom-band prompt and the status line: what to do next, in both languages.
 import { GROW_TICKS, RULES, isIdle, plantAt, secs, stageOf } from './vine-warden-core.js';
 import { isBare } from './vine-warden-route.js';
+import { flipHelps } from './vine-warden-lanes.js';
 
 export const PROMPTS = Object.freeze({
   tip: Object.freeze(['', '']),
   plant: Object.freeze(['Space: plant on soil beside the path', '空格：在虫道旁的泥土上播种']),
   harvestNone: Object.freeze(['No seeds: X harvests a grown plant', '没有种子：X收获盛开的植物']),
+  lever: Object.freeze([
+    'X at the lever: send pests past live roots',
+    '在拉杆前按X：把害虫引向有根的路',
+  ]),
   bare: Object.freeze(['A bare lane! Space plants beside it', '有条道没设防！空格在旁边播种']),
   harvestIdle: Object.freeze([
     'No seeds: X harvests an unused full bloom',
@@ -22,7 +27,7 @@ export const PROMPTS = Object.freeze({
   hold: Object.freeze(['Roots hold pests: wait, then X harvests', '根正抓着害虫：稍等，再按X收获']),
   wait: Object.freeze(['Plants are growing: bloom in {n}s', '植物成长中：{n}秒后盛开']),
   saved: Object.freeze(['Level cleared! Next garden in {n}s', '本关通关！{n}秒后进入下一关']),
-  won: Object.freeze(['All twenty gardens are safe!', '二十个花圃都守住了！']),
+  won: Object.freeze(['All thirty gardens are safe!', '三十个花圃都守住了！']),
   lost: Object.freeze(['The garden bloom was overrun', '花圃之心被害虫占领了']),
 });
 
@@ -30,6 +35,7 @@ function promptKey(s) {
   if (s.phase !== 'playing') return s.phase;
   if (s.clear > 0) return 'saved';
   if (s.levelTicks < RULES.tipTicks && !s.plants.length) return 'tip';
+  if (flipHelps(s)) return 'lever';
   const grown = s.plants.some((p) => stageOf(p) === 3 && p.grip === null);
   if (s.seeds > 0 && s.usefulSoil.some((t) => !plantAt(s, t.c, t.r))) {
     return s.invaders.some((v) => isBare(s, v)) ? 'bare' : 'plant';

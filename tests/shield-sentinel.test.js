@@ -638,6 +638,7 @@ test('shield sentinel: clearing the last level is a win with a bonus', () => {
   const w = mk();
   startLevel(w, LEVEL_COUNT);
   w.introT = 0;
+  w.wards = [];
   w.foes[0].hp = 1;
   addShot(w, 'orb', 240, 100, 0, -300, { owner: 'player', reflected: true });
   tickN(w, 30);
@@ -666,8 +667,87 @@ test('shield sentinel: wave and guardian prompts exist for every threat in both 
   assert.equal(promptKey(w), 'idle');
   const s = snapshot(w);
   assert.equal(typeof s.status.en, 'string');
-  assert.match(s.status.en, /^Level 2\/20 · HP 5 · /);
-  assert.match(s.status.zh, /^第2\/20关 · 生命 5 · /);
+  assert.match(s.status.en, /^Level 2\/30 · HP 5 · /);
+  assert.match(s.status.zh, /^第2\/30关 · 生命 5 · /);
+});
+
+const WARD_LEVEL = 21;
+const wardWorld = (level = WARD_LEVEL) => {
+  const w = mk();
+  startLevel(w, level);
+  w.introT = 0;
+  w.atk.wait = 1e9;
+  return w;
+};
+test('shield sentinel: a ward turns reflected orbs aside until its crystal is bashed', () => {
+  const w = wardWorld(),
+    [warded, open] = w.foes;
+  assert.deepEqual(
+    w.wards.map((k) => [k.x, k.y, k.foes]),
+    [[330, 200, [warded.id]]],
+  );
+  const s0 = snapshot(w);
+  assert.deepEqual(
+    s0.foes.map((f) => f.warded),
+    [true, false],
+  );
+  assert.equal(JSON.stringify(JSON.parse(JSON.stringify(s0))), JSON.stringify(s0));
+  assert.equal(promptKey(w), 'ward');
+  assert.match(s0.status.en, /GREEN WARD: walk to its crystal, tap X/);
+  assert.match(s0.status.zh, /绿色护罩/);
+  // A reflected orb that reaches the warded turret glances off: no crack, no score, orb spent.
+  addShot(w, 'orb', warded.x, warded.y + 40, 0, -300, { owner: 'player', reflected: true });
+  const score = w.score;
+  tickN(w, 30);
+  assert.equal(warded.hp, 2);
+  assert.equal(w.score, score);
+  assert.equal(w.shots.length, 0);
+  // The same orb at the unwarded turret cracks it.
+  addShot(w, 'orb', open.x, open.y + 40, 0, -300, { owner: 'player', reflected: true });
+  tickN(w, 30);
+  assert.equal(open.hp, 1);
+  // A bash out of reach or facing away misses the crystal; facing it in reach shatters it.
+  Object.assign(w.p, { x: 330 + 60, y: 200, face: Math.PI });
+  tickN(w, 2, [], ['KeyX']);
+  assert.equal(w.wards.length, 1, 'out of reach');
+  tickN(w, 120);
+  Object.assign(w.p, { x: 330 + 30, y: 200, face: 0 });
+  tickN(w, 2, [], ['KeyX']);
+  assert.equal(w.wards.length, 1, 'facing away');
+  tickN(w, 120);
+  Object.assign(w.p, { x: 330 + 30, y: 200, face: Math.PI });
+  const before = w.score;
+  tickN(w, 2, [], ['KeyX']);
+  assert.equal(w.wards.length, 0);
+  assert.equal(w.score, before + 100);
+  assert.equal(snapshot(w).foes[0].warded, false);
+  addShot(w, 'orb', warded.x, warded.y + 40, 0, -300, { owner: 'player', reflected: true });
+  tickN(w, 30);
+  assert.equal(warded.hp, 1, 'unwarded, the turret cracks');
+});
+
+test('shield sentinel: one crystal can ward several foes, and sounds stay in the contract', () => {
+  const w = wardWorld(27);
+  assert.equal(w.wards.length, 1);
+  assert.deepEqual(w.wards[0].foes, [w.foes[0].id, w.foes[2].id]);
+  assert.deepEqual(
+    snapshot(w).foes.map((f) => f.warded),
+    [true, false, true],
+  );
+  const h = harness({ seed: 4 });
+  h.env.progress = { unlocked: () => WARD_LEVEL, unlock() {} };
+  const g = createGame(h.env);
+  g.update(1 / 60, input([], ['Space']));
+  for (let i = 0; i < 60 * 40 && !h.ends.length; i++)
+    g.update(
+      1 / 60,
+      input(i % 120 < 60 ? ['ArrowRight', 'Space'] : ['ArrowLeft'], i % 30 ? [] : ['KeyX']),
+    );
+  const allowed = new Set(['coin', 'hit', 'shoot', 'win', 'lose', 'move']);
+  assert.ok(
+    h.sounds.every((name) => allowed.has(name)),
+    [...new Set(h.sounds)].join(),
+  );
 });
 
 test('shield sentinel: entities stay in the playfield, clear of the HUD bands', () => {

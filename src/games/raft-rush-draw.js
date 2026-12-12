@@ -1,5 +1,5 @@
 import { clamp, background, drawPixelText as text } from '../shared/utils.js';
-import { LEVELS, LEVEL_COUNT, currentAt } from './raft-rush-levels.js';
+import { LEVELS, LEVEL_COUNT, currentAt, ferryAt } from './raft-rush-levels.js';
 import {
   PHYSICS as P,
   R,
@@ -215,6 +215,40 @@ function drawRocks(ctx, level, camX, time) {
   }
 }
 
+// A rope ferry: the guide rope from bank to bank, a post at each end, and the planked barge with
+// chevrons that point the way it is moving, so its direction never relies on colour alone.
+function drawFerries(ctx, level, camX, time) {
+  for (const f of level.ferries) {
+    const x = f.x - camX;
+    if (x < -40 || x > 520) continue;
+    const { cy, half } = level.centre(f.x),
+      b = ferryAt(f, time);
+    ctx.fillStyle = COL.logDark;
+    ctx.fillRect(x - 3, cy - half - 10, 6, 10);
+    ctx.fillRect(x - 3, cy + half, 6, 10);
+    ctx.fillStyle = COL.rope;
+    for (let y = cy - half; y < cy + half; y += 8) ctx.fillRect(x - 1, y, 2, 5);
+    ctx.fillStyle = 'rgba(223,244,255,0.55)';
+    ctx.fillRect(x - b.r - 3, b.y - b.r + 4, 3, 2 * b.r - 8);
+    ctx.fillRect(x + b.r, b.y - b.r + 4, 3, 2 * b.r - 8);
+    ctx.fillStyle = COL.logDark;
+    ctx.fillRect(x - b.r, b.y - b.r + 3, 2 * b.r, 2 * b.r - 6);
+    ctx.fillRect(x - b.r + 3, b.y - b.r, 2 * b.r - 6, 2 * b.r);
+    ctx.fillStyle = COL.log;
+    for (let k = 0; k < 4; k++) ctx.fillRect(x - b.r + 3, b.y - b.r + 3 + k * 8, 2 * b.r - 6, 6);
+    ctx.fillStyle = '#ffe8b0';
+    const dir = Math.sign(b.vy) || 1;
+    for (let k = 0; k < 2; k++) {
+      const yy = b.y + dir * (k * 6 - 2);
+      ctx.fillRect(x - 5, yy, 10, 2);
+      ctx.fillRect(x - 3, yy + dir * 2, 6, 2);
+    }
+    ctx.fillStyle = COL.rope;
+    ctx.fillRect(x - 1, b.y - b.r - 4, 2, 4);
+    ctx.fillRect(x - 1, b.y + b.r, 2, 4);
+  }
+}
+
 function drawFlags(ctx, level, s, camX, time) {
   ctx.strokeStyle = COL.rope;
   level.flags.forEach((f, i) => {
@@ -408,6 +442,7 @@ export function drawScene(ctx, s, t) {
   drawBanks(ctx, level, s.camX, s.t);
   drawFarShore(ctx, level, s.camX);
   drawRocks(ctx, level, s.camX, s.t);
+  drawFerries(ctx, level, s.camX, s.t);
   drawFlags(ctx, level, s, s.camX, s.t);
   drawRaft(ctx, s, s.camX, s.t);
   drawHud(ctx, s, t);

@@ -4,9 +4,10 @@
 //   .  floor        ~  wet floor (bombs there burn 3 s)       @  gardener start (always 1,1)
 //   c  crate        C  crate on wet floor                     o  compost barrel
 //   &  second gardener start (duel arena only)
+//   h  hedge: burns like a crate, hides nothing, and grows back on a free cell
 //   r  crate hiding a range upgrade     p  crate hiding an extra-bomb upgrade
 //   b  bomber   s  scout   w  warden    rival starting cells
-import { COLS, ROWS, FLOOR, WALL, CRATE, BARREL, key } from './bomb-garden-rules.js';
+import { COLS, ROWS, FLOOR, WALL, CRATE, BARREL, HEDGE, key } from './bomb-garden-rules.js';
 
 /** Rival roles. Speed is seconds per cell; caution is how soon before a blast a rival
  * heeds a charge, react how long it takes to start running once it stands in one. */
@@ -67,6 +68,7 @@ const CELL_CODE = {
   r: CRATE,
   p: CRATE,
   o: BARREL,
+  h: HEDGE,
 };
 const UPGRADE = { r: 'range', p: 'capacity' };
 
@@ -79,6 +81,7 @@ export const FEATURES = Object.freeze([
   'warden',
   'wet',
   'barrel',
+  'hedge',
 ]);
 
 const fail = (def, why) => {
@@ -129,6 +132,7 @@ export function parseGarden(def) {
     start2,
     crates: count(CRATE),
     barrels: count(BARREL),
+    hedges: count(HEDGE),
   });
 }
 
@@ -620,8 +624,8 @@ const DEFS = [
     id: 'royal-conservatory',
     name: { en: 'Royal Conservatory', zh: '皇家温室' },
     tip: {
-      en: 'The final test: walls, barrels, wet soil and four rivals.',
-      zh: '最终考验：墙壁、堆肥桶、湿地和四名对手。',
+      en: 'A grand test: walls, barrels, wet soil and four rivals.',
+      zh: '大考验：墙壁、堆肥桶、湿地和四名对手。',
     },
     news: [],
     pace: 0.7,
@@ -636,6 +640,238 @@ const DEFS = [
       '#....o.~cocc.c#',
       '#.#.#c###.#.#.#',
       '#w.cc..#c....s#',
+      '###############',
+    ],
+  },
+  // Hedge gardens (23-32): hedges burn like crates and grow back on free cells. One lone bomber
+  // teaches them, then they mix with every rival, wet soil, barrels and walls.
+  {
+    id: 'hedge-row',
+    name: { en: 'Hedge Row', zh: '树篱长排' },
+    tip: {
+      en: 'Hedges burn like crates, then grow back 7 s later on a free cell.',
+      zh: '树篱像木箱一样能烧掉，7秒后会在空地上重新长出。',
+    },
+    news: ['hedge'],
+    pace: 0.9,
+    time: 240,
+    ground: '#2f5a3a',
+    rows: [
+      '###############',
+      '#@..rcc.hhh.cc#',
+      '#.#.#c#h#.#c#.#',
+      '#..c.c.h..cc.s#',
+      '#p#.#.#h#c#.#c#',
+      '#.cc.c.h.c...c#',
+      '#c#.#c#h#.#c#.#',
+      '#..c...h.cc..b#',
+      '###############',
+    ],
+  },
+  {
+    id: 'root-lanes',
+    name: { en: 'Root Lanes', zh: '根须小道' },
+    tip: {
+      en: 'A root counts down as it regrows. Burn it again to keep a lane open.',
+      zh: '树根重长时会倒数。再烧一次就能让小道保持畅通。',
+    },
+    news: [],
+    pace: 0.8,
+    time: 240,
+    ground: '#3a5a2f',
+    rows: [
+      '###############',
+      '#@..rch.c.h.cc#',
+      '#.#c#h#.#h#.#c#',
+      '#..c.h.cc.h.c.#',
+      '#.#.#h#.#h#c#.#',
+      '#pcc.h..c.hs.c#',
+      '#c#.#h#c#.#.#.#',
+      '#..c.h..c.h.s.#',
+      '###############',
+    ],
+  },
+  {
+    id: 'green-maze',
+    name: { en: 'Green Maze', zh: '绿色迷宫' },
+    tip: {
+      en: 'Stone and hedge make a maze. A regrown hedge can shield you from jets.',
+      zh: '石墙和树篱组成迷宫。重新长出的树篱能替你挡住喷焰。',
+    },
+    news: [],
+    pace: 0.8,
+    time: 225,
+    ground: '#2f5a44',
+    rows: [
+      '###############',
+      '#@..rcch..#..b#',
+      '#.#.#c#h#.#c#.#',
+      '#.c.hc.h..c..c#',
+      '#p###.#h###.#.#',
+      '#..c.c.hc.c.cw#',
+      '#c#.#c#h#.#c#.#',
+      '#..c...h.c..s.#',
+      '###############',
+    ],
+  },
+  {
+    id: 'dew-hedges',
+    name: { en: 'Dew Hedges', zh: '露水树篱' },
+    tip: {
+      en: 'A warden waits behind wet hedges. Bombs on wet soil wait 3 s.',
+      zh: '守卫躲在湿地树篱后。湿地上的炸弹要等3秒。',
+    },
+    news: [],
+    pace: 0.75,
+    time: 225,
+    ground: '#2f4f5a',
+    rows: [
+      '###############',
+      '#@..rcc.c~h~.w#',
+      '#.#.#c#c#h#.#.#',
+      '#..c.c.~~h~c.c#',
+      '#p#.#.#c#h#.#.#',
+      '#.cc..c~~h~~c.#',
+      '#c#c#.#c#h#c#.#',
+      '#..c.c.b.h.c.s#',
+      '###############',
+    ],
+  },
+  {
+    id: 'barrel-hedge',
+    name: { en: 'Barrel Hedge', zh: '堆肥桶树篱' },
+    tip: {
+      en: 'Hedges stop barrel jets too. Burn one to open a chain, then run.',
+      zh: '树篱也能挡住堆肥桶的喷焰。烧开一处让爆炸连锁，然后快跑。',
+    },
+    news: [],
+    pace: 0.75,
+    time: 210,
+    ground: '#4a5a2f',
+    rows: [
+      '###############',
+      '#@..rcc.ho.c.b#',
+      '#.#.#c#.#h#c#.#',
+      '#..c.o.hc.oc..#',
+      '#p#.#c#.#h#.#c#',
+      '#.c.co.h..c..w#',
+      '#c#.#.#c#o#.#.#',
+      '#..c.c.h.c..s.#',
+      '###############',
+    ],
+  },
+  {
+    id: 'thorn-court',
+    name: { en: 'Thorn Court', zh: '荆棘庭院' },
+    tip: {
+      en: 'Two wardens hide in a thorn court. Their jets reach 3 cells.',
+      zh: '两名守卫躲在荆棘庭院里。它们的喷焰能达3格。',
+    },
+    news: [],
+    pace: 0.7,
+    time: 210,
+    ground: '#3d4a2f',
+    rows: [
+      '###############',
+      '#@..rcc.chhh.w#',
+      '#.#.#c#c#.#h#.#',
+      '#..c.c.s.c.h..#',
+      '#p#.#c#h#.#h#c#',
+      '#.c..c.h.c....#',
+      '#c#.#.#h#c#c#.#',
+      '#..cc..hhh..w.#',
+      '###############',
+    ],
+  },
+  {
+    id: 'overgrowth',
+    name: { en: 'Overgrowth', zh: '疯长花园' },
+    tip: {
+      en: 'Four rivals in thick hedges. Never wait in a dead end.',
+      zh: '四名对手藏在茂密树篱中。别在死路里等待。',
+    },
+    news: [],
+    pace: 0.7,
+    time: 210,
+    ground: '#2f5a33',
+    rows: [
+      '###############',
+      '#@..rchhc.h..s#',
+      '#.#.#c#.#h#c#.#',
+      '#.hc.h.c.h..h.#',
+      '#p#.#h#c#.#h#c#',
+      '#..ch..h.ch.w.#',
+      '#.#.#c#h#.#c#.#',
+      '#b.c.h...h.c.s#',
+      '###############',
+    ],
+  },
+  {
+    id: 'hedge-sprint',
+    name: { en: 'Hedge Sprint', zh: '树篱冲刺' },
+    tip: {
+      en: 'Only 150 s on the clock, and the hedges keep closing. Hunt fast.',
+      zh: '只有150秒，树篱还会不断合拢。快速出击。',
+    },
+    news: [],
+    pace: 0.6,
+    time: 150,
+    ground: '#3a5a3a',
+    rows: [
+      '###############',
+      '#@..rcch..c..w#',
+      '#.#.#c#h#c#.#.#',
+      '#..cc..h..c.c.#',
+      '#p#.#c#h#.#c#.#',
+      '#.c.c..h.c.c.b#',
+      '#c#.#.#h#.#.#c#',
+      '#..c.c.h.bc.s.#',
+      '###############',
+    ],
+  },
+  {
+    id: 'bramble-chain',
+    name: { en: 'Bramble Chain', zh: '荆棘连锁' },
+    tip: {
+      en: 'Hedges, barrels and wet soil together. Count every cross first.',
+      zh: '树篱、堆肥桶和湿地齐聚。先算清每一道十字火线。',
+    },
+    news: [],
+    pace: 0.65,
+    time: 195,
+    ground: '#4a4a2f',
+    rows: [
+      '###############',
+      '#@..rc.whc~o~.#',
+      '#.#.#c#.#h#.#.#',
+      '#..co.h.c~h~cs#',
+      '#p#.#.#c#h#c#.#',
+      '#.c.c.h.o.h.c.#',
+      '#.#.#c#.#.#.#.#',
+      '#..c..hc.cob.s#',
+      '###############',
+    ],
+  },
+  {
+    id: 'royal-hedge-maze',
+    name: { en: 'Royal Hedge Maze', zh: '皇家树篱迷宫' },
+    tip: {
+      en: 'The finale: walls, hedges, barrels, wet soil and four rivals.',
+      zh: '终局：墙壁、树篱、堆肥桶、湿地和四名对手。',
+    },
+    news: [],
+    pace: 0.6,
+    time: 195,
+    ground: '#2f4a3a',
+    rows: [
+      '###############',
+      '#@..rcch.#.b.w#',
+      '#.#.#c#h###.#.#',
+      '#.c.h.o.h.c~h.#',
+      '#p###.#h#c###.#',
+      '#..c.hc.o.h~c.#',
+      '#.#.#c###.#.#.#',
+      '#w.ch..h#c...s#',
       '###############',
     ],
   },

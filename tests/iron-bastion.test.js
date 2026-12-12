@@ -548,3 +548,107 @@ test('Bastion cover is rebuilt fresh for every field and never shares objects wi
   assert.equal(fieldOf(0).n, 1);
   assert.equal(fieldOf(999).n, FIELD_COUNT);
 });
+
+// Ricochet plates (fields 25 on): elastic bounces off faces and corners, never through.
+const plate = (x, y) => ({
+  id: `plate:${x}:${y}`,
+  x,
+  y,
+  w: 22,
+  h: 22,
+  hp: null,
+  steel: true,
+  plate: true,
+});
+test('Bastion plates bounce a shell off a face elastically and keep the plate whole', () => {
+  const s = empty(),
+    env = harness().env;
+  s.tiles = [plate(200, 100)];
+  s.bullets = [shell('flat', 150, 111, 300, 0)];
+  stepShells(s, 0.25, env);
+  const flat = s.bullets[0];
+  assert.ok(flat && flat.vx === -300 && flat.vy === 0, 'straight back off the left face');
+  assert.equal(flat.bounces, 1);
+  assert.ok(flat.x < 198, 'it never entered the plate');
+  // A slanting shell keeps its speed: only the component into the face reverses.
+  const t = empty();
+  t.tiles = [plate(200, 100)];
+  t.bullets = [shell('slant', 150, 80, 300, 200)];
+  stepShells(t, 0.25, env);
+  const slant = t.bullets[0];
+  assert.ok(slant && slant.vx === -300 && slant.vy === 200, `${slant?.vx},${slant?.vy}`);
+  assert.equal(s.tiles.length, 1);
+  assert.equal(s.tiles[0].hp, null);
+});
+test('Bastion a corner bounce follows the corner normal, and plates stop a shell after three bounces', () => {
+  const s = empty(),
+    env = harness().env;
+  s.tiles = [plate(200, 100)];
+  // Aimed at the top-left corner along the diagonal: it comes straight back.
+  s.bullets = [shell('corner', 180, 80, 200, 200)];
+  stepShells(s, 0.15, env);
+  const corner = s.bullets.find((b) => b.id === 'corner');
+  assert.ok(corner.vx < -199 && corner.vy < -199, `${corner.vx},${corner.vy}`);
+  // Between two facing plates a shell bounces three times, then the fourth plate face stops it.
+  const t = empty();
+  t.tiles = [plate(100, 150), plate(160, 150)];
+  t.bullets = [shell('rally', 140, 161, 400, 0)];
+  stepShells(t, 0.5, env);
+  assert.equal(t.bullets.length, 0, 'the shell was finally stopped');
+});
+test('Bastion a ricochet can strike the tank that fired it', () => {
+  const s = empty(),
+    env = harness().env;
+  s.tiles = [plate(160, 189)];
+  s.player.x = 100;
+  s.player.y = 200;
+  s.bullets = [shell('own', 115, 200, 300, 0, { owner: 'player', shooter: 'player' })];
+  const lives = s.lives;
+  stepShells(s, 0.3, env);
+  assert.equal(s.lives, lives - 1, 'the rebound hit the shooter');
+  const t = empty();
+  t.bullets = [shell('own', 115, 200, 300, 0, { owner: 'player', shooter: 'player' })];
+  stepShells(t, 0.3, env);
+  assert.equal(t.lives, lives, 'without a plate the shell never comes back');
+});
+test('Bastion ricochet fields: ten fields with plates, one connected layout each, and the menu holds them', () => {
+  const plated = Array.from({ length: FIELD_COUNT }, (_, i) => fieldOf(i + 1)).filter((f) =>
+    f.tiles.some((t) => t.plate),
+  );
+  assert.equal(FIELD_COUNT, 34);
+  assert.deepEqual(
+    plated.map((f) => f.n),
+    [25, 26, 27, 28, 29, 30, 31, 32, 33, 34],
+  );
+  for (const f of plated) {
+    assert.ok(f.tiles.filter((t) => t.plate).every((t) => t.steel));
+    // No plate stands in the beacon's corridor, where a rebound would fall on the beacon.
+    assert.ok(
+      f.tiles.every((t) => !t.plate || t.x + t.w <= 180 || t.x >= 300),
+      `field ${f.n} keeps plates off the beacon corridor`,
+    );
+  }
+  assert.ok(
+    fieldOf(34).tiles.filter((t) => t.plate).length >
+      fieldOf(25).tiles.filter((t) => t.plate).length,
+  );
+  const roles = new Set(fieldOf(34).roster.map((e) => e.role));
+  assert.equal(roles.size, 4, 'the finale fields every kind of tank');
+  const g = createGame(harness().env);
+  g.draw(mockContext());
+  const s = createBastionState(25);
+  const ctx = mockContext();
+  createGame(harness({ lang: 'zh' }).env).draw(ctx);
+  assert.ok(s.tiles.some((t) => t.plate));
+});
+test('Bastion an old save on field 24 opens the select there and its clear unlocks field 25', () => {
+  let saved = 24;
+  const h = harness();
+  h.env.progress = { unlocked: () => saved, unlock: (n) => (saved = Math.max(saved, n)) };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 24);
+  g.update(1 / 60, input([], ['ArrowRight']));
+  assert.equal(g.getState().menu.cursor, 24, 'field 25 stays locked');
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().field, 24);
+});

@@ -2,6 +2,8 @@
 //   rest        seconds between one attack ending and the next one starting
 //   crawlers    seconds after the intro at which a crawler climbs out of a portal
 //   foes        turrets (one reflected orb per hit point) and guardians
+//   wards       ward crystals [x, y, foe index or indexes]: each wards its foes against reflected
+//               shots until the sentinel bashes it
 const TURRET_BOX = { hw: 10, hh: 10 };
 const GUARDIAN_BOX = { hw: 22, hh: 16 };
 const FULL_PATTERN = ['orb', 'slug', 'orb', 'lance', 'slam', 'orb', 'orb'];
@@ -37,6 +39,9 @@ const level = (tier, en, zh, tipEn, tipZh, rules, foes) =>
     crawlers: Object.freeze(rules.crawlers ?? []),
     maxCrawlers: rules.maxCrawlers ?? 3,
     guardian: foes.some((f) => f.type === 'guardian'),
+    wards: Object.freeze(
+      (rules.wards ?? []).map(([x, y, foe]) => Object.freeze([x, y, Object.freeze([foe].flat())])),
+    ),
     foes: Object.freeze(foes),
   });
 
@@ -268,6 +273,189 @@ export const LEVELS = Object.freeze([
     'The final Guardian fires almost without pause. Every skill at once: reflect, block, dodge, bash.',
     '最终巨像几乎不停歇地攻击。反射、格挡、闪避、重击，一起上。',
     { rest: 0.3, orb: 215, slug: 190, crawlerSpeed: 62, crawlers: [6, 12, 19, 26, 33] },
+    [guardian(10, ['orb', 'orb', 'slug', 'lance', 'slam', 'orb', 'slug', 'orb'])],
+  ),
+  // Wards: a green crystal on the floor shields a foe from reflected shots until it is bashed.
+  level(
+    'teach',
+    'Ward Crystal',
+    '护罩水晶',
+    'A green ward makes reflected orbs bounce off its turret. Walk to its crystal and tap X.',
+    '绿色护罩让光球从炮台上弹开。走到它的水晶旁，按X击碎。',
+    { rest: 1.3, orb: 135, wards: [[330, 200, 0]] },
+    [turret(120, 46, 2, ['orb']), turret(360, 46, 2, ['orb'])],
+  ),
+  level(
+    'teach',
+    'Twin Wards',
+    '双重护罩',
+    'Each turret has its own crystal across the floor. Break one, reflect, then cross over.',
+    '每座炮台的水晶都在场地另一侧。击碎一颗，反射光球，再走到另一边。',
+    {
+      rest: 1.2,
+      orb: 140,
+      wards: [
+        [380, 220, 0],
+        [100, 220, 1],
+      ],
+    },
+    [turret(90, 46, 2, ['orb']), turret(390, 46, 2, ['orb'])],
+  ),
+  level(
+    'teach',
+    'Warded Walls',
+    '护罩墙台',
+    'Both wall turrets are warded and fire slugs. Shield first, then walk on to the crystal.',
+    '两侧墙台都有护罩，还会发射橙色弹。先举盾，再走向水晶。',
+    {
+      rest: 1.1,
+      orb: 145,
+      slug: 135,
+      wards: [
+        [300, 110, 0],
+        [180, 240, 2],
+      ],
+    },
+    [
+      turret(16, 170, 2, ['slug', 'orb']),
+      turret(240, 46, 2, ['orb', 'slug']),
+      turret(464, 170, 2, ['orb', 'slug']),
+    ],
+  ),
+  level(
+    'teach',
+    'Ward Hatch',
+    '护罩舱口',
+    'Crawlers chase you to the crystal. Bash them first, then bash the crystal.',
+    '爬虫会追着你到水晶旁。先击退它们，再击碎水晶。',
+    { rest: 1.1, orb: 145, crawlerSpeed: 44, crawlers: [4, 10, 16, 22], wards: [[400, 140, 0]] },
+    [turret(110, 46, 2, ['orb', 'slug']), turret(370, 46, 2, ['orb'])],
+  ),
+  level(
+    'teach',
+    'Warded Warden',
+    '护罩看守',
+    'Two crystals ward the Warden. Break both, then reflect orbs while the slam has it cracked.',
+    '两颗水晶守护着看守。全部击碎，再趁重击震裂它时反射光球。',
+    {
+      rest: 1.0,
+      orb: 150,
+      slug: 140,
+      wards: [
+        [90, 130, 0],
+        [390, 130, 0],
+      ],
+    },
+    [guardian(8, ['orb', 'slam', 'orb', 'orb', 'slam', 'orb'])],
+  ),
+  level(
+    'master',
+    'Ward Lances',
+    '护罩长矛',
+    'Lances cross the paths to both crystals. Lower the shield before you step out of a lane.',
+    '长矛横穿通往两颗水晶的路。放下盾再侧移离开通道。',
+    {
+      rest: 0.4,
+      orb: 205,
+      slug: 180,
+      crawlerSpeed: 60,
+      crawlers: [8, 20],
+      wards: [
+        [300, 240, 0],
+        [180, 240, 2],
+      ],
+    },
+    [
+      turret(60, 46, 2, ['orb', 'lance']),
+      turret(240, 46, 2, ['orb', 'orb', 'slug']),
+      turret(420, 46, 2, ['lance', 'orb']),
+    ],
+  ),
+  level(
+    'master',
+    'Shared Ward',
+    '共享护罩',
+    'One crystal wards both wall turrets. Break it under fire from all three.',
+    '一颗水晶同时守护两侧墙台。在三座炮台的火力下击碎它。',
+    {
+      rest: 0.35,
+      orb: 210,
+      slug: 185,
+      crawlerSpeed: 62,
+      crawlers: [5, 12, 19],
+      wards: [[240, 250, [0, 2]]],
+    },
+    [
+      turret(16, 170, 2, ['orb', 'slug']),
+      turret(240, 46, 2, ['orb', 'orb', 'slug']),
+      turret(464, 170, 2, ['slug', 'orb']),
+    ],
+  ),
+  level(
+    'master',
+    'Ward Siege',
+    '护罩围攻',
+    'Two crystals ward all four turrets. Cross the floor between shots and keep the shield bar.',
+    '两颗水晶守护全部四座炮台。在两发之间穿过场地，别耗尽盾能量。',
+    {
+      rest: 0.3,
+      orb: 210,
+      slug: 180,
+      crawlerSpeed: 66,
+      crawlers: [5, 12, 19, 26],
+      wards: [
+        [400, 240, [0, 2]],
+        [80, 240, [1, 3]],
+      ],
+    },
+    [
+      turret(60, 46, 2, ['orb', 'lance']),
+      turret(420, 46, 2, ['orb', 'slug']),
+      turret(16, 170, 2, ['orb', 'slug']),
+      turret(464, 170, 2, ['orb', 'lance']),
+    ],
+  ),
+  level(
+    'master',
+    'Ward Swarm',
+    '护罩虫群',
+    'Seven crawlers swarm while two warded turrets fire. Bash a path, then the crystal.',
+    '七只爬虫涌来，两座有护罩的炮台同时开火。先打出一条路，再击碎水晶。',
+    {
+      rest: 0.6,
+      orb: 185,
+      slug: 165,
+      crawlerSpeed: 60,
+      maxCrawlers: 3,
+      crawlers: [2, 5, 8, 11, 14, 17, 20],
+      wards: [
+        [380, 220, 0],
+        [90, 200, 1],
+      ],
+    },
+    [
+      turret(120, 46, 2, ['orb', 'slug', 'orb', 'lance']),
+      turret(464, 170, 2, ['orb', 'orb', 'lance']),
+    ],
+  ),
+  level(
+    'master',
+    'Warded Colossus',
+    '护罩巨像',
+    'Finale: three crystals ward the Colossus. Bash them all, dodge, block and reflect.',
+    '终章：三颗水晶守护巨像。全部击碎，闪避、格挡并反射。',
+    {
+      rest: 0.35,
+      orb: 210,
+      slug: 185,
+      crawlerSpeed: 64,
+      crawlers: [8, 18, 28],
+      wards: [
+        [80, 130, 0],
+        [400, 130, 0],
+        [240, 250, 0],
+      ],
+    },
     [guardian(10, ['orb', 'orb', 'slug', 'lance', 'slam', 'orb', 'slug', 'orb'])],
   ),
 ]);

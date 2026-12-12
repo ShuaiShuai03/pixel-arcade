@@ -112,6 +112,38 @@ function drawSky(ctx) {
   ctx.fillRect(401, 270, 40, 8);
   ctx.fillRect(385, 287, 46, 5);
 }
+/** A gravity well: faint orbit rings that spiral in, a glowing rim and a solid dark core. */
+function drawWells(ctx, wells, time) {
+  for (const w of wells) {
+    const reach = 34 + 14 * Math.sqrt(w.mu / 230000);
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      // Rings slide inward over time so the pull reads even while nothing moves.
+      const phase = (time * 0.5 + i / 3) % 1,
+        r = w.core + 4 + (reach - w.core) * (1 - phase);
+      ctx.strokeStyle = phase > 0.66 ? '#6b5fa0' : phase > 0.33 ? '#4b4682' : '#2f3561';
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#c69df2';
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, w.core + 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#05060d';
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, w.core, 0, Math.PI * 2);
+    ctx.fill();
+    const spark = time * 2.4;
+    ctx.fillStyle = '#efe0ff';
+    ctx.fillRect(
+      Math.round(w.x + Math.cos(spark) * (w.core + 1)) - 1,
+      Math.round(w.y + Math.sin(spark) * (w.core + 1)) - 1,
+      2,
+      2,
+    );
+  }
+}
 function drawRocks(ctx, rocks) {
   for (const r of rocks)
     for (const copy of wrappedPositions(r, rockRadius(r) + 5)) {
@@ -206,6 +238,7 @@ function drawLesson(ctx, s, env) {
 export function drawMeteors(ctx, s, env, menu) {
   if (menu) return drawSelect(ctx, env, menu);
   drawSky(ctx);
+  drawWells(ctx, s.wells ?? [], s.time);
   drawRocks(ctx, s.rocks);
   drawShots(ctx, s.shots);
   for (const p of s.particles) {

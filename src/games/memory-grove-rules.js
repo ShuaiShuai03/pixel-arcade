@@ -7,6 +7,9 @@ export const MATCH_SHOW = 0.6;
 export const LISTEN = 1;
 export const ECHO_OK = 0.15;
 export const ECHO_BAD = 1;
+/** Seconds two hidden cards take to trade places in a gust of wind. */
+export const GUST = 1;
+const GUST_ROLLS = 64;
 export const STEP_CAP = 1 / 30;
 export const NEXT_BUTTON = Object.freeze({ x: 172, y: 282, w: 136, h: 26 });
 const EPS = 1e-9;
@@ -15,7 +18,7 @@ const WELCOME_SECONDS = 4;
 const NOTICE_SECONDS = 2.5;
 const QUEUE_MAX = 2;
 /** Animation locks: arrows still move the cursor and one or two taps wait for the next ready. */
-const LOCKS = new Set(['opening', 'reveal', 'closing']);
+const LOCKS = new Set(['opening', 'reveal', 'closing', 'gust']);
 /** Modes that run for a fixed duration; the rest wait for the player. */
 const TIMED_MODES = new Set([
   'preview',
@@ -25,6 +28,7 @@ const TIMED_MODES = new Set([
   'listen',
   'cue-on',
   'cue-gap',
+  'gust',
 ]);
 
 export function shuffled(values, random) {
@@ -87,6 +91,12 @@ export function createLevelState(level, random, carry = {}) {
     time: carry.time ?? 0,
     feedback: 'welcome',
     feedbackTime: WELCOME_SECONDS,
+    // Windy clearings: every `wind` turns two hidden cards trade places, in plain sight.
+    // The rolls are drawn now, so stepping needs no random source and stays frame-rate free.
+    windTurns: 0,
+    gust: null,
+    gusts: 0,
+    rolls: def.wind ? Array.from({ length: GUST_ROLLS }, () => random()) : [],
   };
   if (echo) setMode(s, 'listen', LISTEN);
   else if (def.preview > 0) setMode(s, 'preview', def.preview);
@@ -265,6 +275,31 @@ function checkEcho(s, sound) {
   notice(s, 'echo-slip', 3);
   sound('hit');
 }
+const roll = (s) => s.rolls[s.gusts * 2 + (s.gust ? 1 : 0)] ?? 0.5;
+/** After every `wind`-th turn, two hidden cards with different symbols start to trade places. */
+function startGust(s, sound) {
+  const wind = LEVELS[s.level - 1].wind ?? 0;
+  if (!wind || ++s.windTurns % wind) return false;
+  const hidden = s.matched.flatMap((m, i) => (m ? [] : [i]));
+  const a = hidden[Math.floor(roll(s) * hidden.length)],
+    others = hidden.filter((i) => s.deck[i] !== s.deck[a]);
+  if (a === undefined || !others.length) return false;
+  s.gust = { a, b: null };
+  s.gust.b = others[Math.min(others.length - 1, Math.floor(roll(s) * others.length))];
+  s.gusts++;
+  // A tap queued before the gust follows the card it chose, not the slot.
+  s.queue = s.queue.map((i) => (i === a ? s.gust.b : i === s.gust.b ? a : i));
+  setMode(s, 'gust', GUST);
+  notice(s, 'gust', GUST);
+  sound('move');
+  return true;
+}
+function endGust(s) {
+  const { a, b } = s.gust;
+  [s.deck[a], s.deck[b]] = [s.deck[b], s.deck[a]];
+  s.gust = null;
+  setMode(s, 'ready');
+}
 function afterReveal(s, sound) {
   if (s.rule === 'echo' || !s.correct) {
     setMode(s, 'closing', FLIP);
@@ -272,13 +307,14 @@ function afterReveal(s, sound) {
   }
   s.flipped = [];
   if (s.matched.every(Boolean)) complete(s, sound);
-  else setMode(s, 'ready');
+  else if (!startGust(s, sound)) setMode(s, 'ready');
 }
 function afterClose(s, sound) {
   s.flipped = [];
   if (s.lives === 0) lose(s, sound);
-  else if (s.rule !== 'echo') setMode(s, 'ready');
-  else {
+  else if (s.rule !== 'echo') {
+    if (!startGust(s, sound)) setMode(s, 'ready');
+  } else {
     const e = s.echo;
     if (!s.correct) e.input = 0;
     else if (e.input === e.length) {
@@ -316,6 +352,9 @@ function finishMode(s, sound) {
       break;
     case 'closing':
       afterClose(s, sound);
+      break;
+    case 'gust':
+      endGust(s);
       break;
     case 'listen':
       s.echo.step = 0;

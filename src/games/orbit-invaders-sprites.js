@@ -7,6 +7,7 @@ const SHAPES = Object.freeze({
   artillery: { w: 26, h: 20 },
   gunner: { w: 26, h: 16 },
   warden: { w: 24, h: 20 },
+  projector: { w: 22, h: 18 },
   commander: { w: 68, h: 30 },
 });
 /** Body size of an enemy; unknown or missing roles are scouts. */
@@ -66,6 +67,17 @@ const SPRITE_ROWS = {
     '.aa.aaaa.aa.',
     '.aa..aa..aa.',
     '.a...aa...a.',
+  ],
+  projector: [
+    '....aaa....',
+    '...a.c.a...',
+    '....aaa....',
+    '.....a.....',
+    '.aaaaaaaaa.',
+    'aa.bbbbb.aa',
+    'aaaaaaaaaaa',
+    '.a.aa.aa.a.',
+    '.a.......a.',
   ],
 };
 export const SPRITES = Object.freeze(

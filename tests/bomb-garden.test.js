@@ -13,6 +13,7 @@ import {
   ROWS,
   FUSE,
   WET_FUSE,
+  REGROW,
   BARREL_DELAY,
   OX,
   OY,
@@ -23,6 +24,10 @@ import {
   walkingDistances,
   menuCell,
   menuHit,
+  MENU,
+  HEDGE,
+  ESCAPE_WALK,
+  hedgeFits,
 } from '../src/games/bomb-garden-rules.js';
 import { harness, input, mockContext } from './harness.js';
 
@@ -239,6 +244,7 @@ test('bomb: features arrive one at a time, in order, and each garden tip names w
         : []),
       ...(g.wet.length ? ['wet'] : []),
       ...(g.barrels ? ['barrel'] : []),
+      ...(g.hedges ? ['hedge'] : []),
     ]);
   const words = {
     basics: [/bomb/i, /炸弹/],
@@ -248,6 +254,7 @@ test('bomb: features arrive one at a time, in order, and each garden tip names w
     warden: [/warden/i, /守卫/],
     wet: [/wet/i, /湿地/],
     barrel: [/barrel/i, /堆肥桶/],
+    hedge: [/hedge/i, /树篱/],
   };
   GARDENS.forEach((g, i) => {
     const fresh = [...featuresOf(g)].filter((f) => !seen.has(f)).sort();
@@ -262,7 +269,11 @@ test('bomb: features arrive one at a time, in order, and each garden tip names w
     }
     fresh.forEach((f) => seen.add(f));
   });
-  assert.deepEqual(order, FEATURES, 'crates, upgrades, scouts, walls, wardens, wet soil, barrels');
+  assert.deepEqual(
+    order,
+    FEATURES,
+    'crates, upgrades, scouts, walls, wardens, wet soil, barrels, hedges',
+  );
   assert.ok(
     GARDENS.findIndex((g) => g.news.includes('barrel')) >= 6,
     'barrels come after the first rivals',
@@ -270,7 +281,7 @@ test('bomb: features arrive one at a time, in order, and each garden tip names w
 });
 
 test('bomb: tips state only facts the rules back up', () => {
-  const allowedSeconds = (g) => new Set([FUSE, WET_FUSE, BARREL_DELAY, g.time]);
+  const allowedSeconds = (g) => new Set([FUSE, WET_FUSE, BARREL_DELAY, REGROW, g.time]);
   for (const g of GARDENS) {
     for (const m of g.tip.en.matchAll(/(\d+(?:\.\d+)?) ?s\b/g))
       assert.ok(allowedSeconds(g).has(Number(m[1])), `${g.id} tip claims ${m[0]}`);
@@ -284,6 +295,8 @@ test('bomb: tips state only facts the rules back up', () => {
     }
     if (/wet/i.test(g.tip.en)) assert.ok(g.wet.length > 0, `${g.id} talks about wet soil`);
     if (/barrel/i.test(g.tip.en)) assert.ok(g.barrels > 0, `${g.id} talks about barrels`);
+    if (/hedge/i.test(g.tip.en)) assert.ok(g.hedges > 0, `${g.id} talks about hedges`);
+    if (/树篱/.test(g.tip.zh)) assert.ok(g.hedges > 0, `${g.id} ZH talks about hedges`);
     const ten = g.tip.en.match(/\b(Two|Three|Four|Ten) /);
     if (/Ten barrels/.test(g.tip.en)) assert.equal(g.barrels, 10);
     if (/Two wardens/.test(g.tip.en))
@@ -437,24 +450,25 @@ test('bomb: the duel never reads or writes progress and has no select', () => {
 });
 
 test('bomb: the select moves with arrows and WASD, clamps, and the clock does not run while choosing', () => {
-  const { g } = withStore({ unlocked: () => 8, unlock() {} });
+  const { g } = withStore({ unlocked: () => 10, unlock() {} });
   const press = (...codes) => g.update(1 / 60, input([], codes));
   const cursor = () => g.getState().menu.cursor;
-  assert.equal(cursor(), 8);
+  assert.equal(cursor(), 10);
   press('ArrowLeft');
-  assert.equal(cursor(), 7);
+  assert.equal(cursor(), 9);
   press('KeyA');
-  assert.equal(cursor(), 6);
+  assert.equal(cursor(), 8);
   press('ArrowRight');
   press('ArrowRight');
   press('ArrowRight');
-  assert.equal(cursor(), 8, 'clamped at the highest unlocked garden');
+  assert.equal(cursor(), 10, 'clamped at the highest unlocked garden');
   press('ArrowUp');
-  assert.equal(cursor(), 2, 'a row up is six gardens back');
+  assert.equal(cursor(), 2, 'a row up is one row of the grid back');
+  assert.equal(MENU.cols, 8);
   press('ArrowUp');
   assert.equal(cursor(), 1, 'and clamps at garden 1');
   press('KeyS');
-  assert.equal(cursor(), 7);
+  assert.equal(cursor(), 9);
   press('KeyW', 'KeyD');
   assert.equal(cursor(), 2);
   step(g, 240, ['KeyD']);
@@ -1160,4 +1174,52 @@ test('bomb: invalid time is ignored and seeded prolonged play stays finite and b
       assert(s.flames.length < 120);
     }
   }
+});
+
+// --- hedges (gardens 23-32) ---------------------------------------------------------------------
+test('bomb: a hedge stops a jet like a crate and burns', () => {
+  const b = Array.from({ length: 5 }, () => Array(7).fill(0));
+  b[2][4] = HEDGE;
+  assert.deepEqual(
+    blastCells(b, 2, 2, 4).filter(([, y]) => y === 2),
+    [
+      [2, 2],
+      [1, 2],
+      [0, 2],
+      [3, 2],
+      [4, 2],
+    ],
+    'the jet burns the hedge and stops there',
+  );
+  b[2][5] = 3; // a barrel beyond a hedge is shielded from the jet
+  const plan = blastPlan(b, 2, 2, 4);
+  assert.ok(!plan.cells.some(([x, y]) => x === 5 && y === 2), 'the jet stops at the hedge');
+  assert.equal(plan.chained.length, 0, 'so the barrel does not go off');
+});
+test('bomb: a hedge never grows back where it would box a gardener or rival in', () => {
+  // A corridor along y=1, closed at x=0 and x=9; a regrown hedge closes it further in.
+  const board = [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1]].concat([
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+  ]);
+  const me = { x: 2, y: 1 };
+  assert.equal(ESCAPE_WALK, 5, 'one cell past the longest jet');
+  assert.equal(hedgeFits(board, 5, 1, [me]), false, 'it would leave only 3 steps of room');
+  assert.equal(hedgeFits(board, 8, 1, [me]), true, 'five steps of room is enough');
+  assert.equal(board[1][5], 0, 'the check leaves the board as it was');
+  assert.equal(hedgeFits(board, 8, 1, [me, { x: 4, y: 1 }]), false, 'a rival counts too');
+  assert.equal(
+    hedgeFits(board, 8, 1, [me], [{ x: 3, y: 1 }]),
+    false,
+    'a charge on the ground blocks the walk too',
+  );
+});
+test('bomb: hedge gardens are authored as data, ending in a finale that mixes everything', () => {
+  const first = GARDENS.findIndex((g) => g.hedges > 0);
+  assert.equal(first, 22, 'hedges arrive in garden 23');
+  assert.ok(GARDENS.slice(first).every((g) => g.hedges >= 6));
+  assert.ok(GARDENS.slice(0, first).every((g) => g.hedges === 0));
+  const last = GARDENS[GARDEN_COUNT - 1];
+  assert.ok(last.hedges && last.barrels && last.wet.length && last.foes.length === 4, 'finale');
+  assert.equal(GARDEN_COUNT, 32);
 });

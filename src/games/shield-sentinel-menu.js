@@ -2,8 +2,8 @@
 import { clamp } from '../shared/utils.js';
 import { LEVEL_COUNT } from './shield-sentinel-levels.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 86, h: 40, gapX: 8, gapY: 6, x: 9, y: 30 };
+export const MENU_COLUMNS = 6;
+const CELL = { w: 72, h: 34, gapX: 6, gapY: 5, x: 9, y: 30 };
 
 export const menuCell = (n) => {
   const i = n - 1;

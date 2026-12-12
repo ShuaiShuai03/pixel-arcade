@@ -2,9 +2,9 @@
 import { background, drawPixelText as text, clamp } from '../shared/utils.js';
 import { LEVEL_COUNT, TITLES, PAR_PUSHES } from './crate-keeper-levels.js';
 
-export const MENU_COLUMNS = 5;
+export const MENU_COLUMNS = 6;
 const HEADER_HEIGHT = 38;
-const CELL = { w: 84, h: 44, gap: 8, x: 14, y: 44 };
+const CELL = { w: 70, h: 36, gap: 6, x: 15, y: 44 };
 
 export const menuCell = (n) => {
   const i = n - 1;
@@ -60,9 +60,9 @@ export function drawMenu(ctx, menu, env) {
     ctx.fillRect(q.x - 2, q.y - 2, q.w + 4, q.h + 4);
     ctx.fillStyle = open ? '#2b4651' : '#1b303a';
     ctx.fillRect(q.x, q.y, q.w, q.h);
-    text(ctx, String(n), q.x + q.w / 2, q.y + 6, open ? '#e0d7b6' : '#587079', 16, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 3, open ? '#e0d7b6' : '#587079', 16, 'center');
     const label = cleared ? env.t('CLEARED', '已通关') : open ? '' : env.t('LOCKED', '未解锁');
-    text(ctx, label, q.x + q.w / 2, q.y + 28, cleared ? '#b5d59a' : '#7f949a', 11, 'center');
+    text(ctx, label, q.x + q.w / 2, q.y + 22, cleared ? '#b5d59a' : '#7f949a', 11, 'center');
   }
   const cursor = clamp(menu.cursor, 1, LEVEL_COUNT);
   text(ctx, env.t(...TITLES[cursor - 1]), 240, 262, '#e0d7b6', 14, 'center');

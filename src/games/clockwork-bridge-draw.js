@@ -10,6 +10,7 @@ import {
   centerOf,
   gap2,
   nearestGear,
+  plateUnderPlayer,
 } from './clockwork-bridge-step.js';
 
 const BRASS = '#d9a441',
@@ -119,6 +120,10 @@ const bridgeLetter = (id) => String.fromCharCode(65 + id);
 function linkLanes(s) {
   const links = [];
   for (const g of s.gears) for (const [id] of g.drives) links.push([g, s.bridges[id]]);
+  // A weight plate's rod rises from the middle of the plate.
+  for (const q of s.plates ?? [])
+    for (const [id] of q.drives)
+      links.push([{ x: Math.round(q.x + q.w / 2), y: q.y - 4, drives: q.drives }, s.bridges[id]]);
   return links.map(([g, b], n) => ({ g, b, lane: 28 + n * 8 }));
 }
 
@@ -212,6 +217,27 @@ function drawGearsAndPads(ctx, s) {
     for (let xx = pad.x; xx < pad.x + pad.w; xx += 8) {
       fillRect(ctx, (xx - pad.x) % 16 ? INK : '#7be28a', xx, pad.y - 3, 4, 3);
     }
+  }
+  for (const q of s.plates ?? []) {
+    // The plate is set into the floor, so feet and keys rest on its top. Weighted, it sinks a
+    // little and shows a down arrow; a free plate shows an up arrow.
+    const down = q.pressed ? 2 : 0;
+    fillRect(ctx, INK, q.x - 1, q.y, q.w + 2, 5);
+    fillRect(ctx, q.pressed ? '#7be28a' : BRASS, q.x, q.y + down, q.w, 4 - down);
+    fillRect(ctx, q.pressed ? '#d6ffd6' : BRASS_LIGHT, q.x, q.y + down, q.w, 1);
+    const cx = Math.round(q.x + q.w / 2),
+      ay = q.y - 14;
+    fillRect(ctx, INK, cx - 5, ay - 1, 11, 8);
+    if (q.pressed) {
+      fillRect(ctx, '#7be28a', cx - 3, ay + 1, 7, 2);
+      fillRect(ctx, '#7be28a', cx - 1, ay + 3, 3, 2);
+    } else {
+      fillRect(ctx, '#e8dcc4', cx - 1, ay + 1, 3, 2);
+      fillRect(ctx, '#e8dcc4', cx - 3, ay + 3, 7, 2);
+    }
+    const label = q.drives.map(([id]) => bridgeLetter(id)).join('');
+    fillRect(ctx, INK, cx - label.length * 4 - 2, q.y - 31, label.length * 8 + 4, 15);
+    text(ctx, label, cx, q.y - 30, BRASS_LIGHT, 14, 'center');
   }
   const near = nearestGear(s);
   for (const g of s.gears) {
@@ -315,6 +341,10 @@ function promptFor(s, env) {
   if (nearestGear(s)) return env.t('X: turn the gear', 'X：转动齿轮');
   if (!carried && s.keys.some((k) => k.state === 'floor' && gap2(c, centerOf(k)) <= KEY_REACH))
     return env.t('Z: take the key', 'Z：拿起钥匙');
+  if (plateUnderPlayer(s))
+    return carried
+      ? env.t('Plate held: Z drops the key to keep it down', '压板已压下：按Z放下钥匙可一直压住')
+      : env.t('The plate holds only while you stand here', '压板只在你站着时压下');
   return tip;
 }
 

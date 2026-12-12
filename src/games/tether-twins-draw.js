@@ -74,6 +74,36 @@ function drawHazards(ctx, s, w, t) {
   }
 }
 
+// A one-way flap: a hinged amber frame with two chevrons that point the way robots may pass.
+function drawFlaps(ctx, w, t) {
+  const shift = Math.floor(t * 4) % 2;
+  for (const f of w.flaps) {
+    box(ctx, '#2a2418', f.x, f.y, f.w, f.h);
+    const vertical = f.dx !== 0;
+    // hinge bars on the two sides the robot does not pass through
+    if (vertical) {
+      box(ctx, '#8a6a2a', f.x, f.y, f.w, 2);
+      box(ctx, '#8a6a2a', f.x, f.y + f.h - 2, f.w, 2);
+    } else {
+      box(ctx, '#8a6a2a', f.x, f.y, 2, f.h);
+      box(ctx, '#8a6a2a', f.x + f.w - 2, f.y, 2, f.h);
+    }
+    for (const k of [0, 1]) {
+      // a chevron is four stacked bars, narrowing towards the arrow tip
+      const along = 4 + k * 9 + shift * 2;
+      for (let j = 0; j < 4; j++) {
+        const tip = along + j;
+        const half = 7 - j * 2;
+        const color = '#ffb347';
+        if (f.dx > 0) box(ctx, color, f.x + tip, f.y + 12 - half, 2, half * 2);
+        else if (f.dx < 0) box(ctx, color, f.x + f.w - tip - 2, f.y + 12 - half, 2, half * 2);
+        else if (f.dy > 0) box(ctx, color, f.x + 12 - half, f.y + tip, half * 2, 2);
+        else box(ctx, color, f.x + 12 - half, f.y + f.h - tip - 2, half * 2, 2);
+      }
+    }
+  }
+}
+
 function drawGates(ctx, s, w) {
   for (const [id, cells] of Object.entries(w.gates)) {
     const open = !!s.open[id];
@@ -218,6 +248,7 @@ export function drawGame(ctx, s, env) {
   drawPads(ctx, s, w);
   drawPlates(ctx, s, w, t);
   drawHazards(ctx, s, w, t);
+  drawFlaps(ctx, w, t);
   drawGates(ctx, s, w);
   drawPosts(ctx, s, w);
   drawCable(ctx, s, w, t);

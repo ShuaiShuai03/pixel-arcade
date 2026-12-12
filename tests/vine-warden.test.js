@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   INVADERS,
   LEVELS,
+  LEVEL_COUNT,
   PROMPTS,
   RULES,
   advance,
@@ -13,6 +14,8 @@ import {
   render,
 } from '../src/games/vine-warden.js';
 import { harness, input, mockContext, seeded } from './harness.js';
+import { pestRoute } from '../src/games/vine-warden-route.js';
+import { flipHelps } from '../src/games/vine-warden-lanes.js';
 
 const TICK = 1 / 120;
 const GROWN = RULES.stageTicks * 3;
@@ -83,7 +86,15 @@ test('maps are 20x11, reachable, and give every level soil beside the pest path'
     assert.ok(level.map.every((row) => row.length === 20));
     assert.ok(s.usefulSoil.length >= 8, `level ${index + 1} soil`);
     assert.ok(s.gates.length >= 1 && level.spawns.every((e) => s.gates[e[1]]));
-    for (const g of s.gates) {
+    // with a lane lever, every gate must reach the bloom whichever lane is open
+    for (const [g, walk] of s.gates.flatMap((g) =>
+      s.lever
+        ? [
+            [g, '.Gha'],
+            [g, '.Ghb'],
+          ]
+        : [[g, '.Gh']],
+    )) {
       const seen = new Set([`${g.c},${g.r}`]);
       const queue = [g];
       for (let i = 0; i < queue.length; i++) {
@@ -95,14 +106,14 @@ test('maps are 20x11, reachable, and give every level soil beside the pest path'
         ]) {
           const c = queue[i].c + dx;
           const r = queue[i].r + dy;
-          if (!'.Gh'.includes(level.map[r]?.[c] ?? '#') || seen.has(`${c},${r}`)) continue;
+          if (!walk.includes(level.map[r]?.[c] ?? '#') || seen.has(`${c},${r}`)) continue;
           seen.add(`${c},${r}`);
           queue.push({ c, r });
         }
       }
-      assert.ok(seen.has(`${s.heart.c},${s.heart.r}`), 'gate reaches the bloom');
+      assert.ok(seen.has(`${s.heart.c},${s.heart.r}`), `level ${index + 1} gate reaches the bloom`);
     }
-    assert.ok(!'#h'.includes(level.map[level.start.r][level.start.c]));
+    assert.ok(!'#hL'.includes(level.map[level.start.r][level.start.c]));
   });
 });
 
@@ -515,7 +526,7 @@ test('clearing a level pays out, shows a visible countdown and starts the next g
 });
 
 test('win: finishing the last level is terminal and the score counts remaining health', () => {
-  const done = finished(19);
+  const done = finished(LEVEL_COUNT - 1);
   done.health = 3;
   run(done, 2);
   assert.equal(done.phase, 'won');
@@ -530,8 +541,8 @@ test('status strings are bilingual, include the event message, and track resourc
   const first = g.getState();
   assert.equal(typeof first.status.en, 'string');
   assert.equal(typeof first.status.zh, 'string');
-  assert.match(first.status.en, /^Level 1\/20 · Seeds 3 · Health 5 · Level 1: Seedling Row · /);
-  assert.match(first.status.zh, /^第 1\/20 关 · 种子 3 · 生命 5 · /);
+  assert.match(first.status.en, /^Level 1\/30 · Seeds 3 · Health 5 · Level 1: Seedling Row · /);
+  assert.match(first.status.zh, /^第 1\/30 关 · 种子 3 · 生命 5 · /);
   assert.match(first.status.zh, /育苗畦/);
   assert.deepEqual(first.hud, { top: [0, 28], bottom: [292, 320] });
   g.update(1 / 60, input(['ArrowUp'], ['Space']));
@@ -765,4 +776,97 @@ test('an unused full bloom is flagged idle after 15 s and offered for harvest wh
   assert.equal(key(), 'harvestNone', 'a bloom that has bitten is not idle');
   render(mockContext(), s, harness().env);
   assert.ok(PROMPTS.harvestIdle[0].length <= 42);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Lane levers (levels 21-30)
+// ---------------------------------------------------------------------------------------------
+const LEVER_LEVEL = 20; // index of level 21, "Lane Lever"
+const tile = (s, c, r) => s.grid[r][c];
+
+test('lane lever: lane A starts open, lane B shut, and every lever level has both lanes', () => {
+  for (let i = LEVER_LEVEL; i < LEVEL_COUNT; i++) {
+    const s = quiet(i);
+    assert.ok(s.lever, `level ${i + 1} lever`);
+    assert.ok(s.lanes.a.length > 0 && s.lanes.b.length > 0, `level ${i + 1} lanes`);
+    assert.equal(s.openLane, 'a');
+    assert.ok(s.lanes.a.every((t) => tile(s, t.c, t.r) === '.'));
+    assert.ok(s.lanes.b.every((t) => tile(s, t.c, t.r) === '='));
+  }
+  for (let i = 0; i < LEVER_LEVEL; i++) assert.equal(quiet(i).lever, null, `level ${i + 1}`);
+});
+
+test('lane lever: X facing the lever swaps the lanes, and pests take the open one', () => {
+  const s = quiet(LEVER_LEVEL);
+  const sounds = [];
+  const beetle = addPest(s, 'beetle', 1, 5);
+  assert.ok(
+    pestRoute(s, beetle).some((t) => t.c === 5 && t.r === 4),
+    'lane A at the start',
+  );
+  Object.assign(s.player, { c: s.lever.c, r: s.lever.r - 1 });
+  face(s, 0, 1);
+  advance(s, TICK, input([], ['KeyX']), (n) => sounds.push(n));
+  assert.equal(s.openLane, 'b');
+  assert.equal(s.stats.flips, 1);
+  assert.deepEqual(sounds, ['move']);
+  assert.match(s.message.en, /Lever: lane B open/);
+  assert.match(s.message.zh, /拉杆：B道已打开/);
+  assert.ok(s.lanes.a.every((t) => tile(s, t.c, t.r) === '='));
+  assert.ok(s.lanes.b.every((t) => tile(s, t.c, t.r) === '.'));
+  const route = pestRoute(s, beetle);
+  assert.ok(
+    route.some((t) => t.c === 5 && t.r === 6),
+    'rerouted through lane B',
+  );
+  assert.ok(!route.some((t) => t.c === 5 && t.r === 4), 'the shut trellis blocks lane A');
+  assert.equal(tile(s, ...[route.at(-1).c, route.at(-1).r]), 'h');
+  const snap = createGame(harness().env).getState();
+  assert.equal(snap.lever, null, 'level 1 has no lever in the snapshot');
+});
+
+test('lane lever: the gardener steps over a shut trellis but never onto the lever', () => {
+  const s = quiet(LEVER_LEVEL);
+  const b = s.lanes.b[0];
+  Object.assign(s.player, { c: b.c, r: b.r + 1 });
+  face(s, 0, -1);
+  run(s, secs(0.3), ['ArrowUp']);
+  assert.ok(s.player.r <= b.r, 'walked onto the shut trellis');
+  const t = quiet(LEVER_LEVEL);
+  Object.assign(t.player, { c: t.lever.c, r: t.lever.r - 1 });
+  face(t, 0, 1);
+  run(t, secs(0.5), ['ArrowDown']);
+  assert.deepEqual([t.player.c, t.player.r], [t.lever.c, t.lever.r - 1]);
+});
+
+test('lane lever: the prompt asks for the lever only when it sends pests past live roots', () => {
+  const s = quiet(LEVER_LEVEL);
+  addPest(s, 'beetle', 1, 5);
+  assert.equal(flipHelps(s), false, 'no roots anywhere: nothing to gain');
+  addPlant(s, 8, 7);
+  const before = JSON.stringify(s);
+  assert.equal(flipHelps(s), true, 'a bloom beside lane B');
+  assert.equal(JSON.stringify(s), before, 'the check leaves the state untouched');
+  s.shownSince = -1e9;
+  run(s, 6);
+  assert.equal(s.shownKey, 'lever');
+  assert.match(createGame(harness().env).getState().status.en, /Level 1\//);
+  const sprout = quiet(LEVER_LEVEL);
+  addPest(sprout, 'beetle', 1, 5);
+  addPlant(sprout, 8, 7, 0);
+  assert.equal(flipHelps(sprout), false, 'a seed cannot guard the lane yet');
+});
+
+test('lane lever: the snapshot reports the lever and both lanes', () => {
+  const h = harness();
+  h.env.progress = { unlocked: () => 21, unlock: () => {} };
+  const g = createGame(h.env);
+  g.update(1 / 60, input([], ['Space']));
+  const s = g.getState();
+  assert.equal(s.level, 21);
+  assert.deepEqual(s.lever, { c: 9, r: 5, open: 'a' });
+  assert.deepEqual(s.lanes.a, [{ c: 5, r: 4 }]);
+  assert.deepEqual(s.lanes.b, [{ c: 5, r: 6 }]);
+  assert.equal(s.tiles[6][5], '=');
+  JSON.parse(JSON.stringify(s));
 });

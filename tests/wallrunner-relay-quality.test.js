@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, endMessage } from '../src/games/wallrunner-relay.js';
 import { COURSES, LEVEL_COUNT } from '../src/games/wallrunner-relay-levels.js';
+import { LIMITS } from '../src/games/wallrunner-relay-step.js';
+import { MENU_COLUMNS, menuCell } from '../src/games/wallrunner-relay-menu.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const COURSE_IDS = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1);
-const TEACHING_AND_COMBINATION = COURSE_IDS.slice(0, 15);
-const MASTERY = COURSE_IDS.slice(15);
+// Courses 21-30 add springboards with their own curve: 21-25 teach and combine, 26-30 master.
+const TEACHING_AND_COMBINATION = [...COURSE_IDS.slice(0, 15), ...COURSE_IDS.slice(20, 25)];
+const MASTERY = [...COURSE_IDS.slice(15, 20), ...COURSE_IDS.slice(25)];
 const FRAME_RATES = [30, 60, 120];
 const DELAYS = [0.25, 0.35];
 const CJK = /[㐀-鿿]/;
@@ -200,13 +203,13 @@ test('every course has a scripted public-input clear without losing a life at 30
     }
 });
 
-test('a reaction-limited bot (0.25 s and 0.35 s late) clears courses 1-15 at 30, 60 and 120 Hz', () => {
+test('a reaction-limited bot (0.25 s and 0.35 s late) clears courses 1-15 and 21-25 at 30, 60 and 120 Hz', () => {
   const { runs, cleared, lost } = sweep(TEACHING_AND_COMBINATION, { seeds: [1] });
   assert.equal(cleared, runs);
   assert.ok(lost / runs < 1, `teaching and combination courses lose ${lost / runs} lives per run`);
 });
 
-test('the mastery tier (16-20) costs the bot at least one life per run yet it still clears most runs', () => {
+test('the mastery tiers (16-20, 26-30) cost the bot at least one life per run yet it still clears most runs', () => {
   const { runs, cleared, lost } = sweep(MASTERY, { seeds: [1, 2, 3] });
   assert.ok(cleared / runs >= 0.85, `mastery clear rate ${cleared / runs}`);
   assert.ok(lost / runs >= 1, `mastery lives lost per run ${lost / runs}`);
@@ -378,7 +381,7 @@ test('broken or hostile progress stores fall back to course 1 and never stop the
     [undefined, 1],
     [-5, 1],
     [0, 1],
-    [1e9, 20],
+    [1e9, LEVEL_COUNT],
     [Infinity, 1],
     [3.7, 3],
     ['4', 4],
@@ -419,7 +422,7 @@ test('the course select moves, refuses locked courses and starts the chosen cour
   g.update(1 / 60, input([], ['ArrowRight', 'ArrowRight']));
   assert.equal(g.getState().menu.cursor, 7, 'the cursor stops at the last unlocked course');
   g.update(1 / 60, input([], ['ArrowUp']));
-  assert.equal(g.getState().menu.cursor, 2);
+  assert.equal(g.getState().menu.cursor, 7 - MENU_COLUMNS);
   g.update(1 / 60, input([], ['ArrowDown']));
   assert.equal(g.getState().menu.cursor, 7);
   const sounds = h.sounds.length;
@@ -434,7 +437,8 @@ test('the course select moves, refuses locked courses and starts the chosen cour
   assert.equal(s.menu, null);
   assert.equal(s.course, 1);
   const tap = open(1, { progress: memoryStore(7) });
-  tap.g.update(1 / 60, input([], [], { x: 11 + 3 * 94 + 10, y: 28 + 10, clicked: true }));
+  const fourth = menuCell(4);
+  tap.g.update(1 / 60, input([], [], { x: fourth.x + 10, y: fourth.y + 10, clicked: true }));
   assert.equal(tap.g.getState().course, 4);
   const start = open(5);
   assert.equal(start.g.getState().course, 5);
@@ -466,8 +470,9 @@ test('winning and losing each report once, in both languages, then freeze', () =
     assert.equal(win.h.ends.length, 1);
     assert.equal(win.h.ends[0].won, true);
     assert.equal(win.h.ends[0].score, win.g.getState().score);
-    assert.match(win.h.ends[0].message, lang === 'en' ? /twenty courses/ : /二十条赛道/);
+    assert.match(win.h.ends[0].message, lang === 'en' ? /thirty courses/ : /三十条赛道/);
     assert.equal(win.h.sounds.at(-1), 'win');
+    assert.equal(win.progress.unlocks.at(-1), LEVEL_COUNT + 1, 'a finished run stores one past');
     const done = JSON.stringify(win.g.getState());
     win.g.update(1 / 60, input(['ArrowRight'], ['Space']));
     assert.equal(JSON.stringify(win.g.getState()), done);
@@ -518,7 +523,7 @@ test('every opening frame shows its tip, fits the canvas, is localized and shows
         drawn.some((d) => d.text === COURSES[course - 1].tip[lang]),
         `tip ${lang} ${course}`,
       );
-      assert.ok(drawn.some((d) => d.text.startsWith(`${course}/20 `)));
+      assert.ok(drawn.some((d) => d.text.startsWith(`${course}/${LEVEL_COUNT} `)));
       const s = g.getState(),
         roofs = s.solids.filter((o) => !o.boundary);
       assert.ok(
@@ -608,4 +613,125 @@ test('a flash, trail, banner and every runner pose draw without error', () => {
   lost.g.draw(ctx);
   assert.equal(h.ends.length, 0);
   assert.equal(lost.h.ends.length, 1);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Springboards (courses 21-30)
+// ---------------------------------------------------------------------------------------------
+test('an old save at course 20 opens course 21, and clearing course 20 unlocks it', () => {
+  const old = open(1, { progress: memoryStore(20) });
+  assert.equal(old.g.getState().menu.cursor, 20);
+  const r = playBot(20, { hz: 60 });
+  assert.ok(r.cleared);
+  assert.deepEqual(r.progress.unlocks, [21]);
+  const next = open(1, { progress: r.progress }).g.getState();
+  assert.equal(next.menu.cursor, 21);
+  const done = open(1, { progress: memoryStore(LEVEL_COUNT + 1) }).g.getState();
+  assert.equal(done.unlocked, LEVEL_COUNT, 'a finished save still opens the select');
+});
+test('the springboard courses introduce springs alone, remix them and end on everything', () => {
+  const springs = (c) => c.solids.some((o) => o.springs.length);
+  const roofs = (c) => c.solids.filter((o) => !o.boundary);
+  const chalk = (c) => roofs(c).some((o) => o.chalk.L.length);
+  const slick = (c) => roofs(c).some((o) => o.slick.L.length || o.slick.R.length);
+  const shaft = (c) => roofs(c)[0].w <= 30;
+  assert.ok(
+    COURSES.slice(0, 20).every((c) => !springs(c)),
+    'courses 1-20 are unchanged',
+  );
+  const added = COURSES.slice(20);
+  assert.ok(added.length >= 10 && added.every(springs));
+  const [intro] = added,
+    finale = added.at(-1);
+  assert.ok(!chalk(intro) && !slick(intro) && !shaft(intro), 'course 21 teaches springs alone');
+  const remix = added.slice(1, -1);
+  assert.ok(remix.some(chalk) && remix.some(slick) && remix.some(shaft), 'remixed');
+  assert.ok(chalk(finale) && slick(finale), 'the finale combines springs, chalk and slick walls');
+  // Every spring course has a gap or an unmarked wall that a plain jump cannot cross.
+  const reach = LIMITS.jumpHeight,
+    plainGap = (330 / 900) * 2 * 110;
+  for (const c of added) {
+    const list = roofs(c),
+      needs = list.slice(1).some((o, i) => {
+        const prev = list[i],
+          gap = o.x - (prev.x + prev.w),
+          rise = prev.y - o.y;
+        return gap > plainGap + 8 || (rise > reach + 4 && !o.chalk.L.length);
+      });
+    assert.ok(needs, `${c.name.en} needs a spring`);
+    for (const o of roofs(c))
+      for (const [x0, x1] of o.springs) assert.ok(x0 >= o.x && x1 <= o.x + o.w && x1 - x0 >= 20);
+  }
+});
+test('a jump from a spring peaks at the published spring height at 30, 60 and 120 Hz', () => {
+  for (const hz of [30, 60, 120]) {
+    const { g, h } = open(22),
+      start = g.getState();
+    const spring = start.springs[0],
+      walkTo = spring.x0 + 6;
+    let s = start,
+      frames = 0;
+    while (s.player.x + s.player.w / 2 < walkTo && frames++ < hz * 5) {
+      g.update(1 / hz, input(['ArrowRight']));
+      s = g.getState();
+    }
+    for (let k = 0; k < hz && Math.abs(s.player.vx) > 0; k++) {
+      g.update(1 / hz, input([]));
+      s = g.getState();
+    }
+    assert.ok(s.onSpring && s.player.ground, `${hz} Hz: standing on the spring`);
+    const ground = s.player.y;
+    g.update(1 / hz, input([], ['Space']));
+    assert.equal(g.getState().springJumps, 1);
+    assert.ok(h.sounds.includes('shoot'), 'a spring launch has its own sound');
+    let top = ground;
+    for (let k = 0; k < hz; k++) {
+      g.update(1 / hz, input([]));
+      top = Math.min(top, g.getState().player.y);
+    }
+    assert.ok(Math.abs(ground - top - LIMITS.springHeight) < 2.5, `${hz} Hz: ${ground - top}`);
+    JSON.parse(JSON.stringify(g.getState()));
+  }
+  assert.ok(LIMITS.springHeight > 2 * LIMITS.jumpHeight - 1);
+});
+test('the spring prompt and coil draw in both languages and fit the bottom bar', () => {
+  for (const lang of ['en', 'zh']) {
+    const { g } = open(22, { lang });
+    for (let k = 0; k < 60 * 7; k++) g.update(1 / 60, input()); // let the opening tip time out
+    let s = g.getState();
+    const spring = s.springs[0];
+    for (let k = 0; k < 600 && !(s.onSpring && Math.abs(s.player.vx) < 1); k++) {
+      const cx = s.player.x + s.player.w / 2;
+      g.update(1 / 60, input(cx < spring.x0 + 8 ? ['ArrowRight'] : []));
+      s = g.getState();
+    }
+    assert.ok(s.onSpring);
+    const { ctx, drawn } = textCanvas();
+    g.draw(ctx);
+    const want =
+      lang === 'en' ? 'SPRING: jump from here to leap high.' : '弹板：在这里起跳会跳得更高。';
+    assert.ok(
+      drawn.some((d) => d.text === want),
+      `${lang} prompt`,
+    );
+    assertFits(drawn, `spring ${lang}`);
+    assertLanguage(drawn, lang);
+  }
+});
+test('a jump from the very edge of a spring roof still springs', () => {
+  const { g } = open(22);
+  const edge = g.getState().springs[0].x1;
+  let s = g.getState();
+  for (let k = 0; k < 600 && s.player.x + s.player.w / 2 < edge + 1; k++) {
+    g.update(1 / 120, input(['ArrowRight']));
+    s = g.getState();
+  }
+  assert.ok(
+    s.player.ground && s.player.x + s.player.w / 2 > edge,
+    'centre past the edge, on the roof',
+  );
+  g.update(1 / 120, input(['ArrowRight'], ['Space']));
+  s = g.getState();
+  assert.equal(s.springJumps, 1);
+  assert.ok(s.player.vy < -400, `vy ${s.player.vy}`);
 });

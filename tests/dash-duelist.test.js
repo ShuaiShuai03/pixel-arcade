@@ -22,6 +22,11 @@ import {
   COURTS,
   drawCourtyard,
   drawFighter,
+  PILLAR,
+  dashSlots,
+  onPillar,
+  segmentHitsBox,
+  slide,
 } from '../src/games/dash-duelist.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -537,7 +542,7 @@ test('winning a level restores HP and dashes, then the next level steps in', () 
   const mid = snapshot(w);
   assert.equal(mid.rival, null);
   assert.equal(mid.prompt.en, PROMPTS.between[0]);
-  assert.ok(mid.status.en.startsWith('Level 1/20 won'));
+  assert.ok(mid.status.en.startsWith(`Level 1/${LEVEL_COUNT} won`));
   assert.ok(w.score >= 300);
   advance(w, 1.7);
   assert.equal(w.level, 2);
@@ -604,8 +609,11 @@ test('status is a bilingual string with rival, HP, dash, transient events and a 
   const s0 = snapshot(w);
   assert.equal(typeof s0.status.en, 'string');
   assert.equal(typeof s0.status.zh, 'string');
-  assert.equal(s0.status.en, 'Level 1/20 · HP 5 · Dash 3 · Arrows move · Space strike · X dash');
-  assert.ok(s0.status.zh.startsWith('第1/20关 · 生命 5 · 闪身 3'));
+  assert.equal(
+    s0.status.en,
+    `Level 1/${LEVEL_COUNT} · HP 5 · Dash 3 · Arrows move · Space strike · X dash`,
+  );
+  assert.ok(s0.status.zh.startsWith(`第1/${LEVEL_COUNT}关 · 生命 5 · 闪身 3`));
   setup(w, { px: 200, rx: 236 });
   assert.ok(untilState(w, 'windup'));
   const danger = snapshot(w);
@@ -842,23 +850,23 @@ test('each rival has its own weapon and every pose draws something different', (
   assert.ok(draw('mira', 'active').includes('closePath'), 'the spear has a head');
 });
 
-test('each tier fights in its own courtyard', () => {
-  const courts = [1, 8, 15].map((n) => levelOf(n).court);
-  assert.equal(new Set(courts).size, 3);
+test('each tier, and the pillar halls, fights in its own courtyard', () => {
+  const courts = [1, 8, 15, 21].map((n) => levelOf(n).court);
+  assert.equal(new Set(courts).size, 4);
   const frames = courts.map((i) => {
     const c = logCalls();
     drawCourtyard(c.ctx, 0, i);
     return c.log();
   });
-  assert.equal(COURTS.length, 3);
-  assert.equal(new Set(frames).size, 3);
-  assert.equal(new Set(COURTS.map((c) => c.floor.join())).size, 3);
+  assert.equal(COURTS.length, 4);
+  assert.equal(new Set(frames).size, 4);
+  assert.equal(new Set(COURTS.map((c) => c.floor.join())).size, 4);
 });
 
 test('the HUD labels the rival, you and the dash pips in both languages', () => {
   for (const [lang, labels] of [
-    ['en', ['1/20 Reed', 'You', 'Dash']],
-    ['zh', ['1/20 芦苇', '你', '闪身']],
+    ['en', [`1/${LEVEL_COUNT} Reed`, 'You', 'Dash']],
+    ['zh', [`1/${LEVEL_COUNT} 芦苇`, '你', '闪身']],
   ]) {
     const game = createGame(harness({ lang }).env);
     const { ctx, calls } = recordingContext();
@@ -984,4 +992,81 @@ test('a heavy shape says wait, then dash NOW, so even a slow press still covers 
   assert.ok(untilState(out, 'windup'));
   advance(out, 0.95);
   assert.equal(snapshot(out).prompt.en, 'HEAVY ring sweep! X: dash NOW!');
+});
+
+// ------------------------------------------------------------ pillar halls
+
+test('a stone pillar shelters whatever lies behind it from an attack shape', () => {
+  const ring = { shape: 'ring', ox: 200, oy: 150, r1: 90, angle: 0, half: Math.PI };
+  const lane = { shape: 'lane', ox: 200, oy: 150, angle: 0, len: 120, hw: 12 };
+  const body = { x: 262, y: 150 };
+  const pillar = { x: 232, y: 150 };
+  for (const s of [ring, lane]) {
+    assert.equal(shapeHitsBody(s, body), true, `${s.shape} hits in the open`);
+    assert.equal(shapeHitsBody(s, body, [pillar]), false, `${s.shape} is blocked`);
+    // a pillar off to the side shelters nothing
+    assert.equal(shapeHitsBody(s, body, [{ x: 232, y: 230 }]), true);
+  }
+  // standing beside the pillar, half a body sticks out of the shadow and is hit
+  assert.equal(shapeHitsBody(ring, { x: 232, y: 150 + PILLAR.hh + BODY.hh + 2 }, [pillar]), true);
+});
+
+test('nobody walks through a pillar, and the rival never starts an attack through one', () => {
+  const body = { x: 200, y: 150 };
+  const pillar = { x: 200 + BODY.hw + PILLAR.hw + 2, y: 150 };
+  for (let i = 0; i < 20; i++) slide(body, null, 1, 0, [pillar]);
+  assert.ok(!onPillar(body, [pillar]));
+  assert.ok(body.x <= 202 + 1e-9);
+  for (const level of [21, 25, 30]) {
+    const w = fresh(4, level);
+    assert.deepEqual(
+      w.pillars.map((q) => [q.x, q.y]),
+      levelOf(level).pillars.map((q) => [...q]),
+    );
+    assert.ok(w.pillars.length >= 1);
+    let windups = 0,
+      prev = '';
+    for (let i = 0; i < 120 * 60 && w.phase === 'playing'; i++) {
+      // a wanderer that keeps slipping behind pillars
+      const t = i / 120;
+      const keys = [
+        Math.sin(t * 0.9) > 0 ? 'ArrowRight' : 'ArrowLeft',
+        Math.cos(t * 1.3) > 0 ? 'ArrowDown' : 'ArrowUp',
+      ];
+      w.p.hp = PLAYER.maxHp;
+      stepWorld(w, TICK, input(keys));
+      assert.ok(!onPillar(w.p, w.pillars), 'the player never stands in a pillar');
+      if (w.r) assert.ok(!onPillar(w.r, w.pillars), 'the rival never stands in a pillar');
+      const state = w.r ? w.r.state : '';
+      if (state === 'windup' && prev !== 'windup' && w.r.stepIndex === 0) {
+        windups++;
+        const a = w.r.atk;
+        assert.ok(
+          !w.pillars.some((q) => segmentHitsBox(a.ox, a.oy, w.p.x, w.p.y, q)),
+          `level ${level}: attack opened through a pillar`,
+        );
+      }
+      prev = state;
+    }
+    assert.ok(windups >= 5, `level ${level}: ${windups} attacks`);
+  }
+});
+
+test('pillar halls set how many dash charges the player has', () => {
+  for (let n = 1; n <= LEVEL_COUNT; n++) {
+    const w = fresh(1, n);
+    assert.equal(dashSlots(w), levelOf(n).dashes);
+    assert.equal(w.p.charges, levelOf(n).dashes, `level ${n} starts full`);
+    assert.equal(snapshot(w).player.maxCharges, levelOf(n).dashes);
+    if (n <= 20) assert.equal(levelOf(n).dashes, PLAYER.maxCharges);
+    if (n <= 20) assert.equal(levelOf(n).pillars.length, 0);
+  }
+  assert.ok(levelOf(22).dashes === 1 && levelOf(26).dashes === 1);
+  // the single charge refills but never past its slot
+  const w = fresh(1, 22);
+  stepWorld(w, TICK, input([], ['KeyX']));
+  assert.ok(w.p.charges < 1);
+  advance(w, 20, input(['ArrowUp']));
+  assert.ok(w.p.charges <= 1 + 1e-9);
+  assert.ok(w.p.charges >= 1 - 1e-9);
 });

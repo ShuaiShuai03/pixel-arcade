@@ -182,11 +182,11 @@ test('a slow player (0.4-0.6 s with jitter) clears every garden in at least 24 o
   console.log(`per-garden wins, slow: ${gardenRates(SLOW, 24).join(' ')}`);
 });
 
-test('the whole 24-garden campaign is won in at least 27 of 30 runs at each frame rate', () => {
+test('the whole 34-garden campaign is won in at least 27 of 30 runs at each frame rate', () => {
   for (const hz of HZS) {
     let wins = 0;
     for (let seed = 1; seed <= 30; seed++) {
-      const r = humanRun(seed, hz, { campaign: true, seconds: 1500 });
+      const r = humanRun(seed, hz, { campaign: true, seconds: 2200 });
       if (r.s.phase === 'won') {
         wins++;
         assert.equal(r.ends.length, 1);
@@ -202,7 +202,7 @@ test('the whole 24-garden campaign is won in at least 27 of 30 runs at each fram
 test('the slow player also finishes the campaign in at least 24 of 30 runs at 60 Hz', () => {
   let wins = 0;
   for (let seed = 1; seed <= 30; seed++)
-    if (humanRun(seed, 60, { campaign: true, seconds: 2000, delay: SLOW }).s.phase === 'won')
+    if (humanRun(seed, 60, { campaign: true, seconds: 2900, delay: SLOW }).s.phase === 'won')
       wins++;
   console.log(`slow campaign wins at 60 Hz: ${wins}/30`);
   assert.ok(wins >= 24, `only ${wins}/30 slow campaigns won`);
@@ -229,7 +229,7 @@ test('every garden has a scripted legal solution: a zero-delay planner replays i
 test('perturbed input (dropped keys, irregular frame times) still clears representative gardens', () => {
   const cases = [{ drop: 0.1 }, { drop: 0.25 }, { jitterDt: true }];
   for (const c of cases)
-    for (const level of [1, 3, 9, 13, 17, 20, 23, 24]) {
+    for (const level of [1, 3, 9, 13, 17, 20, 23, 24, 25, 29, 34]) {
       let wins = 0;
       const why = [];
       for (const hz of HZS)
@@ -250,7 +250,7 @@ test('prompts name keys, are held at least half a second and rarely flip straigh
   let flips = 0;
   let minHold = Infinity;
   for (const hz of HZS)
-    for (const level of [1, 3, 4, 7, 9, 12, 14, 16, 20, 24]) {
+    for (const level of [1, 3, 4, 7, 9, 12, 14, 16, 20, 24, 25, 30, 34]) {
       let last = null;
       let before = null;
       let changedAt = 0;
@@ -420,9 +420,9 @@ test('a zero-skill marker follower is hurt in the gardens that have rocks: at mo
     if (r.ok && r.hits === 0) clean++;
     else hurt.push(level);
   }
-  console.log(`marker follower: ${clean}/24 clean clears; hurt in ${hurt.join(' ')}`);
-  assert.ok(clean <= 12, `${clean} gardens clear for free`);
-  for (const level of [9, 10, 11, 15, 16, 17, 19, 20, 22, 23, 24])
+  console.log(`marker follower: ${clean}/${GARDEN_COUNT} clean clears; hurt in ${hurt.join(' ')}`);
+  assert.ok(clean <= GARDEN_COUNT / 2, `${clean} gardens clear for free`);
+  for (const level of [9, 10, 11, 15, 16, 17, 19, 20, 22, 23, 24, 29, 31, 32, 33, 34])
     assert.ok(markerFollower(level).hits > 0, `garden ${level} costs the marker follower nothing`);
 });
 
