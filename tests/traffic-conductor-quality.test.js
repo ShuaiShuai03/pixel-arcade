@@ -320,7 +320,8 @@ function fixedPlan(a, b, off, xe) {
     return [best.flip ? 'Space' : 'KeyX'];
   };
 }
-// The best fixed plan found for each level by searching 4 seeds (see the hand-off report).
+// The best fixed plan found for each level by searching 4 seeds (see the hand-off report; shifts
+// 21-30 were searched over a in 4-18 s, b in 4-18 s and pedestrian calls at 0 or 16 s).
 const TUNED = [
   null,
   null,
@@ -342,6 +343,16 @@ const TUNED = [
   [4, 9, 0, 0],
   [4, 6, 6, 0],
   [6, 6, 0, 0],
+  [4, 4, 0, 0],
+  [4, 13, 0, 0],
+  [4, 4, 0, 0],
+  [6, 4, 0, 16],
+  [4, 18, 0, 0],
+  [18, 13, 0, 0],
+  [9, 6, 0, 0],
+  [6, 4, 0, 0],
+  [9, 9, 0, 0],
+  [4, 4, 0, 16],
 ];
 
 function runPolicy(level, seed, decide, hz = 30) {
@@ -386,6 +397,16 @@ const SOLUTIONS = [
   '224R 232S 312L 320S 796R 804S 890L 898S 1536X 1664R 1672X 2286S 2438L 2446S 2784R 2792S 3142L 3150S 3290R 3298S 3648L 3656S 3874R 3882X',
   '242S 280R 288S 740L 748S 816R 824S 1336L 1344S 1844S 1990R 1998S 2648S 2950L 2958S 3176R 3184S 3474L 3482S 3970R 3978S 3986L 3994S',
   '176S 310R 318S 818S 1108L 1116S 1688R 1696X 1734L 1742X 2314R 2322S 2360L 2368S 3144S 3182R 3190S 3642L 3650S 4090R 4098X 4148L 4156S 4656X 4712R 4720S 5220S 5270L 5278S 5748R 5756S',
+  '258S 774S 1416S 1932S 2970S',
+  '54S 684S 1848S 2364S 3900S 4434S',
+  '114S 630S 1650S 2310S 3300S',
+  '158S 668S 1812X 2760S 3270S 3780S',
+  '162S 1408S 2084S 3754S',
+  '344S 1140S 2380S 2890S 3758S 4268S',
+  '294S 672R 690S 804L 822S 1462S 1546R 1564S 1972L 1990S 2500S 2518R 2536S 3010L 3028S 3424R 3442S 3618L 3636S 4086R 4104S 4146L 4164S',
+  '248S 1122S 1632S 2142S 3006S 3516S',
+  '280R 298S 676L 694S 1216R 1234S 1632L 1650S 1902R 1920S 2322L 2372S 2430R 2448S 2958S 3024L 3042S 3468R 3486S 3558L 3576S 3996R 4014S 4188L 4206S',
+  '210S 636R 654S 720L 738S 1164R 1182S 1248L 1266S 1692R 1710S 1840L 1858X 2220R 2238X 2808L 2826S 2868R 2886S 3358L 3376S 4058R 4076S 4322L 4340S 4850S 4968R 4986S 5360L 5378X',
 ];
 
 const parse = (script) =>
@@ -436,19 +457,20 @@ test('quality: every level is cleared with no strike by its scripted solution (6
 });
 
 // ---------------------------------------------------------------------------------------------
-// Prompt followers. Shifts 1-13 name the next key; from shift 14 the line only names the problem.
+// Prompt followers. Shifts 1-13 and the first railway shifts 21-23 name the next key; shifts 14-20
+// and 24-30 only name the problem.
 // ---------------------------------------------------------------------------------------------
 const levelsWhere = (guide) => COMPILED.filter((L) => L.guide === guide).map((L) => L.index + 1);
 const EXACT = levelsWhere('exact');
 const HINT = levelsWhere('hint');
+// The three railway teaching shifts (21-23) show one new rule on a single junction, the way shifts 1
+// and 2 open the game, so a blind player may still get through them; every other shift must hold.
+const RAIL_INTRO = [21, 22, 23];
 
-test('quality: shifts 1-13 name the key and shifts 14-20 only name the problem', () => {
-  assert.deepEqual(
-    EXACT,
-    Array.from({ length: 13 }, (_, i) => i + 1),
-  );
-  assert.deepEqual(HINT, [14, 15, 16, 17, 18, 19, 20]);
-  for (const level of [3, 8, 13, ...HINT]) {
+test('quality: shifts 1-13 and 21-23 name the key and shifts 14-20 and 24-30 only name the problem', () => {
+  assert.deepEqual(EXACT, [...Array.from({ length: 13 }, (_, i) => i + 1), 21, 22, 23]);
+  assert.deepEqual(HINT, [14, 15, 16, 17, 18, 19, 20, 24, 25, 26, 27, 28, 29, 30]);
+  for (const level of [3, 8, 13, 22, ...HINT]) {
     const kinds = new Set();
     const presses = new Set();
     play({
@@ -584,10 +606,17 @@ test('quality: a scout that ignores the prompt clears at least 75% of runs on ev
   );
   // The mastery shifts leave the scout less spare time than the combination shifts do.
   const combo = rows.filter((r) => r.level >= 8 && r.level <= 13);
-  const mastery = rows.filter((r) => r.level >= 15);
+  const mastery = rows.filter((r) => r.level >= 15 && r.level <= 20);
   assert.ok(
     mean(combo, 'left') - mean(mastery, 'left') >= 1.5,
     `spare time: combination ${mean(combo, 'left').toFixed(1)} s, mastery ${mean(mastery, 'left').toFixed(1)} s`,
+  );
+  // The railway arc ends tighter than it starts: its finale leaves less spare time than its intro.
+  const intro = rows.filter((r) => RAIL_INTRO.includes(r.level));
+  const finale = rows.find((r) => r.level === LEVEL_COUNT);
+  assert.ok(
+    mean(intro, 'left') - finale.left >= 1.5,
+    `railway spare time: intro ${mean(intro, 'left').toFixed(1)} s, finale ${finale.left.toFixed(1)} s`,
   );
 });
 
@@ -622,38 +651,47 @@ test('quality: standing idle never wins a level', () => {
 });
 
 const PROBE = FULL ? 40 : 12;
-test('quality: from level 3 on, mashing, random keys, fixed-time cycling and X spam win at most a quarter of runs', () => {
+test('quality: from level 3 on (bar the railway intro), mashing, random keys, fixed-time cycling and X spam win at most a quarter of runs', () => {
   const rows = {};
   for (let level = 3; level <= LEVEL_COUNT; level++)
     for (const [name, make] of Object.entries(PLAYERS)) {
+      if (RAIL_INTRO.includes(level)) continue;
       const n = wins(level, make, PROBE);
       if (n > PROBE / 4) (rows[name] ??= []).push(`L${level} ${rate(n, PROBE)}`);
     }
   assert.deepEqual(rows, {});
 });
 
-test('quality: a fixed plan tuned per level beats at most half the levels from level 3 and at most 2 of levels 14-20', () => {
+test('quality: a fixed plan tuned per level beats at most half the levels from level 3 and at most 2 of each run of mastery shifts', () => {
   const n = FULL ? 40 : 6;
   const beaten = [];
   for (let level = 3; level <= LEVEL_COUNT; level++) {
     const [a, b, off, xe] = TUNED[level - 1];
     if (wins(level, () => fixedPlan(a, b, off, xe), n) * 2 >= n) beaten.push(level);
   }
-  assert.ok(beaten.length <= 9, `tuned plans beat levels ${beaten}`);
-  assert.ok(beaten.filter((l) => l >= 14).length <= 2, `tuned plans beat levels ${beaten}`);
+  assert.ok(beaten.length <= (LEVEL_COUNT - 2) / 2, `tuned plans beat levels ${beaten}`);
+  for (const [from, to] of [
+    [14, 20],
+    [24, 30],
+  ])
+    assert.ok(
+      beaten.filter((l) => l >= from && l <= to).length <= 2,
+      `tuned plans beat levels ${beaten}`,
+    );
 });
 
-test('quality: the longest-queue and longest-wait players each win at most half the levels and none of the last third', () => {
+test('quality: the longest-queue and longest-wait players each win at most half the levels and none of the late mastery shifts', () => {
   const n = FULL ? 40 : 4;
   for (const [name, make] of Object.entries({ queue: greedy, wait: longestWait })) {
     const beaten = [];
     for (let level = 1; level <= LEVEL_COUNT; level++)
       if (wins(level, make, n) * 2 > n) beaten.push(level);
     assert.ok(beaten.length <= LEVEL_COUNT / 2, `${name} beat levels ${beaten}`);
+    // The late mastery shifts: 15-20 and the railway shifts that only name the problem.
     assert.deepEqual(
-      beaten.filter((l) => l > Math.ceil((LEVEL_COUNT * 2) / 3)),
+      beaten.filter((l) => l >= 15 && HINT.includes(l)),
       [],
-      `${name} beat a level in the last third`,
+      `${name} beat a late mastery shift`,
     );
   }
 });
