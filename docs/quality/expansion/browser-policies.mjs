@@ -534,4 +534,47 @@ export const POLICIES = {
       await io.hold(pick(['ArrowLeft', 'ArrowRight', 'Space']), 500);
     },
   },
+  'comet-catcher': {
+    // Contract 23 (the first shuttle bin) opens from the saved progress. Blind tilting and X
+    // presses rarely meet the moving cart, so the contract fails.
+    seconds: 200,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Contract 32\/32 Grand Railway/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 3 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 400);
+    },
+  },
+  'conveyor-chef': {
+    // Shift 23 (the first sauce pump) opens from the saved progress. Blind walking, Space and X
+    // leave tickets waiting, so the shift runs out.
+    seconds: 200,
+    progress: 23,
+    lastLevel: 32,
+    lastLevelPattern: /Shift 32\/32 · Satisfaction 0% \(need 60%\) · Served 0\/4/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 2 === 0) await io.press('Space');
+      if (tick % 5 === 0) await io.press('KeyX');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 400);
+    },
+  },
+  'firefly-trail': {
+    // Meadow 25 (the first blinker) opens from the saved progress. Blind loops rarely close round
+    // the glowing firefly, so dawn ends the night.
+    seconds: 150,
+    progress: 25,
+    lastLevel: 34,
+    lastLevelPattern: /Meadow 34\/34 Firefly Festival · .* · Fireflies 0\/4/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      if (tick % 4 === 0) await io.press('Space');
+      await io.hold(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']), 450);
+    },
+  },
 };
