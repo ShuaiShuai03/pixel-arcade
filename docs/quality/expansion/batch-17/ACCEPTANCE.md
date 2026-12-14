@@ -57,4 +57,4 @@ The saves written in the browser carry the new `streak=` line, and the preloaded
 
 ## Suite
 
-Weightworks unit and quality files: 71 of 71. Parkour: 105 of 105 Rust tests, native and WASM clippy, `cargo fmt --check`, 15 of 15 web tests after the final rebuild. `npm run check` passes. Full suite on `95789c8`: see below.
+Weightworks unit and quality files: 71 of 71. Parkour: 105 of 105 Rust tests, native and WASM clippy, `cargo fmt --check`, 15 of 15 web tests after the final rebuild. `npm run check` passes. The full suite on `95789c8` (both games and the review fixes; later commits touch only docs and browser policies) passed 3,859 of 3,859.
