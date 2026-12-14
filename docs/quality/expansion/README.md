@@ -94,3 +94,4 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 15](batch-15/ACCEPTANCE.md): Stacksmith, Mirror Lab, Traffic Conductor.
 - [Batch 16](batch-16/ACCEPTANCE.md): Circuit Weaver, Tide Lock, Phase Tiles.
 - [Batch 17](batch-17/ACCEPTANCE.md): Weightworks, Pixel Parkour.
+- [Final report](FINAL-REPORT.md): per-game table, checks, what was not verified and what is unmet.
