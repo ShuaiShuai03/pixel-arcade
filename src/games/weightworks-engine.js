@@ -88,6 +88,7 @@ export function parseMachine(def) {
     for (const e of edges) if (e[0] === i && --waiting[e[1]] === 0) ready.push(e[1]);
   }
   if (order.length !== beams.length) fail(def, 'beams feed each other in a loop');
+  const startTaken = new Set();
   const weights = def.tray.map((entry) => {
     const spec = typeof entry === 'number' ? { m: entry } : entry;
     if (!(spec.m > 0) || !Number.isInteger(spec.m)) fail(def, `bad mass ${spec.m}`);
@@ -95,6 +96,8 @@ export function parseMachine(def) {
     if (rail >= beams.length) fail(def, 'a rail names a missing beam');
     const at = spec.at === undefined ? -1 : find(rail, spec.at, 'a rail mass');
     if (at >= 0 && blocked.has(at)) fail(def, 'a rail mass starts on a blocked peg');
+    if (at >= 0 && startTaken.has(at)) fail(def, 'two rail masses start on one peg');
+    if (at >= 0) startTaken.add(at);
     if (spec.lift !== undefined && spec.lift !== true) fail(def, 'a balloon needs lift: true');
     const lift = spec.lift === true;
     if (lift && rail >= 0) fail(def, 'a balloon cannot ride a rail');

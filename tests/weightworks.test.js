@@ -1561,6 +1561,14 @@ test('parseMachine rejects malformed balloons', () => {
   assert.throws(() => small(beams, [{ m: 2, lift: 'yes' }]), /balloon needs lift/);
   assert.throws(() => small(beams, [{ m: 0, lift: true }]), /bad mass/);
   assert.throws(() => small(beams, [{ m: 2, lift: true, rail: 0, at: 1 }]), /cannot ride a rail/);
+  assert.throws(
+    () =>
+      small(beams, [
+        { m: 1, rail: 0, at: 1 },
+        { m: 2, rail: 0, at: 1 },
+      ]),
+    /two rail masses start on one peg/,
+  );
 });
 
 test('advice names a balloon as a balloon in both languages, and the board and snapshot show its lift', () => {

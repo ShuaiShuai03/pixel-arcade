@@ -290,7 +290,8 @@ function drawRopes(ctx, s, lay, lang) {
     line(ctx, ax, midY, row.cx, midY, color);
     line(ctx, row.cx, midY, row.cx, hookY, color);
     rect(ctx, row.cx - 6, hookY, 12, 4, C.brass);
-    const mass = s.ev.mass[b.index];
+    // A beam its balloons outpull floats on a slack rope and loads nothing.
+    const mass = Math.max(0, s.ev.mass[b.index]);
     text(ctx, `${mass} ${lang === 'zh' ? '千克' : 'kg'}`, row.cx + 10, hookY - 3, C.steel, 10);
   }
 }

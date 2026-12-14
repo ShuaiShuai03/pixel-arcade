@@ -1088,32 +1088,32 @@ impl App {
         };
         f.draw_centered(title, VIEW_W / 2.0, 18.0, 2, RED);
         let r = &self.run;
+        // A new best blinks in place of the BEST label, so five rows fit at the
+        // 12-pixel pitch that Chinese glyphs need.
+        let blink = self.new_best && (self.frame / 15).is_multiple_of(2);
+        let best = if blink {
+            tr("NEW BEST!", "新纪录！")
+        } else {
+            tr("BEST", "最高分")
+        };
         let rows = [
             (tr("SCORE", "分数"), r.score().to_string()),
-            (tr("BEST", "最高分"), self.save.best.to_string()),
+            (best, self.save.best.to_string()),
             (
                 tr("DISTANCE", "距离"),
                 fill(tr("{}M", "{} 米"), &[&r.meters()]),
             ),
             (tr("COINS", "金币"), format!("+{}", r.coins)),
             (
-                tr("BEST STREAK", "最高连续"),
+                tr("STREAK / BEST", "连续 / 最高"),
                 format!("{} / {}", r.stats.best_streak, self.save.streak),
             ),
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
-            let y = 38.0 + i as f32 * 10.0;
-            f.draw(k, 80.0, y, 1, LIGHT_BLUE);
+            let y = 40.0 + i as f32 * 12.0;
+            let color = if i == 1 && blink { YELLOW } else { LIGHT_BLUE };
+            f.draw(k, 80.0, y, 1, color);
             f.draw(v, 240.0 - measure(v, 1), y, 1, WHITE);
-        }
-        if self.new_best && (self.frame / 15).is_multiple_of(2) {
-            f.draw_centered(
-                tr("NEW BEST!", "新纪录！"),
-                VIEW_W / 2.0,
-                90.0 + 1.0,
-                1,
-                YELLOW,
-            );
         }
         if let Some(m) = self.level_up {
             f.draw_centered(

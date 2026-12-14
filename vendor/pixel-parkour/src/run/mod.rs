@@ -450,7 +450,10 @@ impl Run {
             if o.broken || matches!(o.kind, Kind::Ramp | Kind::Block) {
                 continue;
             }
-            if (lane_x(o.lane) - x).abs() >= LANE_HALF {
+            // In the lane at both ends of the slice: drifting in from a
+            // neighbouring lane just as a hazard passes does not clear it.
+            let lane = lane_x(o.lane);
+            if (lane - x).abs() >= LANE_HALF || (lane - before.x).abs() >= LANE_HALF {
                 continue;
             }
             let moved = if o.moving { TRAIN_SPEED * elapsed } else { 0.0 };

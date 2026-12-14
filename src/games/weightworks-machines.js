@@ -375,7 +375,7 @@ export const MACHINE_DEFS = [
   ),
   machine(
     ['Two Balloons', '两只气球'],
-    ['Lift one side and the other goes down', '抬起一侧，另一侧就会下沉'],
+    ['Balloons hold B level while A leans left', '气球让 B 梁保持水平，A 梁向左倾'],
     [
       { span: 2, gate: '<', fixed: [[-1, 1]], locked: [1] },
       { span: 3, gate: '=', hang: [0, 2], fixed: [[-2, 5]], locked: [3] },
@@ -403,7 +403,10 @@ export const MACHINE_DEFS = [
   ),
   machine(
     ['Floating Chain', '漂浮的链条'],
-    ['Balloons low in a chain lighten every hook above', '链条下端的气球会减轻上面每个挂钩'],
+    [
+      'Outpulled by balloons, a beam floats on a slack rope',
+      '气球升力大于重量时，横梁会浮起，绳子变松',
+    ],
     [
       { span: 3, gate: '=', fixed: [[-3, 3]] },
       { span: 3, gate: '=', hang: [0, 2], fixed: [[1, 6]] },
@@ -421,7 +424,7 @@ export const MACHINE_DEFS = [
   ),
   machine(
     ['Balloon Tipper', '气球翻斗'],
-    ['A balloon can choose which way a tipper leans', '气球可以决定翻斗往哪边倾斜'],
+    ['A tipper beam must hang level: balloons help hold it', '翻斗横梁必须保持水平：气球帮它稳住'],
     [
       { span: 3, gate: '=', fixed: [[-2, 5]] },
       { span: 3, gate: '=', hang: [0, 2], fixed: [[2, 3]], tips: [['R', 3, 0, -1]] },
@@ -458,7 +461,7 @@ export const MACHINE_DEFS = [
   ),
   machine(
     ['Upside Down', '颠倒乾坤'],
-    ['A tipper, a lean and two balloons at once', '翻斗、倾斜和两只气球同时出现'],
+    ['Two balloons, a tipper and a leaning hook', '两只气球、一个翻斗和一根倾斜的挂梁'],
     [
       { span: 3, gate: '=', fixed: [[3, 6]], locked: [1] },
       { span: 3, gate: '<', hang: [0, -1], fixed: [[1, 6]], locked: [2] },
@@ -488,7 +491,7 @@ export const MACHINE_DEFS = [
       1,
       6,
       { m: 1, rail: 0, at: -2 },
-      { m: 2, rail: 0, at: -2 },
+      { m: 2, rail: 0, at: -1 },
       { m: 3, lift: true },
       { m: 4, lift: true },
     ],
