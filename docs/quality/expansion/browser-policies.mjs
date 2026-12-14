@@ -716,4 +716,19 @@ export const POLICIES = {
       await io.wait(250);
     },
   },
+  weightworks: {
+    // Machine 25 (the first balloon) allows one spare move: blind placing runs out of moves and
+    // loses the machine.
+    seconds: 150,
+    progress: 25,
+    lastLevel: 34,
+    lastLevelPattern: /Machine 34\/34 · Moves 0\/11/,
+    async step(io, session) {
+      if (await startOnce(io, session)) return;
+      tick++;
+      await io.press(pick(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyX']));
+      await io.press('Space');
+      await io.wait(250);
+    },
+  },
 };

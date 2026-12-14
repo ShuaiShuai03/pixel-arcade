@@ -1,0 +1,85 @@
+[
+  {
+    "session": "desktop-en",
+    "errors": [
+      "[.WebGL-0x59c003c2000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x59c003c2000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x59c003c2000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x59c003c2000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    ],
+    "metrics": {
+      "scrollY": 0,
+      "overflowX": false,
+      "minButton": 44,
+      "buttons": 7,
+      "zoom": 1,
+      "save": "best=38\ncoins=4\nset=0\nprogress=0,3,0\ndone=0\nupgrades=0,0,0,0\nowned=1\noutfit=0\nboards=0\nmusic=6\nsfx=8\nscale=3\nfullscreen=false\nlang=en\nstreak=0\n"
+    },
+    "shots": [
+      "desktop-en-title.png",
+      "desktop-en-play25.png",
+      "desktop-en-play50.png",
+      "desktop-en-play75.png",
+      "desktop-en-play100.png",
+      "desktop-en-end.png"
+    ]
+  },
+  {
+    "session": "desktop-zh",
+    "errors": [],
+    "metrics": {
+      "scrollY": 0,
+      "overflowX": false,
+      "minButton": 44,
+      "buttons": 7,
+      "zoom": 1,
+      "save": "best=67\ncoins=0\nset=0\nprogress=0,10,0\ndone=0\nupgrades=0,0,0,0\nowned=1\noutfit=0\nboards=0\nmusic=6\nsfx=8\nscale=3\nfullscreen=false\nlang=zh\nstreak=0\n"
+    },
+    "shots": [
+      "desktop-zh-title.png",
+      "desktop-zh-play25.png",
+      "desktop-zh-play50.png",
+      "desktop-zh-play75.png",
+      "desktop-zh-play100.png",
+      "desktop-zh-end.png"
+    ]
+  },
+  {
+    "session": "phone-portrait-zh",
+    "errors": [],
+    "metrics": {
+      "scrollY": 0,
+      "overflowX": false,
+      "minButton": 44,
+      "buttons": 7,
+      "zoom": 1,
+      "save": "best=68\ncoins=19\nset=0\nprogress=0,2,0\ndone=0\nupgrades=0,0,0,0\nowned=1\noutfit=0\nboards=0\nmusic=6\nsfx=8\nscale=3\nfullscreen=false\nlang=zh\nstreak=0\n"
+    },
+    "shots": [
+      "phone-portrait-zh-title.png",
+      "phone-portrait-zh-play25.png",
+      "phone-portrait-zh-play50.png",
+      "phone-portrait-zh-play75.png",
+      "phone-portrait-zh-end.png"
+    ]
+  },
+  {
+    "session": "phone-landscape-en",
+    "errors": [],
+    "metrics": {
+      "scrollY": 412,
+      "overflowX": false,
+      "minButton": 44,
+      "buttons": 7,
+      "zoom": 1,
+      "save": "best=73\ncoins=19\nset=0\nprogress=0,2,0\ndone=0\nupgrades=0,0,0,0\nowned=1\noutfit=0\nboards=0\nmusic=6\nsfx=8\nscale=3\nfullscreen=false\nlang=en\nstreak=0\n"
+    },
+    "shots": [
+      "phone-landscape-en-title.png",
+      "phone-landscape-en-play25.png",
+      "phone-landscape-en-play50.png",
+      "phone-landscape-en-play75.png",
+      "phone-landscape-en-end.png"
+    ]
+  }
+]

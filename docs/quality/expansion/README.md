@@ -66,8 +66,8 @@ Legend: done = merged into this branch with tests, review and browser evidence; 
 | 46  | Circuit Weaver    | levels    | 24 → 34               | Gears: tiles with the same gear letter turn together on every press         | done (batch 16) |
 | 47  | Tide Lock         | levels    | 22 → 32               | Cargo quays: a boat loads or unloads mid-route and its draught changes      | done (batch 16) |
 | 48  | Phase Tiles       | levels    | 26 → 36               | Reverse tiles: a press turns them one phase back instead of on              | done (batch 16) |
-| 49  | Weightworks       | levels    | 24                    |                                                                             | remaining       |
-| 50  | Pixel Parkour     | Rust/WASM | endless run           | Stability, feel and touch; rebuild per docs/PARKOUR.md                      | remaining       |
+| 49  | Weightworks       | levels    | 24 → 34               | Balloons: tray pieces that pull their peg up; outpulled hanging beams float | done (batch 17) |
+| 50  | Pixel Parkour     | Rust/WASM | endless run           | Clean-clear streak bonus with HUD, toasts and a saved best; rebuilt         | done (batch 17) |
 
 Level counts marked "before" come from the final-review records and must be re-checked against the source when a game's batch starts.
 
@@ -90,3 +90,7 @@ Level counts marked "before" come from the final-review records and must be re-c
 - [Batch 11](batch-11/ACCEPTANCE.md): Vine Warden, Magnet Marauder, Echo Hunter.
 - [Batch 12](batch-12/ACCEPTANCE.md): Frost Forge, Mimic Vault, Orbit Gardener.
 - [Batch 13](batch-13/ACCEPTANCE.md): Comet Catcher, Conveyor Chef, Firefly Trail.
+- [Batch 14](batch-14/ACCEPTANCE.md): Rail Switch, Tilt Lab, Snowball Siege.
+- [Batch 15](batch-15/ACCEPTANCE.md): Stacksmith, Mirror Lab, Traffic Conductor.
+- [Batch 16](batch-16/ACCEPTANCE.md): Circuit Weaver, Tide Lock, Phase Tiles.
+- [Batch 17](batch-17/ACCEPTANCE.md): Weightworks, Pixel Parkour.
