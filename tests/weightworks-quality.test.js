@@ -298,6 +298,11 @@ test('the prompt names its action, and the text, the arrow and the highlighted p
             const sign = peg > 0 ? `+${peg}` : String(peg);
             assert.ok(st.line[lang].includes(sign));
             assert.ok(st.line[lang].includes(`${h.mass} ${lang === 'zh' ? '千克' : 'kg'}`));
+            assert.equal(
+              st.weights[h.weight].lift,
+              /balloon|气球/.test(st.line[lang]),
+              'a balloon is named as one',
+            );
             if (h.kind === 'place') {
               assert.equal(st.weights[st.sel].mass, h.mass, 'the selected mass is the one named');
               assert.equal(st.sel, h.weight);
@@ -310,9 +315,10 @@ test('the prompt names its action, and the text, the arrow and the highlighted p
             assert.equal(h.presses > 1, /\d+ (presses|次)/.test(st.line[lang]));
             const wanted = st.weights[h.weight];
             if (wanted.rail >= 0) assert.ok(/slider|滑块/.test(st.line[lang]));
+            assert.equal(wanted.lift, /balloon|气球/.test(st.line[lang]), st.line[lang]);
             // An equal weight is already selected: the text must say which other mass is meant.
             if (st.weights[st.sel].mass === h.mass) {
-              assert.ok(/slider|plain|滑块|普通/.test(st.line[lang]), st.line[lang]);
+              assert.ok(/slider|plain|balloon|滑块|普通|气球/.test(st.line[lang]), st.line[lang]);
             }
           }
           assert.ok(st.status[lang].endsWith(st.line[lang]));
@@ -840,7 +846,7 @@ test('the optimal move counts rise from 1, every machine is solvable within its 
   });
 });
 
-test('every feature appears: tilt gates, hanging beams, locks, sliders, tippers, fixed masses and budgets', () => {
+test('every feature appears: tilt gates, hanging beams, locks, sliders, tippers, fixed masses, balloons and budgets', () => {
   const has = (fn) => MACHINES.filter(fn).length;
   assert.ok(has((m) => m.beams.some((b) => b.gate !== '=')) >= 5);
   assert.ok(has((m) => m.beams.some((b) => b.hang)) >= 15);
@@ -850,6 +856,7 @@ test('every feature appears: tilt gates, hanging beams, locks, sliders, tippers,
   assert.ok(has((m) => m.beams.some((b) => b.fixed.length)) >= 15);
   assert.ok(has((m) => m.beams.length === 3) >= 8);
   assert.ok(has((m) => m.budget !== null) >= MACHINE_COUNT - 2);
+  assert.ok(has((m) => m.weights.some((w) => w.lift)) >= 10);
   // Each mechanism first appears alone in a machine whose tip introduces it.
   const first = (fn) => MACHINES.findIndex(fn) + 1;
   assert.equal(
@@ -875,6 +882,10 @@ test('every feature appears: tilt gates, hanging beams, locks, sliders, tippers,
   assert.equal(
     first((m) => m.beams.length === 3),
     9,
+  );
+  assert.equal(
+    first((m) => m.weights.some((w) => w.lift)),
+    25,
   );
 });
 

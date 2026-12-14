@@ -1,7 +1,8 @@
 // Machine data for Weightworks. A beam lists its pegs (`span: n` means -n..-1 and 1..n), its gate
 // ('=' level, '<' tips left, '>' tips right), fixed masses [peg, mass], locked pegs, the peg it
 // hangs from [beam, peg] and tippers [side, mass, beam, peg]. The tray lists masses; an object
-// {m, rail, at} is a mass that slides only along beam `rail`, starting on peg `at`.
+// {m, rail, at} is a mass that slides only along beam `rail`, starting on peg `at`; {m, lift: true} is
+// a balloon that pulls its peg up with force m.
 const machine = (name, tip, beams, tray, extra = {}) => ({ name, tip, beams, tray, ...extra });
 export const MACHINE_DEFS = [
   machine(
@@ -351,5 +352,165 @@ export const MACHINE_DEFS = [
     ],
     [{ m: 3, rail: 2, at: 3 }, { m: 1, rail: 0, at: -2 }, 6, 4, 3, 5],
     { budget: 9 },
+  ),
+  machine(
+    ['First Balloon', '第一只气球'],
+    ['A balloon pulls its peg up: lift, not weight', '气球把挂孔往上拉：是升力，不是重量'],
+    [
+      { span: 3, gate: '=', fixed: [[-2, 5]], locked: [-1] },
+      { span: 2, gate: '=', fixed: [[-1, 3]] },
+    ],
+    [{ m: 6, rail: 1, at: -2 }, 6, 3, 2, 5, { m: 3, lift: true }],
+    { budget: 8 },
+  ),
+  machine(
+    ['Light Hook', '轻挂钩'],
+    ['A balloon on a hanging beam lightens its hook', '悬挂横梁上的气球会减轻挂钩的负担'],
+    [
+      { span: 3, gate: '=', fixed: [[3, 2]] },
+      { span: 3, gate: '=', hang: [0, -2], fixed: [[-1, 4]] },
+    ],
+    [6, { m: 2, lift: true }, 2, 5, { m: 5, rail: 1, at: 1 }, 4],
+    { budget: 8 },
+  ),
+  machine(
+    ['Two Balloons', '两只气球'],
+    ['Lift one side and the other goes down', '抬起一侧，另一侧就会下沉'],
+    [
+      { span: 2, gate: '<', fixed: [[-1, 1]], locked: [1] },
+      { span: 3, gate: '=', hang: [0, 2], fixed: [[-2, 5]], locked: [3] },
+      { span: 2, gate: '=', fixed: [[-2, 4]] },
+    ],
+    [6, 1, 5, { m: 1, rail: 1, at: 1 }, { m: 4, lift: true }, { m: 3, lift: true }, 4],
+    { budget: 9 },
+  ),
+  machine(
+    ['Locked Lift', '锁住的升力'],
+    ['Sliders and locks leave few pegs: count them', '滑块和锁住的孔留下的选择不多：数一数'],
+    [
+      { span: 3, gate: '=', fixed: [[-1, 3]], locked: [-3] },
+      { span: 2, gate: '=', locked: [-2] },
+    ],
+    [
+      { m: 3, lift: true },
+      2,
+      { m: 4, rail: 1, at: 1 },
+      { m: 2, lift: true },
+      1,
+      { m: 5, rail: 1, at: 2 },
+    ],
+    { budget: 9 },
+  ),
+  machine(
+    ['Floating Chain', '漂浮的链条'],
+    ['Balloons low in a chain lighten every hook above', '链条下端的气球会减轻上面每个挂钩'],
+    [
+      { span: 3, gate: '=', fixed: [[-3, 3]] },
+      { span: 3, gate: '=', hang: [0, 2], fixed: [[1, 6]] },
+      { span: 2, gate: '<', hang: [1, 3], fixed: [[1, 3]], locked: [-1] },
+    ],
+    [
+      { m: 1, lift: true },
+      6,
+      { m: 4, lift: true },
+      { m: 1, rail: 0, at: -2 },
+      { m: 5, rail: 1, at: -2 },
+      1,
+    ],
+    { budget: 9 },
+  ),
+  machine(
+    ['Balloon Tipper', '气球翻斗'],
+    ['A balloon can choose which way a tipper leans', '气球可以决定翻斗往哪边倾斜'],
+    [
+      { span: 3, gate: '=', fixed: [[-2, 5]] },
+      { span: 3, gate: '=', hang: [0, 2], fixed: [[2, 3]], tips: [['R', 3, 0, -1]] },
+    ],
+    [
+      { m: 1, lift: true },
+      4,
+      { m: 5, lift: true },
+      { m: 3, rail: 0, at: 1 },
+      6,
+      { m: 5, rail: 0, at: 3 },
+      2,
+    ],
+    { budget: 10 },
+  ),
+  machine(
+    ['Twin Hooks', '双挂钩'],
+    ['Two hanging beams: lift one, load the other', '两根悬挂横梁：一根抬起，一根加重'],
+    [
+      { span: 3, gate: '=' },
+      { span: 3, gate: '=', hang: [0, -1], fixed: [[-1, 5]], locked: [-2] },
+      { span: 3, gate: '=', hang: [0, -3], fixed: [[3, 2]], locked: [1] },
+    ],
+    [
+      3,
+      { m: 4, rail: 0, at: 2 },
+      { m: 6, rail: 1, at: -3 },
+      2,
+      6,
+      { m: 1, lift: true },
+      { m: 4, lift: true },
+    ],
+    { budget: 10 },
+  ),
+  machine(
+    ['Upside Down', '颠倒乾坤'],
+    ['A tipper, a lean and two balloons at once', '翻斗、倾斜和两只气球同时出现'],
+    [
+      { span: 3, gate: '=', fixed: [[3, 6]], locked: [1] },
+      { span: 3, gate: '<', hang: [0, -1], fixed: [[1, 6]], locked: [2] },
+      { span: 2, gate: '=', fixed: [[2, 1]], tips: [['R', 2, 1, -3]], locked: [-1] },
+    ],
+    [
+      1,
+      { m: 1, lift: true },
+      { m: 3, rail: 0, at: -3 },
+      4,
+      2,
+      { m: 2, lift: true },
+      { m: 5, rail: 0, at: -2 },
+    ],
+    { budget: 10 },
+  ),
+  machine(
+    ['Air Ballast', '空中压舱'],
+    ['Sliders must move before the balloons can help', '先移动滑块，气球才能帮上忙'],
+    [
+      { span: 3, gate: '>', fixed: [[-3, 5]], locked: [1] },
+      { span: 2, gate: '=', fixed: [[-2, 3]], locked: [-1] },
+      { span: 3, gate: '=', hang: [0, 2], locked: [-3] },
+    ],
+    [
+      5,
+      1,
+      6,
+      { m: 1, rail: 0, at: -2 },
+      { m: 2, rail: 0, at: -2 },
+      { m: 3, lift: true },
+      { m: 4, lift: true },
+    ],
+    { budget: 10 },
+  ),
+  machine(
+    ['Sky Workshop', '天空工坊'],
+    ['The last machine: weight, lift and every rule', '最后一台机器：重量、升力和所有规则'],
+    [
+      { span: 3, gate: '=', fixed: [[2, 3]] },
+      { span: 3, gate: '=', hang: [0, -1], fixed: [[3, 2]], tips: [['L', 1, 2, -3]] },
+      { span: 3, gate: '<', hang: [0, 3], fixed: [[3, 5]], locked: [1] },
+    ],
+    [
+      { m: 6, rail: 0, at: 1 },
+      4,
+      2,
+      { m: 4, lift: true },
+      { m: 3, lift: true },
+      { m: 2, rail: 0, at: -3 },
+      { m: 2, rail: 2, at: -2 },
+    ],
+    { budget: 11 },
   ),
 ];

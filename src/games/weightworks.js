@@ -50,7 +50,7 @@ export const RULES = Object.freeze({
   clearScore: 100,
   extraMovePenalty: 8,
   minMachineScore: 20,
-  menuCols: 6,
+  menuCols: 7,
 });
 const R = RULES;
 const STEP = R.step;
@@ -71,8 +71,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `A wooden workshop of balance machines. Each beam has pegs at set distances from its pivot, and a mass pulls with its weight times its distance, so a light mass far out can outweigh a heavy one near the pivot. Place the masses from the tray until every gate lamp is lit at the same time: some beams must hang level, others must tip left or right. Beams can hang from the pegs of other beams and pass on their whole load, some pegs are locked, some masses slide only along their own beam, and tippers drop a mass onto another beam when a beam tips. Most machines allow only a few moves, and undo refunds them. The first ${R.hintFreeMachines} machines glow the next move for you; after that the goal is yours to work out, and the H key buys a hint for ${R.hintPenalty} points. Balance all ${MACHINE_COUNT} machines; progress is saved.`,
-    zh: `一间满是天平机器的木工坊。每根横梁在到支点的固定距离上有若干挂孔，砝码的力矩是质量乘以距离，所以远处的轻砝码可以压过近处的重砝码。把托盘里的砝码挂到孔上，让所有指示灯同时亮起：有的横梁要保持水平，有的要偏向左或右。横梁可以挂在别的横梁的孔上并传递全部重量，有的孔被锁住，有的砝码只能沿自己的横梁滑动，翻斗会在某根横梁倾斜时把砝码扔到另一根横梁上。多数机器只给少量步数，撤销会返还步数。前 ${R.hintFreeMachines} 台机器会用发光提示告诉你下一步；之后要靠自己思考，按 H 键可花 ${R.hintPenalty} 分换一次提示。平衡全部 ${MACHINE_COUNT} 台机器，进度会被保存。`,
+    en: `A wooden workshop of balance machines. Each beam has pegs at set distances from its pivot, and a mass pulls with its weight times its distance, so a light mass far out can outweigh a heavy one near the pivot. Place the masses from the tray until every gate lamp is lit at the same time: some beams must hang level, others must tip left or right. Beams can hang from the pegs of other beams and pass on their whole load, some pegs are locked, some masses slide only along their own beam, tippers drop a mass onto another beam when a beam tips, and balloons pull their peg up instead of down, so a balloon far out on one side lifts that side. Most machines allow only a few moves, and undo refunds them. The first ${R.hintFreeMachines} machines glow the next move for you; after that the goal is yours to work out, and the H key buys a hint for ${R.hintPenalty} points. Balance all ${MACHINE_COUNT} machines; progress is saved.`,
+    zh: `一间满是天平机器的木工坊。每根横梁在到支点的固定距离上有若干挂孔，砝码的力矩是质量乘以距离，所以远处的轻砝码可以压过近处的重砝码。把托盘里的砝码挂到孔上，让所有指示灯同时亮起：有的横梁要保持水平，有的要偏向左或右。横梁可以挂在别的横梁的孔上并传递全部重量，有的孔被锁住，有的砝码只能沿自己的横梁滑动，翻斗会在某根横梁倾斜时把砝码扔到另一根横梁上，气球则把挂孔向上拉而不是向下压，挂在一侧远处的气球会把那一侧抬起来。多数机器只给少量步数，撤销会返还步数。前 ${R.hintFreeMachines} 台机器会用发光提示告诉你下一步；之后要靠自己思考，按 H 键可花 ${R.hintPenalty} 分换一次提示。平衡全部 ${MACHINE_COUNT} 台机器，进度会被保存。`,
   },
   keys: [
     {
@@ -248,7 +248,8 @@ function clearMachine(s, env) {
   const extra = Math.max(0, s.moves - solveMachine(s.mach).optimal);
   const cost = R.extraMovePenalty * extra + R.hintPenalty * s.roomHints;
   s.score += Math.max(R.minMachineScore, R.clearScore - cost);
-  saveUnlocked(s.progress, Math.min(MACHINE_COUNT, s.index + 2));
+  // A finished campaign stores one past the end, so a later expansion opens its first new machine.
+  saveUnlocked(s.progress, s.index + 2);
   s.cleared = true;
   env.sound('win');
   if (s.index + 1 >= MACHINE_COUNT) {
@@ -546,7 +547,7 @@ function boardOf(s) {
       .map((_, col) => {
         const id = b.slots[col];
         const w = s.where.indexOf(id);
-        if (w >= 0) return String(s.mach.weights[w].m);
+        if (w >= 0) return String(s.mach.weights[w].f);
         return s.mach.usable[id] ? '.' : '#';
       })
       .join(' '),
@@ -574,7 +575,12 @@ function snapshot(s) {
       lamp: s.lamps[i],
       angle: s.needles[i].a,
     })),
-    weights: m.weights.map((w, i) => ({ mass: w.m, rail: w.rail, where: s.where[i] })),
+    weights: m.weights.map((w, i) => ({
+      mass: w.m,
+      rail: w.rail,
+      lift: w.lift,
+      where: s.where[i],
+    })),
     sel: s.sel,
     cursor: { row: s.cur.row, col: s.cur.col },
     moves: s.moves,

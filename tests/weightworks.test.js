@@ -28,7 +28,10 @@ import { MACHINE_DEFS } from '../src/games/weightworks-machines.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 // The fewest moves each machine needs, as recorded from the solver. A machine edit must update this.
-const OPTIMAL = [1, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8];
+const OPTIMAL = [
+  1, 2, 3, 3, 3, 3, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 8, 7, 7, 8, 8, 8, 9, 9, 9, 9,
+  10,
+];
 const TUTORIALS = 4;
 const MASTERY_FROM = 16; // index of machine 17, the first one with one spare move
 
@@ -1100,13 +1103,19 @@ test('every peg and tray socket of every machine has its own on-canvas cell that
 test('the menu grid maps points to machine numbers and rejects everything else', () => {
   const M = GEO.menu;
   assert.equal(menuCellAt(M.x + 2, M.y + 2, MACHINE_COUNT), 1);
-  assert.equal(menuCellAt(M.x + M.w * 5 + 2, M.y + 2, MACHINE_COUNT), 6);
-  assert.equal(menuCellAt(M.x + 2, M.y + M.h + 2, MACHINE_COUNT), 7);
-  assert.equal(menuCellAt(M.x + M.w * 5 + 2, M.y + M.h * 3 + 2, MACHINE_COUNT), 24);
-  assert.equal(menuCellAt(M.x + M.w * 6 + 2, M.y + 2, MACHINE_COUNT), -1);
+  assert.equal(menuCellAt(M.x + M.w * (M.cols - 1) + 2, M.y + 2, MACHINE_COUNT), M.cols);
+  assert.equal(menuCellAt(M.x + 2, M.y + M.h + 2, MACHINE_COUNT), M.cols + 1);
+  const last = MACHINE_COUNT - 1;
+  const lastAt = [M.x + M.w * (last % M.cols) + 2, M.y + M.h * Math.floor(last / M.cols) + 2];
+  assert.equal(menuCellAt(...lastAt, MACHINE_COUNT), MACHINE_COUNT);
+  assert.equal(menuCellAt(lastAt[0] + M.w, lastAt[1], MACHINE_COUNT), -1, 'past the last machine');
+  assert.equal(menuCellAt(M.x + M.w * M.cols + 2, M.y + 2, MACHINE_COUNT), -1);
   assert.equal(menuCellAt(M.x - 1, M.y + 2, MACHINE_COUNT), -1);
   assert.equal(menuCellAt(M.x + 2, M.y - 1, MACHINE_COUNT), -1);
-  assert.equal(menuCellAt(M.x + 2, M.y + M.h * 4 + 2, MACHINE_COUNT), -1);
+  const rows = Math.ceil(MACHINE_COUNT / M.cols);
+  assert.equal(menuCellAt(M.x + 2, M.y + M.h * rows + 2, MACHINE_COUNT), -1);
+  // The whole grid fits on the 480 x 320 canvas.
+  assert.ok(M.x + M.w * M.cols <= 480 && M.y + M.h * rows <= 320);
   assert.equal(menuCellAt(M.x + 2, M.y + 2, 0), -1);
 });
 
@@ -1236,7 +1245,8 @@ test('clearing the last machine wins the run with the total score and one end ca
   assert.match(h.ends[0].message, /workshop is yours/);
   assert.match(st.line.en, /Every machine is balanced/);
   assert.match(st.line.zh, /全部机器已平衡/);
-  assert.deepEqual(h.calls, [MACHINE_COUNT]);
+  // A finished campaign stores one past the end, so a later expansion opens its first new machine.
+  assert.deepEqual(h.calls, [MACHINE_COUNT + 1]);
   g.draw(mockContext());
   press(g, 'Space');
   idle(g, 5);
@@ -1402,8 +1412,8 @@ test('getState returns copies that cannot change the game', () => {
 test('status always ends with the prompt line and counts moves, gates and the machine number in both languages', () => {
   const { g } = open(9);
   const st = g.getState();
-  assert.match(st.status.en, /^Machine 9\/24 · Moves 0\/6 · Gates 0\/3 · /);
-  assert.match(st.status.zh, /^第 9\/24 台 · 步数 0\/6 · 指示灯 0\/3 · /);
+  assert.match(st.status.en, /^Machine 9\/34 · Moves 0\/6 · Gates 0\/3 · /);
+  assert.match(st.status.zh, /^第 9\/34 台 · 步数 0\/6 · 指示灯 0\/3 · /);
   assert.ok(st.status.en.endsWith(st.line.en) && st.status.zh.endsWith(st.line.zh));
   assert.equal(st.prompt.id, st.hint.kind);
 });
@@ -1497,4 +1507,125 @@ test('the module exports stay in step with the machine data', () => {
   assert.equal(RULES.step, 1 / 120);
   assert.equal(pressesTo([-1, -1], 1, 0), 1);
   assert.equal(MACHINES.length, MACHINE_COUNT);
+});
+
+// --- balloons ----------------------------------------------------------------------------------
+test('a balloon pulls its peg up: its torque and load count as minus its lift', () => {
+  const m = small([{ span: 3, gate: '=', fixed: [[-3, 2]] }], [{ m: 3, lift: true }, 1]);
+  assert.deepEqual(
+    m.weights.map((w) => [w.m, w.lift, w.f]),
+    [
+      [3, true, -3],
+      [1, false, 1],
+    ],
+  );
+  const id = (pos) => m.slots.findIndex((s) => s.pos === pos);
+  // The fixed 2 kg at -3 pulls -6, the 3 kg balloon at -2 lifts that side by +6, the 1 kg at +1
+  // adds 1. The beam's load is its weight less the balloon's lift.
+  const ev = evaluate(m, [id(-2), id(1)]);
+  assert.equal(ev.tau[0], -6 + 6 + 1);
+  assert.equal(ev.mass[0], 2 - 3 + 1);
+  // The solver uses the same signed force.
+  const sol = solveMachine(m);
+  for (let k = 0; k < sol.count; k++) {
+    const where = Array.from(sol.sols.slice(k * 2, k * 2 + 2));
+    assert.ok(evaluate(m, where).solved);
+  }
+  const counted = [];
+  for (const a of m.slots.keys())
+    for (const b of m.slots.keys())
+      if (a !== b && m.usable[a] && m.usable[b] && evaluate(m, [a, b]).solved) counted.push(a);
+  assert.equal(counted.length, sol.count);
+});
+
+test('a hanging beam whose balloons outpull its weight floats on a slack rope and loads nothing', () => {
+  const beams = [
+    { span: 2, gate: '>', fixed: [[2, 1]] },
+    { span: 2, gate: '<', hang: [0, -2] },
+  ];
+  const m = small(beams, [{ m: 4, lift: true }, 1]);
+  const id = (beam, pos) => m.slots.findIndex((s) => s.beam === beam && s.pos === pos);
+  const floating = evaluate(m, [id(1, 1), id(1, -1)]);
+  assert.equal(floating.mass[1], -3);
+  assert.equal(floating.tau[0], 2, 'the parent feels only its own fixed mass');
+  assert.equal(floating.mass[0], 1);
+  // Heavy enough again, the hook pulls with the beam's net weight.
+  const m2 = small(beams, [{ m: 1, lift: true }, 4]);
+  const hanging = evaluate(m2, [id(1, 1), id(1, -1)]);
+  assert.equal(hanging.mass[1], 3);
+  assert.equal(hanging.tau[0], 2 + 3 * -2);
+});
+
+test('parseMachine rejects malformed balloons', () => {
+  const beams = [{ span: 2, gate: '=' }];
+  assert.throws(() => small(beams, [{ m: 2, lift: 'yes' }]), /balloon needs lift/);
+  assert.throws(() => small(beams, [{ m: 0, lift: true }]), /bad mass/);
+  assert.throws(() => small(beams, [{ m: 2, lift: true, rail: 0, at: 1 }]), /cannot ride a rail/);
+});
+
+test('advice names a balloon as a balloon in both languages, and the board and snapshot show its lift', () => {
+  const lines = [
+    adviceLine({ kind: 'rotate', mass: 3, rail: -1, lift: true, plain: false, presses: 2 }),
+    adviceLine({ kind: 'place', mass: 3, lift: true, beam: 0, pos: -2 }),
+    adviceLine({ kind: 'pick', mass: 3, lift: true, beam: 1, pos: 1 }),
+  ];
+  for (const [en, zh] of lines) {
+    assert.match(en, /3 kg balloon/);
+    assert.match(zh, /3 千克 ?气球/);
+    assert.ok(!/kg/.test(zh));
+  }
+  const level = MACHINES.findIndex((m) => m.weights.some((w) => w.lift)) + 1;
+  const { g } = open(level);
+  const st = g.getState();
+  const k = st.weights.findIndex((w) => w.lift);
+  assert.ok(k >= 0);
+  assert.equal(st.weights[k].mass, MACHINES[level - 1].weights[k].m);
+  assert.equal(
+    st.weights.filter((w) => !w.lift).every((w) => w.lift === false),
+    true,
+  );
+  // Rotate to the balloon and place it on the first free peg the cursor finds.
+  for (let i = 0; i < 8 && g.getState().sel !== k; i++) press(g, 'KeyX');
+  const mach = MACHINES[level - 1];
+  const cur = g.getState().cursor;
+  const id = mach.beams[cur.row].slots[cur.col];
+  if (mach.usable[id]) {
+    press(g, 'Space');
+    const after = g.getState();
+    assert.equal(after.weights[k].where, id);
+    assert.ok(after.board[cur.row].split(' ').includes(`-${mach.weights[k].m}`));
+  }
+  g.draw(mockContext());
+});
+
+test('balloons arrive after machine 24, return in every later machine and always change the answer', () => {
+  const first = MACHINES.findIndex((m) => m.weights.some((w) => w.lift));
+  assert.equal(first, 24, 'machine 25 introduces balloons');
+  assert.match(MACHINES[first].tip.en, /balloon/i);
+  assert.match(MACHINES[first].tip.zh, /气球/);
+  for (let i = first; i < MACHINE_COUNT; i++) {
+    const d = MACHINE_DEFS[i];
+    assert.ok(
+      MACHINES[i].weights.some((w) => w.lift),
+      `machine ${i + 1} has a balloon`,
+    );
+    // Read every balloon as a plain mass of the same size: the solved layout must stop working.
+    const asMass = parseMachine({
+      ...d,
+      tray: d.tray.map((t) => (typeof t === 'object' && t.lift ? t.m : t)),
+    });
+    const sol = solveMachine(MACHINES[i]);
+    const where = Array.from(sol.sols.slice(0, sol.W));
+    assert.equal(evaluate(MACHINES[i], where).solved, true);
+    assert.equal(evaluate(asMass, where).solved, false, `machine ${i + 1}: balloons matter`);
+  }
+  // The finale uses every mechanism at once.
+  const last = MACHINES[MACHINE_COUNT - 1];
+  assert.ok(last.beams.some((b) => b.gate !== '='));
+  assert.ok(last.beams.some((b) => b.hang));
+  assert.ok(last.beams.some((b) => b.tips.length));
+  assert.ok(last.beams.some((b) => b.fixed.length));
+  assert.ok(last.why.includes('locked'));
+  assert.ok(last.weights.some((w) => w.rail >= 0));
+  assert.ok(last.weights.filter((w) => w.lift).length >= 2);
 });
