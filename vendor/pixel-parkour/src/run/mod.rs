@@ -9,7 +9,7 @@ use crate::particles::Particles;
 use crate::rng::Rng;
 use macroquad::math::{Vec3, vec3};
 use runner::{Controls, GLIDE_Y, HitKind, JUMP_V, Runner, SPRING_V, Step, run_speed};
-use track::{LANES, Power, Track, lane_x, sweep_point};
+use track::{Kind, LANE_HALF, LANES, Power, TRAIN_SPEED, Track, lane_x, sweep_point};
 
 /// Track is generated this far ahead of the runner.
 pub const VIEW_AHEAD: f32 = 160.0;
@@ -22,6 +22,10 @@ pub const CHASE_TIME: f32 = 6.0;
 pub const DOWN_TIME: f32 = 1.2;
 /// Grace period after a revive, a board break, or landing from a glide.
 pub const GRACE: f32 = 1.5;
+/// A clean clear adds this many points per step of the streak, times the
+/// multiplier, up to `STREAK_CAP` steps.
+pub const STREAK_BONUS: u32 = 1;
+pub const STREAK_CAP: u32 = 10;
 const MAGNET_RANGE: f32 = 14.0;
 const MAGNET_PULL: f32 = 30.0;
 
@@ -52,6 +56,8 @@ pub enum Event {
     BoardBreak,
     Smash,
     Crash,
+    /// A hazard in the runner's own lane was cleared cleanly; the new streak.
+    Streak(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -72,6 +78,8 @@ pub struct Stats {
     pub powerups: u32,
     pub stumbles: u32,
     pub roof_meters: f32,
+    /// Longest run of clean clears without a stumble or crash.
+    pub best_streak: u32,
 }
 
 #[derive(Clone)]
@@ -96,6 +104,9 @@ pub struct Run {
     pub events: Vec<Event>,
     pub stats: Stats,
     pub revives: u32,
+    /// Hazards cleared in a row in the runner's own lane (jumped, rolled
+    /// under or run across) since the last stumble or crash.
+    pub streak: u32,
     pub particles: Particles,
     pub shake: f32,
     pub time: f32,
@@ -172,6 +183,7 @@ impl Run {
             events: Vec::new(),
             stats: Stats::default(),
             revives: 0,
+            streak: 0,
             particles: Particles::new(seed),
             shake: 0.0,
             time: 0.0,
@@ -344,6 +356,9 @@ impl Run {
                 self.phase = Phase::Down((remaining - elapsed).max(0.0));
                 break;
             }
+            if !gliding {
+                self.count_clears(&before, elapsed, multiplier);
+            }
             if self.active(Power::Glider) {
                 self.lay_glide_coins();
             }
@@ -425,11 +440,39 @@ impl Run {
         }
     }
 
+    /// Hazards in the runner's lane whose far end it passed during this
+    /// slice, unbroken: each one extends the streak and pays its bonus.
+    /// Ramps and full blocks cannot be cleared in their own lane.
+    fn count_clears(&mut self, before: &Runner, elapsed: f32, multiplier: u32) {
+        let (x, z) = (self.runner.x, self.runner.z);
+        let mut cleared = 0;
+        for o in &self.track.obstacles {
+            if o.broken || matches!(o.kind, Kind::Ramp | Kind::Block) {
+                continue;
+            }
+            if (lane_x(o.lane) - x).abs() >= LANE_HALF {
+                continue;
+            }
+            let moved = if o.moving { TRAIN_SPEED * elapsed } else { 0.0 };
+            if o.z1 + moved > before.z && o.z1 <= z {
+                cleared += 1;
+            }
+        }
+        for _ in 0..cleared {
+            self.streak = self.streak.saturating_add(1);
+            self.stats.best_streak = self.stats.best_streak.max(self.streak);
+            let bonus = STREAK_BONUS * self.streak.min(STREAK_CAP) * multiplier;
+            self.score += bonus as f64;
+            self.events.push(Event::Streak(self.streak));
+        }
+    }
+
     fn on_hit(&mut self, i: usize, kind: HitKind) {
         let center = vec3(self.runner.x, self.runner.y + 1.0, self.runner.z + 0.5);
         match kind {
             HitKind::Stumble => {
                 self.stats.stumbles += 1;
+                self.streak = 0;
                 self.shake = self.shake.max(0.4);
                 if self.chase > 0.0 && self.grace <= 0.0 {
                     self.caught = true;
@@ -446,6 +489,7 @@ impl Run {
             }
             HitKind::Crash if self.active(Power::Board) => {
                 self.timers[Power::Board as usize] = 0.0;
+                self.streak = 0;
                 self.track.obstacles[i].broken = true;
                 self.grace = GRACE;
                 self.shake = 0.6;
@@ -458,6 +502,7 @@ impl Run {
 
     fn crash(&mut self) {
         self.phase = Phase::Down(0.0);
+        self.streak = 0;
         self.timers = [0.0; 5];
         self.shake = 1.0;
         self.particles.crash(vec3(
@@ -1159,6 +1204,107 @@ mod tests {
         assert!(matches!(r.phase, Phase::Down(_)));
     }
 
+    /// Run forward, jumping each hurdle in the runner's lane once it is
+    /// about two metres ahead.
+    fn run_jumping(r: &mut Run, frames: usize) -> Vec<u32> {
+        let mut streaks = Vec::new();
+        for _ in 0..frames {
+            let z = r.runner.z;
+            let lane = r.runner.lane;
+            let near = r.track.obstacles.iter().any(|o| {
+                o.kind == Kind::Hurdle && o.lane == lane && (1.6..2.4).contains(&(o.z0 - z))
+            });
+            let c = Controls {
+                jump: near && r.runner.grounded,
+                ..Default::default()
+            };
+            r.update(c, DT);
+            for e in &r.events {
+                if let Event::Streak(n) = *e {
+                    streaks.push(n);
+                }
+            }
+        }
+        streaks
+    }
+
+    #[test]
+    fn clean_clears_in_the_own_lane_build_a_capped_streak_bonus() {
+        let mut r = empty_run();
+        for k in 0..12 {
+            let z = 10.0 + k as f32 * 12.0;
+            put(&mut r, Kind::Hurdle, 1, z, z + 0.4);
+        }
+        let streaks = run_jumping(&mut r, 60 * 16);
+        assert_eq!(r.phase, Phase::Running);
+        assert_eq!(streaks, (1..=12).collect::<Vec<_>>());
+        assert_eq!(r.streak, 12);
+        assert_eq!(r.stats.best_streak, 12);
+        // Distance plus 1+2+...+10 and two more capped at 10.
+        let bonus = r.score - r.runner.z as f64;
+        assert!((bonus - 75.0).abs() < 0.01, "bonus {bonus}");
+    }
+
+    #[test]
+    fn neighbouring_lanes_ramps_blocks_and_broken_hazards_do_not_count() {
+        let mut r = empty_run();
+        put(&mut r, Kind::Hurdle, 0, 10.0, 10.4);
+        put(&mut r, Kind::Train, 2, 5.0, 30.0);
+        put(&mut r, Kind::Block, 0, 40.0, 41.0);
+        put(&mut r, Kind::Bar, 1, 50.0, 50.4);
+        r.track.obstacles.last_mut().unwrap().broken = true;
+        for _ in 0..60 * 6 {
+            r.update(idle(), DT);
+        }
+        assert_eq!(r.phase, Phase::Running);
+        assert!(r.runner.z > 55.0);
+        assert_eq!(r.streak, 0);
+    }
+
+    #[test]
+    fn a_stumble_or_crash_ends_the_streak_but_keeps_the_best() {
+        let mut r = empty_run();
+        put(&mut r, Kind::Hurdle, 1, 10.0, 10.4);
+        put(&mut r, Kind::Hurdle, 1, 22.0, 22.4);
+        run_jumping(&mut r, 60 * 3);
+        assert_eq!(r.streak, 2);
+        let z = r.runner.z;
+        put(&mut r, Kind::Train, 0, z - 5.0, z + 400.0);
+        r.update(
+            Controls {
+                left: true,
+                ..Default::default()
+            },
+            DT,
+        );
+        for _ in 0..10 {
+            r.update(idle(), DT);
+        }
+        assert!(r.chase > 0.0, "stumbled");
+        assert_eq!(r.streak, 0);
+        assert_eq!(r.stats.best_streak, 2);
+        let z = r.runner.z;
+        put(&mut r, Kind::Block, 1, z + 3.0, z + 4.0);
+        for _ in 0..60 {
+            r.update(idle(), DT);
+        }
+        assert!(matches!(r.phase, Phase::Down(_)));
+        assert_eq!(r.streak, 0);
+    }
+
+    #[test]
+    fn gliding_over_hazards_earns_no_streak() {
+        let mut r = empty_run();
+        r.timers[Power::Glider as usize] = 5.0;
+        put(&mut r, Kind::Train, 1, 10.0, 30.0);
+        put(&mut r, Kind::Hurdle, 1, 35.0, 35.4);
+        for _ in 0..240 {
+            r.update(idle(), DT);
+        }
+        assert!(r.runner.z > 36.0);
+        assert_eq!(r.streak, 0);
+    }
+
     #[test]
     fn glider_lays_coins_and_flies_over_trains() {
         let mut r = empty_run();
@@ -1209,6 +1355,12 @@ mod tests {
                 );
             }
             assert!(run.coins > 50, "seed {seed}: only {} coins", run.coins);
+            // Generated tracks offer real streaks: clean play keeps building them.
+            assert!(
+                run.stats.best_streak >= 10,
+                "seed {seed}: best streak only {}",
+                run.stats.best_streak
+            );
         }
     }
 }

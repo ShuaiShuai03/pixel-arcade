@@ -193,6 +193,8 @@ impl App {
                 Event::Stumble => Sfx::Stumble,
                 Event::BoardBreak | Event::Smash => Sfx::Break,
                 Event::Crash => Sfx::Crash,
+                Event::Streak(n) if n.is_multiple_of(5) => Sfx::Select,
+                Event::Streak(_) => continue,
             };
             self.audio.play(sfx);
         }
@@ -221,6 +223,22 @@ impl App {
         if !self.save.fullscreen {
             let s = self.save.scale as f32;
             request_new_screen_size(VIEW_W * s, VIEW_H * s);
+        }
+    }
+
+    /// Every tenth clean clear in a row earns a toast.
+    fn announce_streaks(&mut self) {
+        let tens: Vec<u32> = self
+            .run
+            .events
+            .iter()
+            .filter_map(|e| match *e {
+                Event::Streak(n) if n.is_multiple_of(10) => Some(n),
+                _ => None,
+            })
+            .collect();
+        for n in tens {
+            self.toast(fill(tr("STREAK {}!", "连续 {}！"), &[&n]));
         }
     }
 
@@ -263,6 +281,7 @@ impl App {
             self.level_up = Some(self.save.multiplier());
         }
         self.new_best = self.save.bank_run(self.run.coins, self.run.score());
+        self.save.streak = self.save.streak.max(self.run.stats.best_streak);
         self.store_save();
         self.go(Screen::GameOver);
     }
@@ -362,6 +381,7 @@ impl App {
                 }
                 self.run.update(controls, STEP);
                 self.play_run_sounds();
+                self.announce_streaks();
                 self.check_missions();
                 self.update_camera();
                 if self.run.awaiting_revive() {
@@ -653,8 +673,16 @@ impl App {
             LIGHT_GREEN
         };
         let text = format!("X{mult}");
-        ui::draw_panel(&a.sprites, 4.0, 4.0, measure(&text, 1) + 10.0, 15.0);
+        let panel_w = measure(&text, 1) + 10.0;
+        ui::draw_panel(&a.sprites, 4.0, 4.0, panel_w, 15.0);
         f.draw(&text, 9.0, 8.0, 1, color);
+        // The clean-clear streak shows once it is worth keeping.
+        if r.streak >= 3 {
+            let streak = fill(tr("STREAK X{}", "连续 X{}"), &[&r.streak]);
+            let x = 4.0 + panel_w + 3.0;
+            ui::draw_panel(&a.sprites, x, 4.0, measure(&streak, 1) + 10.0, 15.0);
+            f.draw(&streak, x + 5.0, 8.0, 1, ORANGE);
+        }
 
         // Active power-ups with time left.
         let mut y = 24.0;
@@ -1068,14 +1096,24 @@ impl App {
                 fill(tr("{}M", "{} 米"), &[&r.meters()]),
             ),
             (tr("COINS", "金币"), format!("+{}", r.coins)),
+            (
+                tr("BEST STREAK", "最高连续"),
+                format!("{} / {}", r.stats.best_streak, self.save.streak),
+            ),
         ];
         for (i, (k, v)) in rows.iter().enumerate() {
-            let y = 40.0 + i as f32 * 12.0;
+            let y = 38.0 + i as f32 * 10.0;
             f.draw(k, 80.0, y, 1, LIGHT_BLUE);
             f.draw(v, 240.0 - measure(v, 1), y, 1, WHITE);
         }
         if self.new_best && (self.frame / 15).is_multiple_of(2) {
-            f.draw_centered(tr("NEW BEST!", "新纪录！"), VIEW_W / 2.0, 90.0, 1, YELLOW);
+            f.draw_centered(
+                tr("NEW BEST!", "新纪录！"),
+                VIEW_W / 2.0,
+                90.0 + 1.0,
+                1,
+                YELLOW,
+            );
         }
         if let Some(m) = self.level_up {
             f.draw_centered(
