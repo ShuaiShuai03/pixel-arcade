@@ -7,6 +7,7 @@ import {
   PX,
   R,
   TWO_PI,
+  draftOf,
   gateLevel,
   levelOf,
 } from './tide-lock-world.js';
@@ -45,10 +46,10 @@ export function controlLayout(c) {
   };
 }
 
-export const MENU_X = 24;
-export const MENU_Y = 62;
-export const MENU_CELL = 66;
-export const MENU_ROW = 46;
+export const MENU_X = 16;
+export const MENU_Y = 40;
+export const MENU_CELL = 56;
+export const MENU_ROW = 52;
 export function menuCellAt(x, y) {
   const col = Math.floor((x - MENU_X) / MENU_CELL);
   const row = Math.floor((y - MENU_Y) / MENU_ROW);
@@ -136,7 +137,7 @@ export function drawBoat(ctx, s, k) {
   const ys = Math.round(yOf(lvl));
   const color = BOAT_COLORS[k % BOAT_COLORS.length];
   const x = Math.round(b.x);
-  const keel = Math.max(3, Math.round(cb.d * PX));
+  const keel = Math.max(3, Math.round(draftOf(w, k) * PX));
   for (let r = 0; r < keel + 8; r++) {
     const half = r < 8 ? 13 - Math.floor(r / 3) : Math.max(5, 11 - Math.floor((r - 8) / 5));
     const tint = r < 8 ? color : '#6b4a2a';
@@ -148,6 +149,13 @@ export function drawBoat(ctx, s, k) {
   box(ctx, '#d9d2c0', x - 1, ys - 27, 1, 12);
   box(ctx, color, x, ys - 27, 7, 9);
   drawDigit(ctx, k + 1, x + 2, ys - 25, '#1b1b1b');
+  // cargo: crates on the deck while the boat sits deep, whether it has loaded or has yet to unload
+  if (cb.load && b.laden === cb.load.d > cb.d) {
+    box(ctx, '#b0763a', x - 12, ys - 13, 6, 5);
+    box(ctx, '#d39b5a', x - 12, ys - 13, 6, 1);
+    box(ctx, '#b0763a', x + 5, ys - 15, 7, 4);
+    box(ctx, '#d39b5a', x + 5, ys - 15, 7, 1);
+  }
   if (b.ground > 0.2) {
     box(ctx, '#ff4d4d', x - 13, ys - 31, 26, 3);
     box(
@@ -262,6 +270,29 @@ export function drawSpill(ctx, s) {
       const f = (s.ticks / 3 + d * 5) % 20;
       box(ctx, '#e8f6ff', n.x + (d % 2 ? 2 : n.w - 4), y - 6 + f * 0.5, 2, 3);
     }
+  });
+}
+
+// A quay is a small crane on the wall top of its chamber, flagged with the colour of the boat it serves.
+export function drawQuays(ctx, s) {
+  s.c.boats.forEach((b, k) => {
+    if (!b.load) return;
+    const n = s.c.nodes[b.load.at];
+    // boats that share a quay get a crane each, side by side
+    const slot = s.c.boats.slice(0, k).filter((o) => o.load?.at === b.load.at).length;
+    const x = n.x + 4 + slot * 20;
+    const y = yOf(n.top);
+    box(ctx, '#e0b341', x, y - 22, 2, 22);
+    box(ctx, '#e0b341', x, y - 22, 16, 2);
+    box(ctx, '#9aa3bd', x + 14, y - 20, 1, 8);
+    box(
+      ctx,
+      s.w.boats[k].laden ? '#5d6573' : BOAT_COLORS[k % BOAT_COLORS.length],
+      x + 11,
+      y - 12,
+      7,
+      5,
+    );
   });
 }
 
@@ -449,10 +480,10 @@ export function drawMenu(ctx, s, env) {
     const x = MENU_X + ((i - 1) % R.menuCols) * MENU_CELL;
     const y = MENU_Y + Math.floor((i - 1) / R.menuCols) * MENU_ROW;
     const open = i <= unlocked;
-    box(ctx, i === sel ? '#ffe066' : '#3a4258', x - 2, y - 2, 56, 38);
-    box(ctx, open ? '#262c3e' : '#14171f', x, y, 52, 34);
-    text(ctx, String(i), x + (open ? 26 : 22), y + 10, open ? '#ffffff' : '#7a8299', 14, 'center');
-    if (!open) drawPadlock(ctx, x + 38, y + 9);
+    box(ctx, i === sel ? '#ffe066' : '#3a4258', x - 2, y - 2, 54, 48);
+    box(ctx, open ? '#262c3e' : '#14171f', x, y, 50, 44);
+    text(ctx, String(i), x + (open ? 25 : 19), y + 15, open ? '#ffffff' : '#7a8299', 14, 'center');
+    if (!open) drawPadlock(ctx, x + 36, y + 16);
   }
   const c = LEVELS[sel - 1];
   text(ctx, `${sel}/${LEVEL_COUNT}  ${env.t(...c.name)}`, 240, 262, '#ffffff', 14, 'center');
@@ -479,6 +510,7 @@ export function drawGame(ctx, s, env) {
   c.nodes.forEach((n, i) => drawWaterBody(ctx, s, n, i));
   drawWalls(ctx, s);
   drawPennants(ctx, s);
+  drawQuays(ctx, s);
   drawSpill(ctx, s);
   const mark = s.shown?.guide?.mark;
   if (mark && !s.pending) dashedMark(ctx, c.nodes[mark.node], mark.level, s.ticks);

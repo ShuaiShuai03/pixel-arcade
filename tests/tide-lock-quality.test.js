@@ -156,7 +156,7 @@ test('quality: a literal follower at lag 0, 0.25 and 0.5 s clears every lock wit
 });
 
 test('quality: the Chinese interface plays exactly like the English one', () => {
-  for (const level of [1, 6, 11, 16, 20, 22]) {
+  for (const level of [1, 6, 11, 16, 20, 22, 25, 32]) {
     const a = humanRun(level, 60, { delay: [0.25, 0.25], jitter: 0, seed: 3, lang: 'en' });
     const b = humanRun(level, 60, { delay: [0.25, 0.25], jitter: 0, seed: 3, lang: 'zh' });
     assert.ok(a.cleared && b.cleared, `lock ${level}`);
@@ -706,7 +706,7 @@ function boardRun(level, { lag, hz, seed }) {
 const TIERS = [
   ['teaching', 1, 7],
   ['combination', 8, 14],
-  ['mastery', 15, 22],
+  ['mastery', 15, LEVEL_COUNT],
 ];
 
 test('quality: a player who reads the board (no prompt keys, 0.35 s lag) clears every lock in at least 75% of runs, and the mastery locks cost more', () => {
@@ -871,8 +871,8 @@ test('quality: the screen-reading players who ignore the prompt win at most half
   const simple = [];
   for (let level = 1; level <= LEVEL_COUNT; level++)
     if (playPolicy(level, () => smartPlayer(), 1, { seconds: 60 })) simple.push(level);
-  // The strong readers (and the supplier-first one) are played on locks 11 to 22: the first ten
-  // locks are the most they can ever win, which is under half of 22, so none may win from lock 11 on.
+  // The strong readers (and the supplier-first one) are played on locks 11 on: the first ten locks
+  // are the most they can ever win, which is under half of them all, so none may win from lock 11 on.
   const strong = [];
   const supplier = [];
   for (let level = 11; level <= LEVEL_COUNT; level++) {
@@ -1011,6 +1011,20 @@ test('quality: the early locks teach, the middle locks add one idea each, and no
   assert.ok(
     LEVELS.some((l) => l.boats.some((b) => b.to < b.from) && l.boats.some((b) => b.to > b.from)),
   );
+  // cargo quays: introduced alone at lock 23, then mixed with the earlier ideas, and the last lock
+  // loads and unloads on a tide
+  const cargo = (l) => l.boats.filter((b) => b.load);
+  assert.equal(
+    LEVELS.findIndex((l) => cargo(l).length > 0),
+    22,
+  );
+  assert.equal(LEVELS[22].boats.length, 1);
+  assert.ok(LEVELS.slice(23).every((l) => cargo(l).length > 0));
+  assert.ok(LEVELS.slice(22).some((l) => l.tidal && cargo(l).length));
+  assert.ok(LEVELS.slice(22).some((l) => l.nodes.some((n) => n.top < 5.4) && cargo(l).length));
+  const last = LEVELS[LEVEL_COUNT - 1];
+  assert.ok(last.tidal && last.boats.length >= 3);
+  assert.ok(cargo(last).some((b) => b.load.d > b.d) && cargo(last).some((b) => b.load.d < b.d));
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1037,7 +1051,7 @@ test('quality: the same key schedule gives the identical state at 30, 60 and 120
 });
 
 test('quality: jittered frame times (down to half a frame) still give a stable, finite and bounded game', () => {
-  for (const level of [2, 6, 11, 16, 20, 22]) {
+  for (const level of [2, 6, 11, 16, 20, 22, 29, 32]) {
     const { g } = begin(level, 2);
     const rnd = seeded(level);
     const decide = follower(() => 0.2);
@@ -1059,7 +1073,7 @@ test('quality: jittered frame times (down to half a frame) still give a stable, 
 });
 
 test('quality: HUD, status and counters always match the real state', () => {
-  for (const level of [1, 5, 9, 13, 18, 22]) {
+  for (const level of [1, 5, 9, 13, 18, 22, 27, 32]) {
     humanRun(level, 60, {
       seed: level,
       before: (st, t) => {

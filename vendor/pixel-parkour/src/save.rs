@@ -13,6 +13,8 @@ pub const MAX_SCALE: u8 = 6;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Save {
     pub best: u32,
+    /// Longest clean-clear streak of any run.
+    pub streak: u32,
     /// Coins in the bank.
     pub coins: u32,
     /// Current mission set; the score multiplier is `set + 1`.
@@ -39,6 +41,7 @@ impl Default for Save {
     fn default() -> Self {
         Self {
             best: 0,
+            streak: 0,
             coins: 0,
             set: 0,
             progress: [0; 3],
@@ -109,6 +112,7 @@ impl Save {
             let value = value.trim();
             match key.trim() {
                 "best" => s.best = value.parse().unwrap_or(s.best),
+                "streak" => s.streak = value.parse().unwrap_or(s.streak),
                 "coins" => s.coins = value.parse().unwrap_or(s.coins),
                 "set" => s.set = value.parse().unwrap_or(s.set).min(MAX_SET),
                 "progress" => s.progress = parse_list(value, s.progress),
@@ -137,7 +141,7 @@ impl Save {
     pub fn serialize(&self) -> String {
         format!(
             "best={}\ncoins={}\nset={}\nprogress={}\ndone={}\nupgrades={}\nowned={}\noutfit={}\nboards={}\n\
-             music={}\nsfx={}\nscale={}\nfullscreen={}\nlang={}\n",
+             music={}\nsfx={}\nscale={}\nfullscreen={}\nlang={}\nstreak={}\n",
             self.best,
             self.coins,
             self.set,
@@ -151,7 +155,8 @@ impl Save {
             self.sfx,
             self.scale,
             self.fullscreen,
-            self.lang.code()
+            self.lang.code(),
+            self.streak
         )
     }
 
@@ -196,6 +201,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn best_streak_round_trips_and_legacy_saves_start_at_zero() {
+        let legacy = Save::parse("best=500\ncoins=12\nlang=zh\n");
+        assert_eq!(legacy.streak, 0);
+        assert_eq!(legacy.best, 500);
+        let mut save = legacy.clone();
+        save.streak = 37;
+        let back = Save::parse(&save.serialize());
+        assert_eq!(back, save);
+        assert_eq!(Save::parse("streak=oops\n").streak, 0);
+    }
+
+    #[test]
     fn banking_preserves_legacy_unlocks_and_saturates_a_full_balance() {
         let mut save =
             Save::parse("coins=4294967295\nbest=900\nset=3\nupgrades=1,2,3,4\nboards=7\nlang=zh\n");
@@ -214,6 +231,7 @@ mod tests {
     fn round_trip() {
         let s = Save {
             best: 12345,
+            streak: 41,
             coins: 999,
             set: 4,
             progress: [3, 0, 120],

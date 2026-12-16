@@ -41,8 +41,8 @@ export const meta = deepFreeze({
   players: '1',
   touch: true,
   description: {
-    en: `Glowing tiles sit on a woven board, each one showing a phase. Press a tile and every tile in its influence shape, shown as a preview under the cursor, moves one phase on and wraps around at the end. Match the small target card. Later boards bring holes, locked tiles that still change, diagonal, ring, line and knight shapes, tiles with their own icons and three phases. Many boards allow only a limited number of presses, and undo refunds one. The first ${R.hintFreeBoards} boards glow the next move for you; after that the goal is yours to work out, and the H key buys a hint for ${R.hintPenalty} points. Clear all ${BOARD_COUNT} boards; progress is saved.`,
-    zh: `发光的方格排在织纹棋盘上，每格显示一个相位。按下一个方格，它影响范围内的所有方格（光标下会预览）都前进一个相位，到头后循环回到开头。让棋盘与右侧的小目标卡一致。后面的棋盘会出现空洞、仍会被带动的锁定方格、斜叉、圆环、整行整列和马步等影响范围、各带图标的方格以及三个相位。许多棋盘限制按压次数，撤销会退还一次。前 ${R.hintFreeBoards} 块棋盘会用发光提示告诉你下一步；之后要靠自己思考，按 H 键可花 ${R.hintPenalty} 分换一次提示。完成全部 ${BOARD_COUNT} 块棋盘，进度会被保存。`,
+    en: `Glowing tiles sit on a woven board, each one showing a phase. Press a tile and every tile in its influence shape, shown as a preview under the cursor, moves one phase on and wraps around at the end. Match the small target card. Later boards bring holes, locked tiles that still change, diagonal, ring, line and knight shapes, tiles with their own icons, three phases and, from board 27, reverse tiles marked with a back arrow that turn one phase back whenever a press reaches them. Many boards allow only a limited number of presses, and undo refunds one. The first ${R.hintFreeBoards} boards glow the next move for you; after that the goal is yours to work out, and the H key buys a hint for ${R.hintPenalty} points. Clear all ${BOARD_COUNT} boards; progress is saved.`,
+    zh: `发光的方格排在织纹棋盘上，每格显示一个相位。按下一个方格，它影响范围内的所有方格（光标下会预览）都前进一个相位，到头后循环回到开头。让棋盘与右侧的小目标卡一致。后面的棋盘会出现空洞、仍会被带动的锁定方格、斜叉、圆环、整行整列和马步等影响范围、各带图标的方格、三个相位，以及从第 27 块起带回退箭头的反转方格：任何按压波及它时，它都会后退一个相位。许多棋盘限制按压次数，撤销会退还一次。前 ${R.hintFreeBoards} 块棋盘会用发光提示告诉你下一步；之后要靠自己思考，按 H 键可花 ${R.hintPenalty} 分换一次提示。完成全部 ${BOARD_COUNT} 块棋盘，进度会被保存。`,
   },
   keys: [
     { label: { en: 'Move the cursor', zh: '移动光标' }, keys: 'Arrows / WASD' },
@@ -228,7 +228,9 @@ function clearBoard(s, env) {
   const extra = Math.max(0, s.moves - s.board.optimal);
   const cost = R.extraPressPenalty * extra + R.hintPenalty * s.roomHints;
   s.score += Math.max(R.minBoardScore, R.clearScore - cost);
-  saveUnlocked(s.progress, Math.min(BOARD_COUNT, s.index + 2));
+  // (a finished run stores one past the last board, so boards a later update adds open at once;
+  // reads clamp it back)
+  saveUnlocked(s.progress, s.index + 2);
   s.cleared = true;
   env.sound('win');
   if (s.index + 1 >= BOARD_COUNT) {
@@ -498,6 +500,10 @@ export function createGame(env) {
         width: s.board.w,
         height: s.board.h,
         board: rowsOf(s.board, s.cells),
+        reverse: rowsOf(
+          s.board,
+          s.board.cells.map((c) => (c.reverse ? 'R' : '.')),
+        ),
         target: rowsOf(s.board, s.board.target),
         cursor: { x: s.cx, y: s.cy },
         moves: s.moves,

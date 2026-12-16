@@ -620,6 +620,7 @@ test('the optimal press counts form a rising difficulty curve and every feature 
     knight: feature((b) => b.cells.some((c) => c.shape === 'k')),
     icons: feature((b) => b.mixed),
     threePhases: feature((b) => b.phases === 3),
+    reverse: feature((b) => b.cells.some((c) => c.reverse)),
   };
   t.diagnostic(`first board of each feature: ${JSON.stringify(firsts)}`);
   assert.equal(firsts.budget, TUTORIALS, 'the budget is taught on the last tutorial board');
@@ -635,6 +636,7 @@ test('the optimal press counts form a rising difficulty curve and every feature 
     'knight',
     'icons',
     'threePhases',
+    'reverse',
   ];
   order.forEach(
     (name, i) =>
@@ -797,7 +799,8 @@ const offOf = (m, cells) => {
 };
 const pressCells = (m, cells, i) => {
   const next = Int8Array.from(cells);
-  for (const j of m.board.influence[i]) next[j] = (next[j] + 1) % m.board.phases;
+  // (a reverse tile, marked on the screen, turns back: board.turn says by how much)
+  for (const j of m.board.influence[i]) next[j] = (next[j] + m.board.turn[j]) % m.board.phases;
   return next;
 };
 
@@ -812,12 +815,12 @@ function lookDecide(m, cells, left, depth, rnd, mem, cache) {
     found = { best: off0, firsts: [] };
     // Presses are applied in place and taken back out, tracking Off as it changes.
     const work = Int8Array.from(cells);
-    const { phases, target, influence } = m.board;
+    const { phases, target, influence, turn } = m.board;
     const bump = (i, step) => {
       let delta = 0;
       for (const j of influence[i]) {
         delta -= work[j] === target[j] ? 1 : 0;
-        work[j] = (work[j] + step + phases) % phases;
+        work[j] = (work[j] + step * turn[j] + 2 * phases) % phases;
         delta += work[j] === target[j] ? 1 : 0;
       }
       return -delta; // the change in Off

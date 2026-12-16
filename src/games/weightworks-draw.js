@@ -8,7 +8,7 @@ export const GEO = Object.freeze({
   chip: 34,
   chipGap: 8,
   trayY: 250,
-  menu: { x: 48, y: 74, w: 64, h: 44, cols: 6 },
+  menu: { x: 16, y: 60, w: 64, h: 44, cols: 7 },
 });
 const U = GEO.peg;
 const MARGIN = { left: 36, right: 440 };
@@ -133,6 +133,27 @@ function block(ctx, x, y, mass, kind, alpha = 1) {
   ctx.globalAlpha = 1;
 }
 
+// A balloon tied to a peg, its string's foot at `y`. It shows its lift as a negative number.
+function balloon(ctx, x, y, lift, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  const cy = y - 21;
+  rect(ctx, x, y - 9, 1, 9, '#e8dcc0');
+  rect(ctx, x - 2, y - 11, 5, 2, '#a8324a');
+  rect(ctx, x - 9, cy - 7, 18, 14, '#a8324a');
+  rect(ctx, x - 7, cy - 9, 14, 18, '#a8324a');
+  rect(ctx, x - 8, cy - 6, 16, 12, '#e2506a');
+  rect(ctx, x - 6, cy - 8, 12, 16, '#e2506a');
+  rect(ctx, x - 5, cy - 6, 3, 3, '#ffc4cf');
+  text(ctx, `-${lift}`, x + 1, cy - 5, '#fff4f0', 11, 'center');
+  ctx.globalAlpha = 1;
+}
+
+// A tray piece: a brass mass, or a balloon.
+function piece(ctx, x, y, wt, alpha = 1) {
+  if (wt.lift) balloon(ctx, x, y, wt.m, alpha);
+  else block(ctx, x, y, wt.m, 'brass', alpha);
+}
+
 function lock(ctx, x, y) {
   rect(ctx, x - 4, y - 7, 8, 7, C.iron);
   rect(ctx, x - 3, y - 11, 2, 4, C.iron);
@@ -249,7 +270,7 @@ function drawLoads(ctx, s, lay) {
       x: pegX(lay, beam, pos),
       y: barYAt(lay.rows[beam], s.needles[beam].a, pos * U) - 3,
     };
-    block(ctx, p.x, p.y, m.weights[w].m, 'brass');
+    piece(ctx, p.x, p.y, m.weights[w]);
     if (m.weights[w].rail >= 0) rect(ctx, p.x - 14, p.y - 4, 28, 3, '#5fa8ff');
   });
 }
@@ -269,7 +290,8 @@ function drawRopes(ctx, s, lay, lang) {
     line(ctx, ax, midY, row.cx, midY, color);
     line(ctx, row.cx, midY, row.cx, hookY, color);
     rect(ctx, row.cx - 6, hookY, 12, 4, C.brass);
-    const mass = s.ev.mass[b.index];
+    // A beam its balloons outpull floats on a slack rope and loads nothing.
+    const mass = Math.max(0, s.ev.mass[b.index]);
     text(ctx, `${mass} ${lang === 'zh' ? '千克' : 'kg'}`, row.cx + 10, hookY - 3, C.steel, 10);
   }
 }
@@ -281,7 +303,7 @@ function drawTray(ctx, s, lay) {
     const c = lay.chips[w];
     rect(ctx, c.x, c.y, c.w, c.h, '#140d07');
     rect(ctx, c.x + 1, c.y + 1, c.w - 2, c.h - 2, '#2a1b0d');
-    if (s.where[w] < 0) block(ctx, c.x + c.w / 2, c.y + c.h - 4, wt.m, 'brass');
+    if (s.where[w] < 0) piece(ctx, c.x + c.w / 2, c.y + c.h - 4, wt);
     else text(ctx, '·', c.x + c.w / 2, c.y + 10, C.dim, 14, 'center');
     if (wt.rail >= 0) {
       rect(ctx, c.x + 1, c.y + c.h - 3, c.w - 2, 2, '#5fa8ff');
@@ -336,12 +358,11 @@ function drawCursor(ctx, s, lay) {
     const free = s.mach.usable[id] && !s.where.includes(id);
     if (free) {
       const x = r.x + r.w / 2;
-      block(
+      piece(
         ctx,
         x,
         barYAt(lay.rows[b.index], s.needles[b.index].a, b.pegs[s.cur.col] * U) - 3,
-        s.mach.weights[s.sel].m,
-        'brass',
+        s.mach.weights[s.sel],
         0.4,
       );
     }

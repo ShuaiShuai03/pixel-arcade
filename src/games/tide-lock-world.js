@@ -48,7 +48,7 @@ export const RULES = Object.freeze({
   scoreClear: 100,
   scoreHull: 50,
   scorePar: 2,
-  menuCols: 6,
+  menuCols: 8,
   goalFrom: 15, // from this lock on the prompt names the goal, never the next control or action
   assistTime: 75, // seconds with no boat moving after which a goal-only lock gives the steps
   queueMax: 8, // presses kept from the clear hold and replayed on the next lock
@@ -134,6 +134,8 @@ export function compileLevel(def, index) {
       if (j < 0) throw new Error(`level ${index + 1}: boat ${id} has no gate at ${n}`);
       route.push(j);
     }
+    if (b.load && (b.load.at - b.from) * (b.load.at - b.to) >= 0)
+      throw new Error(`level ${index + 1}: boat ${id} has its quay off its route`);
     return { ...b, id, route };
   });
   // A boat parks at a slot inside its chamber; boats that share a chamber stand side by side.
@@ -207,6 +209,7 @@ export function newWorld(c) {
       cross: null,
       docked: b.from === b.to,
       ground: 0,
+      laden: false,
     })),
     energy: c.energy,
     led: { sea: 0, river: 0, lost: 0, spilled: 0, out: 0 },
@@ -246,7 +249,7 @@ export function cloneWorld(w) {
 // third of the memory of the object form, and one object for the collector instead of a dozen.
 // `unpackWorld(c, packWorld(w))` gives back exactly `cloneWorld(w)`.
 const GATE_FIELDS = 4;
-const BOAT_FIELDS = 9;
+const BOAT_FIELDS = 10;
 const LED_KEYS = ['sea', 'river', 'lost', 'spilled', 'out'];
 const packSize = (c) =>
   8 +
@@ -266,7 +269,7 @@ export function packWorld(w) {
   w.gates.forEach((g) => [g.open, g.busy, g.idle, g.p].forEach(put));
   for (const b of w.boats) {
     const cross = b.cross ?? { g: 0, to: 0, phase: 0 };
-    [b.node, b.x, b.step, b.docked, b.ground, b.cross !== null].forEach(put);
+    [b.node, b.x, b.step, b.docked, b.ground, b.laden, b.cross !== null].forEach(put);
     [cross.g, cross.to, cross.phase].forEach(put);
   }
   put(out.length); // a check word: the layout read back must end here
@@ -289,7 +292,7 @@ export function unpackWorld(c, buf) {
   w.flows = c.valves.map(num);
   w.gates = c.gates.map(() => ({ open: bool(), busy: num(), idle: num(), p: num() }));
   w.boats = c.boats.map(() => {
-    const b = { node: num(), x: num(), step: num(), docked: bool(), ground: num() };
+    const b = { node: num(), x: num(), step: num(), docked: bool(), ground: num(), laden: bool() };
     const crossing = bool();
     const cross = { g: num(), to: num(), phase: num() };
     return { ...b, cross: crossing ? cross : null };
@@ -313,6 +316,17 @@ export function levelOf(w, i) {
   return w.lv[i];
 }
 export const depthOf = (w, i) => levelOf(w, i) - w.c.nodes[i].fl;
+
+// Cargo quays: a boat with a `load` changes its draught to load.d at the quay chamber load.at. It
+// waits there until the water is deep enough for its new draught (unloading never waits).
+export const draftOf = (w, k) => (w.boats[k].laden ? w.c.boats[k].load.d : w.c.boats[k].d);
+export const atQuay = (w, k) => {
+  const load = w.c.boats[k].load;
+  const b = w.boats[k];
+  return Boolean(load) && !b.laden && !b.cross && b.node === load.at;
+};
+// The draught the boat must float at where it is now: a boat waiting at its quay needs its new one.
+export const needOf = (w, k) => (atQuay(w, k) ? w.c.boats[k].load.d : draftOf(w, k));
 
 // Total water held in the chambers, in m3.
 export const totalVolume = (w) => w.vol.reduce((a, v) => a + v, 0);
@@ -363,7 +377,7 @@ export const gateWants = (w, j) =>
     if (b.docked || b.cross || cb.route[b.step] !== j) return false;
     const g = w.c.gates[j];
     const to = b.node === g.a ? g.b : g.a;
-    const d = w.c.boats[k].d;
+    const d = needOf(w, k);
     return (
       occupancy(w, to, k) < w.c.nodes[to].cap &&
       gateLevel(w, j) &&
@@ -374,7 +388,7 @@ export const gateWants = (w, j) =>
 
 export function canPass(w, j, k) {
   const g = w.c.gates[j];
-  const d = w.c.boats[k].d;
+  const d = draftOf(w, k);
   return (
     w.gates[j].p >= 1 &&
     gateLevel(w, j) &&
@@ -388,6 +402,10 @@ export function moveBoats(w, dt) {
   c.boats.forEach((cb, k) => {
     const b = w.boats[k];
     if (b.docked) return;
+    if (atQuay(w, k)) {
+      if (depthOf(w, b.node) < cb.load.d + w.margin - 1e-9) return;
+      b.laden = true;
+    }
     if (!b.cross) {
       const j = cb.route[b.step];
       const gate = w.gates[j];
@@ -469,7 +487,7 @@ export function stepWorld(w, dt) {
     const b = w.boats[k];
     if (b.docked) return;
     const nodes = b.cross ? [c.gates[b.cross.g].a, c.gates[b.cross.g].b] : [b.node];
-    const shallow = nodes.some((n) => depthOf(w, n) < cb.d - 1e-9);
+    const shallow = nodes.some((n) => depthOf(w, n) < draftOf(w, k) - 1e-9);
     b.ground = shallow ? b.ground + dt : 0;
     if (b.ground >= R.groundGrace) w.hit = true;
   });
