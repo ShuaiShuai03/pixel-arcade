@@ -1,6 +1,6 @@
 // Bilingual wording: goals, progress, end messages, status line and text wrapping.
 import { LEVELS, LEVEL_COUNT } from './blockfall-levels.js';
-import { rubbleLeft, piecesLeft } from './blockfall-rules.js';
+import { rubbleLeft, piecesLeft, hoistRefusal, HOIST_CHARGES } from './blockfall-rules.js';
 
 const GOALS = Object.freeze({
   lines: (n) => [`CLEAR ${n} LINES`, `消除${n}行`],
@@ -21,6 +21,40 @@ const REASONS = Object.freeze({
     '可重新开始；下次可用重试城区恢复。',
   ],
 });
+export const HOIST_NOTES = Object.freeze({
+  ready: ['V ↑ RE-AIM', 'V ↑ 重新瞄准'],
+  reeling: ['HOISTING', '回升中'],
+  empty: ['NO HOOKS LEFT', '吊钩已用完'],
+  top: ['ALREADY ON TOP', '已在井顶'],
+  blocked: ['BLOCKED ABOVE', '上方被挡住'],
+  earned: ['+1 HOOK', '吊钩 +1'],
+});
+const HOIST_STATUS = Object.freeze({
+  ready: ['V hoists the piece', '按V吊回方块'],
+  reeling: ['hoisting', '回升中'],
+  empty: ['none left', '已用完'],
+  top: ['piece is at the top', '方块已在井顶'],
+  blocked: ['blocked above', '上方被挡住'],
+});
+export const HOIST_PROMPT = Object.freeze(['V: HOIST BACK UP', '按V：吊回井顶']);
+export function hoistNote(s) {
+  if (s.phase !== 'playing') return null;
+  const refusal = hoistRefusal(s);
+  let key = null;
+  if (s.hoistNoteT > 0 && (s.hoistNote === 'earned' || s.hoistNote === refusal)) key = s.hoistNote;
+  else if (refusal === null) key = 'ready';
+  else if (refusal === 'reeling') key = 'reeling';
+  else if (s.hoists <= 0) key = 'empty';
+  return key ? { key, text: HOIST_NOTES[key] } : null;
+}
+function hoistStatus(s) {
+  const state =
+    HOIST_STATUS[hoistRefusal(s) ?? 'ready'] ?? (s.hoists <= 0 ? HOIST_STATUS.empty : null);
+  return [
+    `Hooks ${s.hoists}/${HOIST_CHARGES}${state ? `: ${state[0]}` : ''}`,
+    `吊钩${s.hoists}/${HOIST_CHARGES}${state ? `：${state[1]}` : ''}`,
+  ];
+}
 
 /** [en, zh] goal label for a level. */
 export const goalLabel = (level) => GOALS[level.goal.kind](level.goal.n);
@@ -55,12 +89,13 @@ export function statusText(s, menu) {
   const level = LEVELS[s.level - 1],
     goal = goalLabel(level),
     left = piecesLeft(s),
+    hooks = hoistStatus(s),
     note = s.rearm
       ? ['Release controls to ready the district.', '请松开操作键，准备本城区。']
       : [level.tip.en, level.tip.zh];
   return {
-    en: `District ${s.level}/${LEVEL_COUNT} ${level.name.en} · ${goal[0]}${left === null ? '' : ` · ${left} pieces left`} · ${note[0]}`,
-    zh: `城区${s.level}/${LEVEL_COUNT} ${level.name.zh} · ${goal[1]}${left === null ? '' : ` · 剩余${left}块`} · ${note[1]}`,
+    en: `District ${s.level}/${LEVEL_COUNT} ${level.name.en} · ${goal[0]}${left === null ? '' : ` · ${left} pieces left`} · ${hooks[0]} · ${note[0]}`,
+    zh: `城区${s.level}/${LEVEL_COUNT} ${level.name.zh} · ${goal[1]}${left === null ? '' : ` · 剩余${left}块`} · ${hooks[1]} · ${note[1]}`,
   };
 }
 const wide = (ch) => ch.charCodeAt(0) > 0x2e7f;

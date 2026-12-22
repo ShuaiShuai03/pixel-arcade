@@ -4,7 +4,13 @@ import { SHAPES, turnPiece, canPlace, clearRows } from './blockfall-board.js';
 import { LEVELS, LEVEL_COUNT, levelBoard } from './blockfall-levels.js';
 
 export const LOCK = 0.5,
-  CONTACT_LIMIT = 3;
+  CONTACT_LIMIT = 3,
+  HOIST_CHARGES = 3,
+  HOIST_TIME = 0.28,
+  HOIST_EARN_LINES = 2,
+  HOIST_NOTE_TIME = 1.2,
+  HOIST_HINT_PIECES = 3,
+  HOIST_HINT_DEPTH = 4;
 const EPS = 1e-8,
   READY_TIME = 2.4,
   MAX_STEP = 1 / 30,
@@ -26,6 +32,7 @@ const NO_ACTION = Object.freeze({
   hold: false,
   drop: false,
   retry: false,
+  hoist: false,
 });
 const CONTROL_KEYS = [
   'ArrowLeft',
@@ -42,6 +49,7 @@ const CONTROL_KEYS = [
   'ShiftRight',
   'Space',
   'KeyX',
+  'KeyV',
 ];
 const CHECKPOINT_FIELDS = [
   'board',
@@ -61,6 +69,7 @@ const CHECKPOINT_FIELDS = [
   'locks',
   'riseIn',
   'risen',
+  'hoists',
 ];
 
 const occupied = (board) => board.reduce((sum, row) => sum + row.filter(Boolean).length, 0);
@@ -134,6 +143,7 @@ function spawn(s, name) {
   s.touched = false;
   s.lockResets = 0;
   s.maxDropY = 0;
+  s.hoistTimer = 0;
   if (!canPlace(s.board, s.piece.matrix, s.piece.x, s.piece.y)) lose(s, 'roof');
 }
 /**
@@ -158,6 +168,45 @@ function heave(s) {
 }
 /** Pieces until the next rising row, or null on a level without one. */
 export const riseLeft = (s) => (levelOf(s).rise ? s.riseIn : null);
+export function hoistRefusal(s) {
+  if (s.phase !== 'playing' || !s.piece || s.ready > 0 || s.rearm) return 'idle';
+  if (s.hoistTimer > 0) return 'reeling';
+  if (s.hoists <= 0) return 'empty';
+  if (s.piece.y <= 0) return 'top';
+  for (let y = s.piece.y - 1; y >= 0; y--)
+    if (!canPlace(s.board, s.piece.matrix, s.piece.x, y)) return 'blocked';
+  return null;
+}
+export const hoistHint = (s) =>
+  s.hoisted === 0 &&
+  s.locks < HOIST_HINT_PIECES &&
+  hoistRefusal(s) === null &&
+  s.piece.y >= HOIST_HINT_DEPTH;
+function note(s, reason) {
+  s.hoistNote = reason;
+  s.hoistNoteT = HOIST_NOTE_TIME;
+}
+function hoist(s) {
+  const reason = hoistRefusal(s);
+  if (reason === 'idle' || reason === 'reeling') return;
+  if (reason) {
+    if (s.hoistNoteT > 0 && s.hoistNote === reason) return;
+    note(s, reason);
+    s.hoistRefused++;
+    return;
+  }
+  s.hoistFrom = s.piece.y + (grounded(s) ? 0 : clamp(s.fall, 0, 1));
+  s.piece.y = 0;
+  s.hoists--;
+  s.hoisted++;
+  s.hoistTimer = HOIST_TIME;
+  s.hoistNote = null;
+  s.hoistNoteT = 0;
+  s.fall = 0;
+  s.groundedTime = 0;
+  s.contactAge = 0;
+  s.touched = false;
+}
 function capture(s) {
   s.checkpoint = Object.fromEntries(CHECKPOINT_FIELDS.map((k) => [k, structuredClone(s[k])]));
 }
@@ -179,6 +228,11 @@ function transient(s) {
   s.lastDir = 0;
   s.flash = 0;
   s.heaveFx = 0;
+  s.hoistTimer = 0;
+  s.hoistFrom = 0;
+  s.hoistNote = null;
+  s.hoistNoteT = 0;
+  s.landed = null;
 }
 /** Sets up a level: its preset board, its piece supply, and a short reading pause. */
 function beginLevel(s, level) {
@@ -189,6 +243,7 @@ function beginLevel(s, level) {
   s.levelLines = 0;
   s.riseIn = LEVELS[level - 1].rise?.every ?? 0;
   s.risen = 0;
+  s.hoists = HOIST_CHARGES;
   s.hold = null;
   s.preview = [];
   const queue = LEVELS[level - 1].queue;
@@ -222,6 +277,14 @@ export function createBlockState(seed = 1, level = 1) {
     riseIn: 0,
     risen: 0,
     heaveFx: 0,
+    hoists: HOIST_CHARGES,
+    hoisted: 0,
+    hoistRefused: 0,
+    hoistTimer: 0,
+    hoistFrom: 0,
+    hoistNote: null,
+    hoistNoteT: 0,
+    landed: null,
     retries: 0,
     time: 0,
     checkpoint: null,
@@ -291,6 +354,10 @@ function commitClear(s) {
   s.lines += count;
   s.levelLines += count;
   s.score += LINE_POINTS[Math.min(count, 4)] * s.level;
+  if (count >= HOIST_EARN_LINES && s.hoists < HOIST_CHARGES) {
+    s.hoists++;
+    note(s, 'earned');
+  }
   s.clearing = [];
   s.clearTimer = 0;
   s.flash = 0.3;
@@ -306,6 +373,15 @@ function commitClear(s) {
   const buffered = s.buffer;
   s.buffer = null;
   if (buffered.expires >= s.time - EPS && s.phase === 'playing') apply(s, buffered);
+}
+function footprint(p) {
+  const cells = p.matrix.flatMap((r, y) => r.flatMap((v, x) => (v ? [[p.x + x, p.y + y]] : []))),
+    left = Math.min(...cells.map((c) => c[0]));
+  return {
+    x: left,
+    y: Math.max(...cells.map((c) => c[1])),
+    w: Math.max(...cells.map((c) => c[0])) - left + 1,
+  };
 }
 function lockPiece(s) {
   // Atomic validation prevents a partial stamp when any cell is above the roof or blocked.
@@ -324,6 +400,8 @@ function lockPiece(s) {
   );
   s.placed += 4;
   s.locks++;
+  s.hoistTimer = 0;
+  s.landed = footprint(p);
   if (levelOf(s).rise) s.riseIn--;
   s.piece = null;
   s.fall = 0;
@@ -349,6 +427,7 @@ function sample(input) {
     hold: input.pressed('KeyC', 'ShiftLeft', 'ShiftRight'),
     drop: input.pressed('Space'),
     retry: input.pressed('KeyX'),
+    hoist: input.pressed('KeyV'),
   };
 }
 function apply(s, a) {
@@ -356,6 +435,7 @@ function apply(s, a) {
     holdPiece(s);
     return;
   }
+  if (a.hoist && !a.drop) hoist(s);
   if (s.contactAge < CONTACT_LIMIT - EPS) {
     if (a.rotate) turn(s, a.rotate);
     if (a.move) shift(s, a.move);
@@ -374,7 +454,15 @@ function controls(s, input) {
     return NO_ACTION;
   }
   if (!s.rearm) return a;
-  if (!input.held(...CONTROL_KEYS) && !a.move && !a.rotate && !a.hold && !a.drop && !a.retry)
+  if (
+    !input.held(...CONTROL_KEYS) &&
+    !a.move &&
+    !a.rotate &&
+    !a.hold &&
+    !a.drop &&
+    !a.retry &&
+    !a.hoist
+  )
     s.rearm = false;
   return NO_ACTION;
 }
@@ -421,6 +509,10 @@ function fallStep(s, a, remaining) {
   s.time += t;
   s.flash = Math.max(0, s.flash - t);
   s.heaveFx = Math.max(0, s.heaveFx - t);
+  if (s.hoistNoteT > 0) {
+    s.hoistNoteT = s.hoistNoteT - t <= EPS ? 0 : s.hoistNoteT - t;
+    if (!s.hoistNoteT) s.hoistNote = null;
+  }
   if (s.touched) s.contactAge += t;
   if (onFloor) s.groundedTime += t;
   else s.fall += t / interval;
@@ -468,6 +560,10 @@ export function stepBlock(s, dt, input) {
       continue;
     }
     if (!s.piece) break;
+    if (s.hoistTimer > 0) {
+      remaining -= tick(s, 'hoistTimer', remaining);
+      continue;
+    }
     remaining -= fallStep(s, a, remaining);
   }
 }
