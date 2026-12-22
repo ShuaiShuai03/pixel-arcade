@@ -394,7 +394,7 @@ function bounceBricks(s, random) {
     // Moving bricks can lend the ball a little speed; the launcher limit still holds.
     if (brick.vx) capSpeed(s.ball);
     hitBrick(s, b, random);
-    return isSteel(brick) ? null : brick;
+    return brick;
   }
   return null;
 }
@@ -424,31 +424,31 @@ function saveWithNet(s, before) {
 function moveBall(s, dt, random) {
   const steps = Math.max(1, Math.ceil(dt * Math.max(180, Math.hypot(s.ball.vx, s.ball.vy) / 2))),
     sub = dt / steps;
-  let struck = null;
+  let touched = null;
   for (let i = 0; i < steps && !s.docked; i++) {
     const before = s.ball.y;
     s.ball.x += s.ball.vx * sub;
     s.ball.y += s.ball.vy * sub;
     if (bounceWalls(s.ball)) s.bounces.wall++;
-    if (bouncePaddle(s)) return struck;
-    const hit = bounceBricks(s, random);
-    struck ??= hit;
+    if (bouncePaddle(s)) return touched;
+    const brick = bounceBricks(s, random);
+    if (brick) (touched ??= []).push(brick);
     saveWithNet(s, before);
     if (s.ball.y > FLOOR) {
       loseBall(s);
-      return struck;
+      return touched;
     }
   }
-  return struck;
+  return touched;
 }
-function movePaddle(s, input, dt) {
+function movePaddle(s, input, dt, steered) {
   const previousWidth = s.paddle.w;
   s.wide = Math.max(0, s.wide - dt);
   s.paddle.w += clamp((s.wide > 0 ? WIDE_WIDTH : PADDLE_WIDTH) - s.paddle.w, -80 * dt, 80 * dt);
   s.paddle.widthVelocity = (s.paddle.w - previousWidth) / dt;
   const axis =
     (input.held('ArrowRight', 'KeyD') ? 1 : 0) - (input.held('ArrowLeft', 'KeyA') ? 1 : 0);
-  const target = pointerTarget(input.pointer),
+  const target = steered ? pointerTarget(input.pointer) : null,
     oldX = s.paddle.x;
   const movement =
     target === null
@@ -515,7 +515,7 @@ function simulateBreaker(s, dt, input, random) {
       b.x = b.baseX + Math.sin(s.time * DRIFT_RATE) * DRIFT_AMPLITUDE * b.drift;
       b.vx = Math.cos(s.time * DRIFT_RATE) * DRIFT_AMPLITUDE * DRIFT_RATE * b.drift;
     }
-  movePaddle(s, input, dt);
+  movePaddle(s, input, dt, !(s.docked && input.pointer?.clicked));
   if (s.docked) {
     s.ball.x = s.paddle.x + s.dockOffset;
     s.ball.y = s.dockY;
@@ -528,7 +528,7 @@ function simulateBreaker(s, dt, input, random) {
       s.ball.vy = -195;
     }
   }
-  const struck = moveBall(s, dt, random);
+  const touched = moveBall(s, dt, random);
   collectUpgrades(s, dt);
   if (!s.docked) s.trail.push({ x: s.ball.x, y: s.ball.y });
   s.trail = s.trail.slice(-9);
@@ -543,7 +543,7 @@ function simulateBreaker(s, dt, input, random) {
     }
   }
   if (s.phase === 'playing' && !s.bricks.some((b) => !isSteel(b))) clearField(s);
-  return struck;
+  return touched;
 }
 
 const STILL = Object.freeze({ held: () => false, pressed: () => false, pointer: null });
@@ -553,7 +553,9 @@ const LAUNCH = Object.freeze({
   pointer: null,
 });
 const steady = () => 0.5;
-function firstStrike(s, shift) {
+const brickRef = (brick) =>
+  brick && { x: brick.baseX ?? brick.x, y: brick.y, kind: brick.kind, star: brick.star || 0 };
+function probeLaunch(s, shift, points) {
   const probe = {
     ...s,
     paddle: { ...s.paddle },
@@ -570,19 +572,29 @@ function firstStrike(s, shift) {
     blasts: [],
     trail: [],
   };
-  let struck = simulateBreaker(probe, STEP, LAUNCH, steady);
-  for (let i = 1; i < PROBE_STEPS && !struck; i++) {
-    if (probe.docked || probe.phase !== 'playing' || (probe.ball.vy > 0 && probe.ball.y > 240))
-      return 0;
-    struck = simulateBreaker(probe, STEP, STILL, steady);
+  const ball = probe.ball;
+  let first = null,
+    tracing = Boolean(points),
+    right = true,
+    up = true;
+  for (let i = 0; i < PROBE_STEPS; i++) {
+    const touched = simulateBreaker(probe, STEP, i ? STILL : LAUNCH, steady) ?? [];
+    if (tracing && (touched.length || (i && (ball.vx > 0 !== right || ball.vy < 0 !== up)))) {
+      points.push({ x: ball.x, y: ball.y });
+      tracing = !touched.length && ball.vy < 0;
+    }
+    right = ball.vx > 0;
+    up = ball.vy < 0;
+    for (const brick of touched) {
+      first ??= brick;
+      if (!isSteel(brick)) return { first: brickRef(first), strike: brickRef(brick) };
+    }
+    if (probe.docked || probe.phase !== 'playing' || (ball.vy > 0 && ball.y > 240)) break;
   }
-  return struck?.star || 0;
+  return { first: brickRef(first), strike: null };
 }
-const lockCache = new WeakMap();
-export function chartLock(s) {
-  if (!s.docked || s.phase !== 'playing' || s.paddle.vx !== 0) return false;
-  const due = dueStar(s);
-  if (!due) return false;
+const previews = new WeakMap();
+function previewOf(s) {
   const drifting = s.bricks.some((brick) => brick.drift),
     key = [
       s.level,
@@ -594,9 +606,26 @@ export function chartLock(s) {
       s.bricks.reduce((sum, brick) => sum + brick.hp, 0),
       drifting ? s.time : 0,
     ].join('|'),
-    cached = lockCache.get(s);
-  if (cached?.key === key) return cached.lock;
-  const lock = [0, -LOCK_MARGIN, LOCK_MARGIN].every((shift) => firstStrike(s, shift) === due.star);
-  lockCache.set(s, { key, lock });
-  return lock;
+    cached = previews.get(s);
+  if (cached?.key === key) return cached;
+  const points = [{ x: s.paddle.x + s.dockOffset, y: s.dockY }],
+    entry = { key, points, ...probeLaunch(s, 0, points) };
+  previews.set(s, entry);
+  return entry;
+}
+export function launchPreview(s) {
+  if (!s.docked || s.phase !== 'playing')
+    return { points: [{ x: s.ball.x, y: s.ball.y }], first: null, strike: null };
+  const { points, first, strike } = previewOf(s);
+  return { points, first, strike };
+}
+export function chartLock(s) {
+  if (!s.docked || s.phase !== 'playing' || s.paddle.vx !== 0) return false;
+  const due = dueStar(s);
+  if (!due) return false;
+  const entry = previewOf(s);
+  entry.lock ??=
+    entry.strike?.star === due.star &&
+    [-LOCK_MARGIN, LOCK_MARGIN].every((shift) => probeLaunch(s, shift).strike?.star === due.star);
+  return entry.lock;
 }

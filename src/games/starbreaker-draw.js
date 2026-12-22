@@ -3,6 +3,7 @@ import { drawPixelText, background } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './starbreaker-levels.js';
 import { MENU_COLUMNS, menuCell } from './starbreaker-menu.js';
 import { CHART_BONUS, CHART_GLOW, dueStar } from './starbreaker-stars.js';
+import { launchPreview } from './starbreaker-step.js';
 
 const COLORS = Object.freeze(['#f0708f', '#f5b95c', '#5fdcb4', '#8e8cf5', '#ffe08a']);
 const NEBULA = Object.freeze(['#150d36', '#1f0f3c', '#0e1a3a']);
@@ -351,30 +352,7 @@ function drawPopups(ctx, s, env) {
   }
 }
 /** The launch ray for a still paddle: where a docked ball will fly, up to its first brick. */
-export function launchGuide(s) {
-  const points = [{ x: s.ball.x, y: s.ball.y }];
-  let x = s.ball.x,
-    y = s.ball.y,
-    vx = 95;
-  const vy = -195;
-  for (let i = 0; i < 240; i++) {
-    x += vx / 120;
-    y += vy / 120;
-    if (x < 12 || x > 468) {
-      x = x < 12 ? 12 : 468;
-      vx = -vx;
-      points.push({ x, y });
-    }
-    const hit = s.bricks.some(
-      (b) => x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4,
-    );
-    if (hit || y < 36) {
-      points.push({ x, y: Math.max(36, y) });
-      break;
-    }
-  }
-  return points;
-}
+export const launchGuide = (s) => launchPreview(s).points;
 function drawGuide(ctx, s, lock) {
   const points = launchGuide(s);
   ctx.fillStyle = lock ? '#ffd65a' : '#f6e3a699';

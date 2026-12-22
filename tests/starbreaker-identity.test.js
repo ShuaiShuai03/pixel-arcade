@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGame, meta, makeBricks, stepBreaker } from '../src/games/starbreaker.js';
 import { LEVELS, LEVEL_COUNT, DRIFT_RATE } from '../src/games/starbreaker-levels.js';
 import { CHARTS, CHART_BONUS, STAR_SHOT_BRICKS } from '../src/games/starbreaker-stars.js';
-import { chartLock, DROUGHT_SECONDS } from '../src/games/starbreaker-step.js';
+import { chartLock, launchPreview, DROUGHT_SECONDS } from '../src/games/starbreaker-step.js';
 import { SHARED_SOUNDS, voiceProblems, voiceSounds } from '../src/shared/audio.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -682,6 +682,123 @@ test('when the guide locks on the due star, launching on that tick strikes it fi
       }
     assert.ok(locks >= 5, `field ${level}: the lock showed ${locks} times in ${probes}`);
     assert.ok(locks < probes, `field ${level}: the lock is not always on`);
+  }
+});
+
+const tap = (x, y, clicked = true) => input([], [], { x, y, down: true, clicked });
+const LAUNCH_ROUTES = [
+  ...['Space', 'ArrowUp', 'KeyW'].map((code) => [code, () => input([], [code]), () => input()]),
+  ...[-60, -5, -1, 1, 5, 60].map((offset) => [
+    `tap ${offset} px from the paddle centre`,
+    (now) => tap(now.paddle.x + offset, 200),
+    (now) => tap(now.paddle.x + offset, 200, false),
+  ]),
+  ...[
+    [0, 0],
+    [479, 0],
+    [0, 319],
+    [479, 319],
+  ].map(([x, y]) => [`tap corner ${x},${y}`, () => tap(x, y), () => tap(x, y, false)]),
+];
+function flyToFirstContact(g, hz, rest, route) {
+  const [, launch, finger] = route;
+  g.update(1 / hz, launch(rest));
+  let s = g.getState();
+  for (let n = 1; n < 6 * hz; n++) {
+    if (
+      s.clangs > rest.clangs ||
+      hpTotal(s) < hpTotal(rest) ||
+      s.bricks.length < rest.bricks.length
+    )
+      break;
+    if (s.docked || s.lives < rest.lives || (s.ball.vy > 0 && s.ball.y > 250)) break;
+    g.update(1 / hz, n < hz / 5 ? finger(rest) : input());
+    s = g.getState();
+  }
+  return s;
+}
+test('every launch route leaves from rest, so a tap anywhere flies exactly as the guide shows', () => {
+  for (const level of [1, 6, 21, 24, 30]) {
+    let locked = 0,
+      steelFirst = 0,
+      brickFirst = 0;
+    for (const hz of [30, 60, 120]) {
+      const spots = new Set([lockSpot(open(level).g.getState()) ?? 200, 70, 150, 240, 330, 410]);
+      for (const spot of spots)
+        for (const route of LAUNCH_ROUTES) {
+          const { g } = open(level);
+          for (let n = 0; n < 400 && g.getState().paddle.x !== spot; n++)
+            g.update(1 / hz, drag(spot));
+          g.update(1 / hz, input());
+          const rest = g.getState(),
+            label = `field ${level} at ${hz} Hz, paddle ${spot}, ${route[0]}`;
+          assert.equal(rest.paddle.vx, 0, label);
+          const preview = launchPreview(rest),
+            lock = chartLock(rest),
+            due = starBrick(rest, 1),
+            s = flyToFirstContact(g, hz, rest, route),
+            same = (b) => (b.baseX ?? b.x) === preview.first?.x && b.y === preview.first?.y,
+            aimed = rest.bricks.find(same),
+            after = s.bricks.find(same);
+          assert.ok(preview.points.length >= 2, `${label}: the guide draws a path`);
+          if (!preview.first) {
+            assert.equal(s.clangs, rest.clangs, `${label}: the guide showed no brick`);
+            assert.equal(hpTotal(s), hpTotal(rest), `${label}: the guide showed no brick`);
+          } else if (preview.first.kind === 'steel') {
+            steelFirst++;
+            assert.ok(s.clangs > rest.clangs, `${label}: the guide ended on steel`);
+          } else {
+            brickFirst++;
+            assert.ok(aimed, label);
+            assert.ok(!after || after.hp < aimed.hp, `${label}: the guide ended on another brick`);
+          }
+          if (!lock) continue;
+          locked++;
+          const star = starBrick(s, 1);
+          assert.equal(preview.strike.star, 1, label);
+          assert.ok(!star || star.hp < due.hp, `${label}: a locked launch missed the due star`);
+          assert.equal(hpTotal(rest) - hpTotal(s), 1, `${label}: and struck only that star`);
+        }
+    }
+    assert.ok(locked >= LAUNCH_ROUTES.length, `field ${level}: ${locked} locked launches`);
+    assert.ok(brickFirst > 0, `field ${level}: guides ending on a brick`);
+    if (level === 21 || level === 24)
+      assert.ok(steelFirst > 0, `field ${level}: guides ending on steel`);
+  }
+});
+
+test('a tap launches from rest, a held key still throws the ball, and frame rate does not matter', () => {
+  for (const hz of [30, 60, 120]) {
+    const { g } = open(1);
+    g.update(1 / hz, tap(0, 319));
+    const tapped = g.getState();
+    assert.ok(!tapped.docked);
+    assert.ok(Math.abs(tapped.ball.vx - 95) < 1e-9, `${hz} Hz tap launch vx ${tapped.ball.vx}`);
+    assert.ok(Math.abs(tapped.ball.vy + 195) < 1e-9);
+    assert.ok(tapped.paddle.x < 240, 'the paddle then follows the finger');
+    for (const launch of [
+      input(['ArrowRight'], ['Space']),
+      input(['ArrowRight'], [], tap(0, 0).pointer),
+    ]) {
+      const thrown = open(1).g;
+      thrown.update(1 / hz, launch);
+      const s = thrown.getState();
+      assert.ok(Math.abs(s.ball.vx - 405) < 1e-6, `${hz} Hz steering launch vx ${s.ball.vx}`);
+    }
+  }
+  const runs = [30, 60, 120].map((hz) => {
+    const { g } = open(6),
+      hold = hz / 30;
+    for (let n = 0; n < 45 * hold; n++)
+      g.update(1 / hz, n === 0 ? tap(120, 300) : n < 6 * hold ? tap(120, 300, false) : input());
+    return g.getState();
+  });
+  for (const fast of runs.slice(1)) {
+    assert.equal(fast.score, runs[0].score);
+    assert.equal(fast.bricks.length, runs[0].bricks.length);
+    assert.ok(Math.abs(fast.ball.x - runs[0].ball.x) < 1e-6);
+    assert.ok(Math.abs(fast.ball.y - runs[0].ball.y) < 1e-6);
+    assert.ok(Math.abs(fast.paddle.x - runs[0].paddle.x) < 1e-6);
   }
 });
 
