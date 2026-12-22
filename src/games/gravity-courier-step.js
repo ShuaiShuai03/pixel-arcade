@@ -63,6 +63,7 @@ export function createCourierState(level = 1) {
     flash: 0,
     sealed: 0,
     sealFees: 0,
+    thrust: 0,
     sealBreak: null,
     sealNote: 0,
     fx: createSealFx(),
@@ -304,6 +305,7 @@ export function stepCourier(s, dt, input, env) {
   if (s.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
   inputFrame(s, input, env);
   if (s.phase !== 'playing') return;
+  s.thrust = axisOf(input);
   const duration = Math.min(dt, MAX_FRAME),
     count = Math.max(1, Math.ceil(duration * SUBSTEPS_PER_SECOND - EPS));
   for (let i = 0; i < count && s.phase === 'playing'; i++)

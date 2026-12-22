@@ -1,6 +1,12 @@
 // Status lines shown under the chamber: the dock prompt and the chamber's tip.
 import { COURIER_ROOMS, LEVEL_COUNT } from './gravity-courier-rooms.js';
-import { carried, courierDockCue, courierField, room } from './gravity-courier-physics.js';
+import {
+  carried,
+  courierBump,
+  courierDockCue,
+  courierField,
+  room,
+} from './gravity-courier-physics.js';
 import { SEAL_FEE, sealIntact } from './gravity-courier-seal.js';
 
 const DOCK_LABELS = (cue, s) => ({
@@ -25,6 +31,9 @@ const tally = (s) => [
 ];
 export const sealNoteShown = (s) =>
   s.phase === 'playing' && s.mode !== 'clear' && s.sealNote > 0 && s.sealBreak !== null;
+const WARN_AHEAD = 1.5;
+export const sealWarned = (s, bump) =>
+  s.phase === 'playing' && s.mode === 'flying' && bump.cracks && bump.wait <= WARN_AHEAD;
 function sealNote(s) {
   const speed = Math.round(s.sealBreak.speed);
   return [
@@ -61,7 +70,7 @@ export function prompt(s, env) {
     );
   return env.t('CARRYING · HEAD FOR THE DELIVER PAD', '运送中 · 前往终点装卸台');
 }
-export function lowerHint(s, env) {
+export function lowerHint(s, env, bump = courierBump(s)) {
   if (s.phase !== 'playing')
     return env.t(
       `SEALED DELIVERIES ${s.sealed} OF ${s.deliveries} · SEAL FEES +${s.sealFees}`,
@@ -74,6 +83,11 @@ export function lowerHint(s, env) {
       : env.t(`SEAL CRACKED · NO SEAL FEE · ${en}`, `火漆已裂 · 没有封印费 · ${zh}`);
   }
   if (sealNoteShown(s)) return env.t(...sealNote(s));
+  if (sealWarned(s, bump))
+    return env.t(
+      `BUMP AHEAD AT ${Math.round(bump.next)} CRACKS THE SEAL · SLOW UNDER ${s.parcel.sealSpeed}`,
+      `前方碰撞速度${Math.round(bump.next)}会震裂火漆 · 先减到${s.parcel.sealSpeed}以下`,
+    );
   const cue = courierDockCue(s);
   if (cue.reason === 'slow')
     return env.t('RELEASE / COUNTER-THRUST · DOCK NEEDS ≤8', '松开或反向推进 · 装卸需横向速度≤8');
@@ -90,16 +104,20 @@ export function lowerHint(s, env) {
   if (cue.ready) return env.t('A/D THRUST / BRAKE · SPACE FIELD', 'A/D推进和制动 · 空格反转动力场');
   return env.t(...room(s).tip);
 }
-export function statusText(s, menu) {
+export function statusText(s, menu, bump = menu ? null : courierBump(s)) {
   if (menu)
     return {
       en: `Choose a chamber · ${menu.cursor}/${LEVEL_COUNT} ${COURIER_ROOMS[menu.cursor - 1].name[0]}`,
       zh: `选择舱室 · ${menu.cursor}/${LEVEL_COUNT} ${COURIER_ROOMS[menu.cursor - 1].name[1]}`,
     };
-  const intact = sealIntact(s),
+  const word = !sealIntact(s)
+      ? ['Seal cracked', '火漆已裂']
+      : carried(s) && bump.risk !== 'none'
+        ? ['Seal at risk', '火漆有危险']
+        : ['Seal intact', '火漆完好'],
     seal = {
-      en: `${intact ? 'Seal intact' : 'Seal cracked'} · ${s.sealed} of ${s.deliveries} sealed`,
-      zh: `${intact ? '火漆完好' : '火漆已裂'} · 完好封印 ${s.sealed}/${s.deliveries}`,
+      en: `${word[0]} · ${s.sealed} of ${s.deliveries} sealed`,
+      zh: `${word[1]} · 完好封印 ${s.sealed}/${s.deliveries}`,
     };
   return {
     en: `Chamber ${s.level}/${LEVEL_COUNT} · ${prompt(s, { t: (en) => en })} · ${seal.en}`,

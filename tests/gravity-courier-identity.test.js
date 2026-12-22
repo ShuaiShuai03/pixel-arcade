@@ -4,6 +4,7 @@ import { createGame, meta } from '../src/games/gravity-courier.js';
 import { COURIER_ROOMS, LEVEL_COUNT } from '../src/games/gravity-courier-rooms.js';
 import { FX_LIMIT, SEAL_FEE, SEAL_SHARE, sealSpeedOf } from '../src/games/gravity-courier-seal.js';
 import { TONE } from '../src/games/gravity-courier-look.js';
+import { BUMP_LOOK } from '../src/games/gravity-courier-physics.js';
 import { SHARED_SOUNDS, voiceProblems, voiceSounds } from '../src/shared/audio.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -1037,4 +1038,151 @@ test('long seeded runs with the seal in play stay finite, bounded and quiet, and
       }
     }
   assert.ok(fees / runs <= 0.25, `random play banked ${fees} sealed deliveries in ${runs} runs`);
+});
+
+function gaugeOf(g) {
+  const rects = [],
+    ctx = mockContext();
+  ctx.fillRect = (...a) => rects.push([...a, ctx.fillStyle]);
+  g.draw(ctx);
+  const track = rects.findIndex((r) => r[0] === 216 && r[1] === 31 && r[2] === 84 && r[3] === 9);
+  assert.ok(track >= 0, 'the gauge track is drawn');
+  return { fill: rects[track + 1][4], length: rects[track + 1][2] };
+}
+function slideIntoWall(level, code, easeOff) {
+  const { g, h } = open(level);
+  g.update(1 / 60, input([], ['KeyX']));
+  const trail = [];
+  let hit = null,
+    held = true,
+    shown = null;
+  for (let f = 0; f < 60 * 60 && !hit; f++) {
+    const before = g.getState(),
+      limit = before.parcel.sealSpeed;
+    if (easeOff) {
+      if (before.bump.risk !== 'none') held = false;
+      else if (Math.abs(before.player.vx) < limit / 2) held = true;
+    }
+    if (before.bump.cracks && before.bump.wait <= 0.05)
+      shown = { lines: linesOf(g), gauge: gaugeOf(g), status: before.status };
+    trail.push({ ...before, pushed: held });
+    g.update(1 / 60, input(held ? [code] : []));
+    const after = g.getState();
+    if (after.impacts.length > before.impacts.length) hit = after.impacts.at(-1);
+  }
+  return { g, h, trail, hit, shown, end: g.getState() };
+}
+
+test('on every chamber and in both directions the gauge warns before a slide into a wall cracks the seal, and easing off on the warning arrives gently', () => {
+  let cracked = 0,
+    spared = 0;
+  for (const n of LEVELS)
+    for (const code of ['ArrowLeft', 'ArrowRight']) {
+      const label = `chamber ${n} ${code}`,
+        { trail, hit, shown, end } = slideIntoWall(n, code, false),
+        limit = end.parcel.sealSpeed;
+      assert.ok(hit, `${label} never reached a wall`);
+      assert.ok(hit.normals.some((v) => v.x !== 0));
+      assert.equal(hit.damage > 0, hit.speed > end.parcel.safeSpeed, label);
+      assert.equal(hit.cracked, hit.speed > limit, label);
+      const risk = hit.damage ? 'pack' : hit.cracked ? 'seal' : 'none';
+      assert.equal(end.parcel.seal, hit.cracked ? 'cracked' : 'intact');
+      for (const frame of trail.slice(1)) {
+        assert.equal(frame.thrust, code === 'ArrowRight' ? 1 : -1);
+        assert.ok(Math.abs(frame.bump.next - hit.speed) < 1e-6, `${label} forecast drifted`);
+        assert.ok(frame.bump.speed >= Math.abs(frame.player.vx) - 1e-9);
+        assert.equal(frame.bump.risk, risk, label);
+        assert.equal(frame.bump.cracks, hit.cracked);
+        assert.match(frame.status.en, hit.cracked ? /Seal at risk/ : /Seal intact/);
+        assert.match(frame.status.zh, hit.cracked ? /火漆有危险/ : /火漆完好/);
+      }
+      if (!hit.cracked) {
+        spared++;
+        assert.equal(shown, null);
+        continue;
+      }
+      cracked++;
+      assert.ok(shown, `${label} cracked without a drawn warning`);
+      assert.equal(shown.gauge.fill, hit.damage ? TONE.red : TONE.amber);
+      assert.ok(shown.gauge.length >= Math.round((84 * limit) / 300));
+      assert.ok(
+        shown.lines.includes(
+          `BUMP AHEAD AT ${Math.round(hit.speed)} CRACKS THE SEAL · SLOW UNDER ${limit}`,
+        ),
+        label,
+      );
+      const eased = slideIntoWall(n, code, true);
+      assert.ok(eased.hit, `${label} never arrived when easing off`);
+      assert.equal(eased.hit.cracked, false, `${label} cracked at ${eased.hit.speed}`);
+      assert.ok(eased.hit.speed <= limit);
+      assert.equal(eased.end.parcel.seal, 'intact');
+      assert.equal(count(eased.h.sounds, 'crack'), 0);
+      assert.ok(eased.trail.some((frame) => frame.pushed) && eased.trail.some((f) => !f.pushed));
+    }
+  assert.ok(cracked >= 40, `only ${cracked} of 60 full-thrust slides cracked the seal`);
+  assert.equal(cracked + spared, 60);
+  const calm = open(1);
+  calm.g.update(1 / 60, input([], ['KeyX']));
+  assert.equal(calm.g.getState().bump.risk, 'none');
+  assert.equal(gaugeOf(calm.g).fill, TONE.sage);
+  assert.equal(gaugeOf(calm.g).length, 0);
+  const zh = open(1, { lang: 'zh' });
+  zh.g.update(1 / 60, input([], ['KeyX']));
+  advance(zh.g, 5.8, ['ArrowRight']);
+  const warned = zh.g.getState();
+  assert.equal(warned.bump.cracks, true);
+  assert.ok(warned.bump.wait <= 1.5);
+  assert.ok(
+    linesOf(zh.g).includes(
+      `前方碰撞速度${Math.round(warned.bump.next)}会震裂火漆 · 先减到${warned.parcel.sealSpeed}以下`,
+    ),
+  );
+  assert.match(COURIER_ROOMS[0].tip[0], /ease off before walls/);
+  assert.match(COURIER_ROOMS[0].tip[1], /松开推进/);
+});
+
+test('in free flight on every chamber the gauge warned before each cracking contact and a seal-safe gauge never preceded one', () => {
+  const checked = { cracks: 0, gentle: 0, frames: 0 };
+  for (const level of LEVELS)
+    for (const seed of [1, 2, 3]) {
+      const { g } = open(level),
+        rng = seeded(seed * 211 + level),
+        trail = [];
+      g.update(1 / 60, input([], ['KeyX']));
+      let held = [];
+      for (let f = 0; f < 60 * 20; f++) {
+        if (f % 12 === 0) held = [['ArrowLeft'], ['ArrowRight'], []][Math.floor(rng() * 3)];
+        const before = g.getState(),
+          axis = Number(held.includes('ArrowRight')) - Number(held.includes('ArrowLeft'));
+        if (before.phase !== 'playing' || before.mode === 'clear') break;
+        trail.push({ before, axis });
+        g.update(1 / 60, input(held, rng() < 0.03 ? ['Space'] : []));
+        const after = g.getState(),
+          last = before.impacts.at(-1)?.time ?? -1,
+          hit = after.impacts.find((i) => i.time > last);
+        if (!hit || before.parcel.status !== 'carried' || before.parcel.seal !== 'intact') continue;
+        for (let j = trail.length - 1; j >= 0; j--) {
+          const frame = trail[j];
+          if (
+            hit.time - frame.before.time > BUMP_LOOK ||
+            frame.axis !== frame.before.thrust ||
+            frame.before.flips !== after.flips ||
+            frame.before.mode !== 'flying' ||
+            frame.before.parcel.status !== 'carried' ||
+            (frame.before.impacts.at(-1)?.time ?? -1) !== last
+          )
+            break;
+          const note = `chamber ${level} seed ${seed} at ${hit.time}`;
+          assert.equal(frame.before.bump.cracks, hit.cracked, note);
+          if (hit.cracked) assert.notEqual(frame.before.bump.risk, 'none', note);
+          if (frame.before.bump.risk === 'none') assert.equal(hit.cracked, false, note);
+          assert.ok(frame.before.bump.speed >= hit.speed - 1e-6, note);
+          checked.frames++;
+          if (j === trail.length - 1) checked[hit.cracked ? 'cracks' : 'gentle']++;
+        }
+      }
+    }
+  assert.ok(checked.cracks >= 30, `only ${checked.cracks} cracking contacts were checked`);
+  assert.ok(checked.gentle >= 30, `only ${checked.gentle} gentle contacts were checked`);
+  assert.ok(checked.frames >= 400);
 });

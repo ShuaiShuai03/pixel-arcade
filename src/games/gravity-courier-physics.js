@@ -1,7 +1,7 @@
 // Powered-field physics: exact trajectories, swept contact events, and the cues drawn from them.
 import { clamp } from '../shared/utils.js';
 import { COURIER_ROOMS } from './gravity-courier-rooms.js';
-import { sealGrade } from './gravity-courier-seal.js';
+import { sealGrade, sealIntact } from './gravity-courier-seal.js';
 
 export const HW = 10,
   HH = 12,
@@ -15,7 +15,8 @@ export const HW = 10,
   DOCK_SPEED = 8,
   AIR_DRAG = 3,
   RAIL_DRAG = 3,
-  THRUST = 360;
+  THRUST = 360,
+  BUMP_LOOK = 0.25;
 export const room = (s) => COURIER_ROOMS[s.level - 1];
 export const carried = (s) => s.parcel.status === 'carried';
 export const mass = (s) => 1 + (carried(s) ? s.parcel.mass : 0);
@@ -184,15 +185,21 @@ export function nextMotionEvent(s, tr, limit) {
   return { time, hits };
 }
 
-export function courierLanding(s) {
+export const heldAxis = (s) => (s.mode === 'flying' ? s.thrust : 0);
+export function courierLanding(s, axis = 0, lookPast = 0) {
   const predicted = { ...s, player: { ...s.player } },
     path = [{ x: s.player.x, y: s.player.y }],
     gentle = sealGrade(s, carried(s), 0, GEOM);
   let elapsed = 0;
   for (let iteration = 0; iteration < 80; iteration++) {
-    const tr = trajectory(predicted, 0),
+    const tr = trajectory(predicted, axis),
       p = predicted.player;
-    if (Math.abs(p.vy) <= EPS && Math.abs(tr.ay) <= EPS && Math.abs(p.vx) <= EPS)
+    if (
+      Math.abs(p.vy) <= EPS &&
+      Math.abs(tr.ay) <= EPS &&
+      Math.abs(p.vx) <= EPS &&
+      (axis === 0 || tr.bx)
+    )
       return { x: p.x, y: p.y, speed: 0, ...gentle, kind: 'rest', time: elapsed, path };
     const turning = p.vy * tr.ay < 0 ? -p.vy / tr.ay : Infinity,
       event = nextMotionEvent(predicted, tr, Math.min(10, turning)),
@@ -218,13 +225,36 @@ export function courierLanding(s) {
         path,
       };
     }
-    if (Math.abs(t - turning) <= EPS)
+    const turned = Math.abs(t - turning) <= EPS;
+    if (turned && elapsed > lookPast)
       return { x: q.x, y: q.y, speed: 0, ...gentle, kind: 'turn', time: elapsed, path };
-    Object.assign(predicted.player, { x: q.x, y: q.y, vx: q.vx, vy: q.vy });
+    Object.assign(predicted.player, { x: q.x, y: q.y, vx: q.vx, vy: turned ? 0 : q.vy });
     if (t >= 10 - EPS)
       return { x: q.x, y: q.y, speed: 0, ...gentle, kind: 'coast', time: elapsed, path };
   }
   throw new Error('Courier coast forecast did not converge');
+}
+export function courierBump(s, coast = null) {
+  const now = Math.hypot(s.player.vx, s.player.vy);
+  if (!carried(s))
+    return { now, next: 0, wait: 0, speed: now, risk: 'none', cracks: false, ahead: coast };
+  const axis = heldAxis(s),
+    ahead = axis === 0 && coast ? coast : courierLanding(s, axis),
+    soon =
+      ahead.kind === 'turn' && ahead.time <= BUMP_LOOK ? courierLanding(s, axis, BUMP_LOOK) : ahead,
+    hit = soon.kind === 'contact' && (soon === ahead || soon.time <= BUMP_LOOK) ? soon : null,
+    next = hit ? hit.speed : 0,
+    speed = Math.max(now, next),
+    grade = sealGrade(s, true, speed, GEOM);
+  return {
+    now,
+    next,
+    wait: hit ? hit.time : 0,
+    speed,
+    risk: !grade.safe ? 'pack' : grade.sealSafe ? 'none' : 'seal',
+    cracks: sealIntact(s) && next > s.parcel.sealSpeed + GEOM,
+    ahead,
+  };
 }
 export function courierDockCue(s) {
   const p = s.player,

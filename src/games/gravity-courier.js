@@ -1,6 +1,12 @@
 import { clampLevel, COURIER_ROOMS, LEVEL_COUNT } from './gravity-courier-rooms.js';
 import { MENU_COLUMNS, menuTarget } from './gravity-courier-menu.js';
-import { courierDockCue, courierField, courierLanding, room } from './gravity-courier-physics.js';
+import {
+  courierBump,
+  courierDockCue,
+  courierField,
+  courierLanding,
+  room,
+} from './gravity-courier-physics.js';
 import { createCourierState, stepCourier } from './gravity-courier-step.js';
 import { drawCourier } from './gravity-courier-draw.js';
 import { statusText } from './gravity-courier-text.js';
@@ -143,26 +149,31 @@ export function createGame(env) {
       recordProgress();
     },
     draw: (ctx) => drawCourier(ctx, s, env, menu && { cursor: menu.cursor, unlocked }),
-    getState: () => ({
-      ...structuredClone(s),
-      score: s.score + s.sealFees,
-      deliveryScore: s.score,
-      seal: sealSummary(s),
-      totalLevels: LEVEL_COUNT,
-      unlocked,
-      menu: menu
-        ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
-        : null,
-      fieldStrength: courierField(s),
-      fieldAcceleration: s.gravity * courierField(s),
-      flipCooldown: Math.max(0, s.flipReadyAt - s.time),
-      walls: room(s).walls.map((w) => ({ ...w })),
-      zones: room(s).zones.map((z) => ({ ...z })),
-      source: { ...room(s).source },
-      destination: { ...room(s).destination },
-      landing: courierLanding(s),
-      docking: courierDockCue(s),
-      status: statusText(s, menu),
-    }),
+    getState: () => {
+      const landing = courierLanding(s),
+        { ahead, ...bump } = courierBump(s, landing);
+      return {
+        ...structuredClone(s),
+        score: s.score + s.sealFees,
+        deliveryScore: s.score,
+        seal: sealSummary(s),
+        totalLevels: LEVEL_COUNT,
+        unlocked,
+        menu: menu
+          ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
+          : null,
+        fieldStrength: courierField(s),
+        fieldAcceleration: s.gravity * courierField(s),
+        flipCooldown: Math.max(0, s.flipReadyAt - s.time),
+        walls: room(s).walls.map((w) => ({ ...w })),
+        zones: room(s).zones.map((z) => ({ ...z })),
+        source: { ...room(s).source },
+        destination: { ...room(s).destination },
+        landing,
+        bump: { ...bump, forecast: ahead.kind },
+        docking: courierDockCue(s),
+        status: statusText(s, menu, { ...bump, ahead }),
+      };
+    },
   };
 }

@@ -1,6 +1,14 @@
 // Rendering: the chamber, HUD, forecast path and the chamber select screen.
 import { background, drawPixelText as text, pixelSprite } from '../shared/utils.js';
-import { HH, HW, carried, courierField, courierLanding, room } from './gravity-courier-physics.js';
+import {
+  HH,
+  HW,
+  carried,
+  courierBump,
+  courierField,
+  heldAxis,
+  room,
+} from './gravity-courier-physics.js';
 import { sealIntact } from './gravity-courier-seal.js';
 import {
   COURIER_COLORS,
@@ -161,7 +169,9 @@ export function drawCourier(ctx, s, env, menu = null) {
     p = s.player,
     live = s.phase === 'playing',
     shake = live ? shakeOf(s) : { x: 0, y: 0 },
-    delivered = s.parcel.status === 'delivered';
+    delivered = s.parcel.status === 'delivered',
+    bump = courierBump(s),
+    thrust = live ? heldAxis(s) : 0;
   ctx.save();
   background(ctx, TONE.walnut);
   ctx.save();
@@ -171,7 +181,13 @@ export function drawCourier(ctx, s, env, menu = null) {
   pad(ctx, r.destination, delivered ? '' : env.t('DELIVER', '终点'), TONE.sage);
   if (delivered) stampMark(ctx, env, r.destination, sealIntact(s));
   if (s.parcel.status === 'stored') crate(ctx, r.source.x, r.source.y, s.parcel, isGlass(s));
-  if (carried(s)) forecast(ctx, s, courierLanding(s));
+  if (carried(s)) forecast(ctx, s, bump.ahead);
+  if (thrust) {
+    ctx.fillStyle = TONE.amber;
+    ctx.fillRect(p.x - thrust * 13 - 2, p.y + 1, 4, 4);
+    ctx.fillStyle = TONE.shine;
+    ctx.fillRect(p.x - thrust * 16 - 1, p.y + 2, 2, 2);
+  }
   pixelSprite(ctx, COURIER_SPRITE, p.x - HW, p.y - HH, 2, COURIER_COLORS);
   if (carried(s)) crate(ctx, p.x, p.y + 1, s.parcel, isGlass(s));
   if (delivered)
@@ -194,6 +210,6 @@ export function drawCourier(ctx, s, env, menu = null) {
   }
   if (live) drawEvents(ctx, s);
   ctx.restore();
-  drawHud(ctx, s, env, courierField(s), r);
+  drawHud(ctx, s, env, courierField(s), r, bump);
   ctx.restore();
 }

@@ -41,7 +41,10 @@ const room = (name, tip, rest) => ({
 export const COURIER_ROOMS = deepFreeze([
   room(
     ['Polarity Post', '极性邮站'],
-    ['Reverse the field near halfway to brake', '接近半程时反转动力场制动'],
+    [
+      'Reverse near halfway to brake; ease off before walls',
+      '接近半程时反转动力场制动；靠近舱壁前先松开推进',
+    ],
     { source: pad(64, 1), destination: pad(416, -1) },
   ),
   room(

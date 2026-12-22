@@ -1,17 +1,17 @@
 import { background, drawPixelText as text } from '../shared/utils.js';
 import { COURIER_ROOMS, LEVEL_COUNT } from './gravity-courier-rooms.js';
 import { menuCell } from './gravity-courier-menu.js';
-import { lowerHint, prompt, sealNoteShown } from './gravity-courier-text.js';
+import { lowerHint, prompt, sealNoteShown, sealWarned } from './gravity-courier-text.js';
 import { sealIntact } from './gravity-courier-seal.js';
 import { TONE, envelope, waxSeal } from './gravity-courier-look.js';
 
 const BAR = { x: 216, y: 31, w: 84, h: 9, top: 300 };
+const RISK_TONE = { none: TONE.sage, seal: TONE.amber, pack: TONE.red };
 const tick = (speed) => BAR.x + Math.round((BAR.w * speed) / BAR.top);
 
-export function drawHud(ctx, s, env, g, r) {
+export function drawHud(ctx, s, env, g, r, bump) {
   const p = s.player,
-    intact = sealIntact(s),
-    vertical = Math.abs(p.vy);
+    intact = sealIntact(s);
   ctx.fillStyle = TONE.night;
   ctx.fillRect(0, 0, 480, 44);
   ctx.fillStyle = TONE.brassDark;
@@ -31,16 +31,11 @@ export function drawHud(ctx, s, env, g, r) {
   text(ctx, env.t(`SPARES ${s.spares}`, `备用 ${s.spares}`), 468, 7, TONE.paperShade, 14, 'right');
   text(ctx, `${env.t('FIELD', '动力场')} ${s.gravity > 0 ? '↓' : '↑'}${g}`, 12, 28, TONE.sage, 14);
   text(ctx, `${env.t('H', '横')} ${Math.round(Math.abs(p.vx))}`, 106, 28, TONE.paperShade, 14);
-  text(ctx, `${env.t('V', '纵')} ${Math.round(vertical)}`, 160, 28, TONE.paperShade, 14);
+  text(ctx, `${env.t('V', '纵')} ${Math.round(Math.abs(p.vy))}`, 160, 28, TONE.paperShade, 14);
   ctx.fillStyle = TONE.grain;
   ctx.fillRect(BAR.x, BAR.y, BAR.w, BAR.h);
-  ctx.fillStyle =
-    vertical > s.parcel.safeSpeed
-      ? TONE.red
-      : intact && vertical > s.parcel.sealSpeed
-        ? TONE.amber
-        : TONE.sage;
-  ctx.fillRect(BAR.x, BAR.y, tick(Math.min(BAR.top, vertical)) - BAR.x, BAR.h);
+  ctx.fillStyle = RISK_TONE[bump.risk];
+  ctx.fillRect(BAR.x, BAR.y, tick(Math.min(BAR.top, bump.speed)) - BAR.x, BAR.h);
   if (intact) {
     ctx.fillStyle = TONE.waxLight;
     ctx.fillRect(tick(s.parcel.sealSpeed), BAR.y - 2, 2, BAR.h + 4);
@@ -52,7 +47,7 @@ export function drawHud(ctx, s, env, g, r) {
     intact ? `${env.t('SEAL', '封印')}≤${s.parcel.sealSpeed}` : env.t('NO SEAL', '封印已裂'),
     392,
     28,
-    intact ? TONE.waxLight : TONE.dim,
+    !intact ? TONE.dim : bump.risk === 'none' ? TONE.waxLight : TONE.amber,
     14,
     'right',
   );
@@ -68,7 +63,15 @@ export function drawHud(ctx, s, env, g, r) {
   ctx.fillStyle = TONE.night;
   ctx.fillRect(0, 285, 480, 35);
   text(ctx, prompt(s, env), 240, 288, TONE.paper, 14, 'center');
-  text(ctx, lowerHint(s, env), 240, 305, sealNoteShown(s) ? TONE.waxLight : TONE.dim, 14, 'center');
+  text(
+    ctx,
+    lowerHint(s, env, bump),
+    240,
+    305,
+    sealNoteShown(s) ? TONE.waxLight : sealWarned(s, bump) ? TONE.amber : TONE.dim,
+    14,
+    'center',
+  );
 }
 
 export function drawMenu(ctx, env, menu) {
