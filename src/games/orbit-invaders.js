@@ -3,6 +3,16 @@ import { approach, enemyFire, fireWarnings, moveFormation, round } from './orbit
 import { drawInvaders } from './orbit-invaders-draw.js';
 import { MENU_COLUMNS, menuTarget } from './orbit-invaders-menu.js';
 import { projectShields, projectilePhase } from './orbit-invaders-physics.js';
+import {
+  lapsePlate,
+  launchPlate,
+  newPlateLog,
+  raisePlate,
+  refusePlate,
+  returnShards,
+  RETURN_SHARDS,
+} from './orbit-invaders-plate.js';
+import { VOICE } from './orbit-invaders-voice.js';
 import { LEVELS, LEVEL_COUNT, endMessage, levelOf, makeFleet } from './orbit-invaders-waves.js';
 
 export { LEVELS, LEVEL_COUNT, makeFleet };
@@ -17,11 +27,11 @@ export const meta = {
     { code: 'ArrowLeft', side: 'left', label: { en: 'Left', zh: '左' } },
     { code: 'ArrowRight', side: 'left', label: { en: 'Right', zh: '右' } },
     { code: 'Space', side: 'right', label: { en: 'Fire', zh: '射击' } },
-    { code: 'ShiftLeft', side: 'right', label: { en: 'Guard plate', zh: '护板' } },
+    { code: 'ShiftLeft', side: 'right', label: { en: 'Guard / Return', zh: '护板 / 反击' } },
   ],
   description: {
-    en: `Defend ${LEVEL_COUNT} lunar encounters. Bunkers stop both sides: fire through gaps or cut a slot. Shoot down incoming rounds. From encounter 21, shield projectors screen the ships beside and above them: rounds that hit a screened ship are wasted, so break the projector first. Shift deploys a 0.9-second guard plate for up to three normal hits, with a 5-second activation cooldown. Your gun pauses while guarding; heat cools automatically. Progress is saved, so you can pick any cleared encounter.`,
-    zh: `守住${LEVEL_COUNT}场月面战斗。掩体会挡住双方炮弹：利用空隙或打出射孔。可射落来弹。从第21场起，护盾发射器会保护它两侧和上方的舰船：打在受保护舰船上的炮弹无效，先击毁发射器。Shift展开护板0.9秒，最多挡住三发普通弹，每次启动后冷却5秒。护板展开时暂停开火，炮管会自动冷却。进度会保存，可选择任何已通关的战斗。`,
+    en: `Defend ${LEVEL_COUNT} lunar encounters. Bunkers stop both sides: fire through gaps or cut a slot. Shoot down incoming rounds. From encounter 21, shield projectors screen the ships beside and above them: rounds that hit a screened ship are wasted, so break the projector first. Shift deploys a 0.9-second guard plate for up to three normal hits, with a 5-second activation cooldown. Press Shift again while the plate is up to hurl it as return fire: 2 shards for one caught hit, 5 for two (a heavy round counts as two). Shards fly over your bunkers and pierce projector screens; a third hit or the timer running out wastes the charge. Your gun pauses while guarding; heat cools automatically. Progress is saved, so you can pick any cleared encounter.`,
+    zh: `守住${LEVEL_COUNT}场月面战斗。掩体会挡住双方炮弹：利用空隙或打出射孔。可射落来弹。从第21场起，护盾发射器会保护它两侧和上方的舰船：打在受保护舰船上的炮弹无效，先击毁发射器。Shift展开护板0.9秒，最多挡住三发普通弹，每次启动后冷却5秒。护板展开时再按一次Shift，可把护板打成碎片反击：接住一发得2枚，接住两发得5枚（重弹算两发）。碎片会越过己方掩体并穿透护盾屏障；护板被第三发击碎或时间耗尽，充能即作废。护板展开时暂停开火，炮管会自动冷却。进度会保存，可选择任何已通关的战斗。`,
   },
   keys: [
     {
@@ -37,10 +47,25 @@ export const meta = {
       },
     },
     {
+      label: { en: 'Return fire', zh: '护板反击' },
+      keys: {
+        en: 'Shift again while the plate is up (after it caught a round)',
+        zh: '护板展开时再按Shift（需先接住来弹）',
+      },
+    },
+    {
       label: { en: 'Level select: choose / launch / or tap', zh: '选关：选择 / 出发 / 或点按' },
       keys: { en: 'Arrows / Space', zh: '方向键 / 空格' },
     },
   ],
+  audio: VOICE,
+  signature: {
+    name: { en: 'Plate return-fire', zh: '护板反击' },
+    description: {
+      en: 'Each hit the raised plate catches charges it: Shift again hurls 2 or 5 shards. A third hit or the timer wastes the charge.',
+      zh: '护板每接住一发来弹就充能一格，再按Shift把它打成2或5枚碎片反击；被第三发击碎或时间耗尽，充能即作废。',
+    },
+  },
 };
 
 const SPEED = 220,
@@ -96,6 +121,7 @@ function loadLevel(s) {
   s.ufoTimer = 12;
   s.ufoPasses = 1;
   s.warnings = [];
+  s.volley = [];
   projectShields(s);
 }
 /** A fresh run that starts in `level` with the full launch loadout. */
@@ -117,6 +143,14 @@ export function createInvaderState(level = 1) {
     barrierCooldown: 0,
     barrierHp: 0,
     barrierWidth: 0,
+    barrierCharge: 0,
+    volley: [],
+    lastVolley: 0,
+    plateLog: newPlateLog(),
+    plateNote: 0,
+    plateNoteKind: '',
+    scopeFlash: 0,
+    flashX: 240,
     heat: 0,
     overheated: false,
     intercepts: 0,
@@ -140,8 +174,14 @@ function normalize(s) {
     'enemyShotsFired',
     'barrierWidth',
     'barrierHp',
+    'barrierCharge',
+    'lastVolley',
   ])
     s[key] ??= 0;
+  s.volley ??= [];
+  s.plateLog ??= newPlateLog();
+  s.plateNoteKind ??= '';
+  s.flashX ??= 240;
   s.overheated ??= false;
   s.nextId ??= 1000;
   s.waveTime ??= levelOf(s.wave).time;
@@ -219,6 +259,9 @@ function updateShip(s, dt, input) {
 }
 function tick(s, dt, input, random) {
   s.time += dt;
+  const guardTap = input.pressed('ShiftLeft', 'ShiftRight'),
+    plateUp = s.barrier > 0;
+  if (guardTap && plateUp) launchPlate(s);
   for (const key of [
     'barrier',
     'barrierCooldown',
@@ -226,14 +269,16 @@ function tick(s, dt, input, random) {
     'invulnerable',
     'fireCooldown',
     'hitFlash',
+    'plateNote',
+    'scopeFlash',
   ])
     s[key] = Math.max(0, (s[key] || 0) - dt);
+  lapsePlate(s);
   s.heat = Math.max(0, s.heat - 0.26 * dt);
   if (s.overheated && s.heat <= 0.25) s.overheated = false;
-  if (input.pressed('ShiftLeft', 'ShiftRight') && s.barrierCooldown <= 0 && s.intermission <= 0) {
-    s.barrier = 0.9;
-    s.barrierCooldown = 5;
-    s.barrierHp = 3;
+  if (guardTap && !plateUp && s.intermission <= 0) {
+    if (s.barrierCooldown <= 0) raisePlate(s);
+    else refusePlate(s, 'recharging');
   }
   s.barrierWidth = approach(s.barrierWidth, s.barrier > 0 ? 48 : 0, 480 * dt);
   const launchVx = updateShip(s, dt, input);
@@ -317,10 +362,37 @@ function statusText(s, menu) {
       zh: `选择战斗 · ${menu.cursor}/${LEVEL_COUNT} ${name.zh}`,
     };
   }
+  const plate = plateStatus(s);
   return {
-    en: `Wave ${s.wave}/${LEVEL_COUNT} · ${s.enemies.length} ${s.enemies.length === 1 ? 'enemy' : 'enemies'} · Hull ${s.lives} · ${s.intercepts} interceptions`,
-    zh: `波次 ${s.wave}/${LEVEL_COUNT} · 剩余 ${s.enemies.length} 个敌人 · 船体 ${s.lives} · 拦截 ${s.intercepts}`,
+    en: `Wave ${s.wave}/${LEVEL_COUNT} · ${s.enemies.length} ${s.enemies.length === 1 ? 'enemy' : 'enemies'} · Hull ${s.lives} · ${s.intercepts} interceptions · ${plate.en}`,
+    zh: `波次 ${s.wave}/${LEVEL_COUNT} · 剩余 ${s.enemies.length} 个敌人 · 船体 ${s.lives} · 拦截 ${s.intercepts} · ${plate.zh}`,
   };
+}
+function plateStatus(s) {
+  if (s.barrier > 0) {
+    const shards = returnShards(s.barrierCharge);
+    return shards
+      ? {
+          en: `Plate up, ${s.barrierCharge} caught: guard again returns ×${shards}`,
+          zh: `护板展开，已接${s.barrierCharge}发：再按护板键反击×${shards}`,
+        }
+      : { en: 'Plate up, nothing caught yet', zh: '护板展开，尚未接到来弹' };
+  }
+  if (s.barrierCooldown > 0) {
+    const seconds = Math.ceil(s.barrierCooldown);
+    return { en: `Plate recharging ${seconds}s`, zh: `护板充能 ${seconds}秒` };
+  }
+  return { en: 'Plate ready', zh: '护板就绪' };
+}
+function plateCue(s, before) {
+  const log = s.plateLog;
+  if (log.launches > before.launches) return s.lastVolley > RETURN_SHARDS[1] ? 'salvo' : 'volley';
+  if (log.breaks > before.breaks) return 'clank';
+  if (log.lapses > before.lapses) return 'lapse';
+  if (log.catches > before.catches) return s.barrierCharge > 1 ? 'pip2' : 'pip1';
+  if (log.refusals > before.refusals) return 'refuse';
+  if (log.raises > before.raises) return 'plate';
+  return '';
 }
 
 export function createGame(env) {
@@ -328,7 +400,7 @@ export function createGame(env) {
     unlocked = env.progress ? readUnlocked(env.progress) : 1,
     menu = unlocked > 1 ? { cursor: unlocked } : null,
     ended = false,
-    last = { score: 0, lives: MAX_LIVES, shots: 0, intercepts: 0 };
+    last = { score: 0, lives: MAX_LIVES, shots: 0, intercepts: 0, plate: newPlateLog() };
 
   function menuStep(input) {
     const target = menuTarget({ ...input, pointer: readPointer(input) }, menu.cursor, unlocked);
@@ -340,11 +412,20 @@ export function createGame(env) {
     menu = null;
   }
   function playSounds() {
+    const cue = plateCue(s, last.plate);
+    if (cue) env.sound(cue);
     if (s.shotsFired > last.shots) env.sound('shoot');
-    if (s.intercepts > last.intercepts) env.sound('coin');
-    else if (s.score > last.score) env.sound('hit');
+    if (s.intercepts > last.intercepts) {
+      if (!cue) env.sound('coin');
+    } else if (s.score > last.score) env.sound('hit');
     if (s.lives < last.lives) env.sound('hit');
-    last = { score: s.score, lives: s.lives, shots: s.shotsFired, intercepts: s.intercepts };
+    last = {
+      score: s.score,
+      lives: s.lives,
+      shots: s.shotsFired,
+      intercepts: s.intercepts,
+      plate: { ...s.plateLog },
+    };
   }
   function finish() {
     ended = true;

@@ -1,6 +1,7 @@
 // Swept projectile physics: exact contact times against sprite masks, bunkers, the guard plate and
 // the ship, resolved in time order so no round can tunnel through a target at any frame rate.
 import { clamp } from '../shared/utils.js';
+import { strikePlate } from './orbit-invaders-plate.js';
 import { HULL, LINE, MASKS, body } from './orbit-invaders-sprites.js';
 import { ROLES, SHIELD_REACH } from './orbit-invaders-waves.js';
 
@@ -50,7 +51,7 @@ function spriteContactTime(p, rect, mask, dt) {
     );
   return first;
 }
-function sparks(s, x, y, color = '#ffda98') {
+function sparks(s, x, y, color = '#ffc46b') {
   s.particles.push({ x, y, life: 0.35, color });
 }
 /** Mark every ship a live projector shields this step: any non-projector within its reach. */
@@ -64,7 +65,7 @@ export function projectShields(s) {
 export function projectilePhase(s, dt) {
   let clock = 0,
     remaining = dt;
-  const projectiles = [...s.shots, ...s.bullets];
+  const projectiles = [...s.shots, ...s.bullets, ...s.volley];
   const advance = (time) => {
     for (const p of projectiles)
       if (!p.dead) {
@@ -97,11 +98,12 @@ export function projectilePhase(s, dt) {
       if (!p.dead && p.life > 0) {
         const hostile = s.bullets.includes(p),
           travel = Math.min(remaining, p.life);
-        for (const b of s.shields)
-          for (const block of b.blocks)
-            if (block.hp > 0)
-              add(hitTime(p, block, travel), { kind: 'cover', p, target: block, bunker: b });
-        if (s.barrierWidth > 0 && s.barrierHp > 0) {
+        if (!p.shard)
+          for (const b of s.shields)
+            for (const block of b.blocks)
+              if (block.hp > 0)
+                add(hitTime(p, block, travel), { kind: 'cover', p, target: block, bunker: b });
+        if (!p.shard && s.barrierWidth > 0 && s.barrierHp > 0) {
           const guard = plate(s);
           guard.x -= s.ship.motionVx * (dt - clock);
           add(hitTime(p, guard, travel), { kind: 'guard', p });
@@ -186,6 +188,7 @@ export function projectilePhase(s, dt) {
       bonusDamage = new Map();
     let shipHit = false,
       guardDamage = 0,
+      guardCaught = 0,
       breach = false;
     const used = new Set();
     // A projectile has one contact at a simultaneous timestamp; solids take precedence.
@@ -224,7 +227,7 @@ export function projectilePhase(s, dt) {
       if (event.kind === 'intercept') {
         interceptDamage.set(event.target, (interceptDamage.get(event.target) || 0) + 1);
         used.add(p);
-        sparks(s, p.x, p.y, '#a9f4df');
+        sparks(s, p.x, p.y, '#c9ffd6');
       } else if (event.kind === 'cover') {
         coverDamage.set(event.target, (coverDamage.get(event.target) || 0) + p.damage);
         used.add(p);
@@ -235,19 +238,21 @@ export function projectilePhase(s, dt) {
         if (s.bullets.includes(p)) {
           s.intercepts++;
           s.score += 10;
+          guardCaught += p.damage;
         }
-        sparks(s, p.x, p.y, '#a9f4df');
+        sparks(s, p.x, p.y, '#c9ffd6');
       } else if (event.kind === 'ship') {
         shipHit = true;
         used.add(p);
         sparks(s, p.x, p.y);
       } else if (event.kind === 'enemy') {
-        const damage = enemyDamage.get(event.target) || { n: 0, player: false };
+        const damage = enemyDamage.get(event.target) || { n: 0, pierce: 0, player: false };
         damage.n += p.damage;
+        if (p.shard) damage.pierce += p.damage;
         damage.player ||= !event.hostile;
         enemyDamage.set(event.target, damage);
         used.add(p);
-        sparks(s, p.x, p.y);
+        sparks(s, p.x, p.y, p.shard ? '#e6ffe9' : undefined);
       } else {
         bonusDamage.set(event.target, (bonusDamage.get(event.target) || 0) + p.damage);
         used.add(p);
@@ -273,16 +278,18 @@ export function projectilePhase(s, dt) {
     for (const [block, damage] of coverDamage) block.hp = Math.max(0, block.hp - damage);
     for (const [e, damage] of enemyDamage) {
       // A shielded ship stops the round on its screen and takes no damage.
-      if (e.shielded) {
+      const landed = e.shielded ? damage.pierce : damage.n;
+      if (landed < damage.n) {
         e.shieldHit = 0.25;
         sparks(s, e.x, e.y, '#8fe6ff');
-        continue;
       }
-      e.hp -= damage.n;
+      if (landed <= 0) continue;
+      e.hp -= landed;
       e.flash = 0.2;
       if (e.hp <= 0 && damage.player) s.score += ROLES[e.role]?.score ?? ROLES.scout.score;
     }
     s.barrierHp = Math.max(0, s.barrierHp - guardDamage);
+    strikePlate(s, guardDamage, guardCaught);
     if (s.barrierHp === 0 && s.barrier > 0) {
       s.barrier = 0;
       s.barrierWidth = 0;
@@ -304,6 +311,9 @@ export function projectilePhase(s, dt) {
     (p) => !p.dead && p.life > 0 && p.y > -10 && p.y < 330 && p.x > -10 && p.x < 490,
   );
   s.bullets = s.bullets.filter(
+    (p) => !p.dead && p.life > 0 && p.y > -10 && p.y < 330 && p.x > -10 && p.x < 490,
+  );
+  s.volley = s.volley.filter(
     (p) => !p.dead && p.life > 0 && p.y > -10 && p.y < 330 && p.x > -10 && p.x < 490,
   );
   s.enemies = s.enemies.filter((e) => e.hp > 0);
