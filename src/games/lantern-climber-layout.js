@@ -6,8 +6,8 @@ export const SECTIONS = [
       en: 'Run to an edge, then jump across. Rest at the braziers.',
       zh: '靠近边缘起跳，跨向下一石台；可在火盆处休息。',
     },
-    sky: '#171d37',
-    stone: '#777f9b',
+    sky: '#0a1018',
+    stone: '#7a7268',
   },
   {
     en: 'Cable Gallery',
@@ -16,8 +16,8 @@ export const SECTIONS = [
       en: 'Gaps widen and decks sway. Mind your Grip and lamp.',
       zh: '间隙变宽、石台摆动；留意体力与灯油。',
     },
-    sky: '#1d2541',
-    stone: '#7f8aa8',
+    sky: '#0b0f1c',
+    stone: '#7d7470',
   },
   {
     en: 'Broken Spire',
@@ -26,8 +26,8 @@ export const SECTIONS = [
       en: 'Braziers are far apart. Pace your lamp and Grip.',
       zh: '火盆相隔很远；合理分配灯油与体力。',
     },
-    sky: '#2a2541',
-    stone: '#9a89a1',
+    sky: '#0e0c1c',
+    stone: '#857078',
   },
 ];
 export const HINTS = {
@@ -38,6 +38,10 @@ export const HINTS = {
   ember: {
     en: 'Hop up to the ember above: lamp oil and chain time',
     zh: '跳起接住上方火种：补灯油、延长连攀',
+  },
+  hang: {
+    en: 'Stop, press C: hang the lamp as a checkpoint for half its oil',
+    zh: '停稳按C挂灯：此处成为重生点，留下一半灯油',
   },
 };
 // Drifting embers hang above the ledge over each of these steps (lower ledge id).
@@ -138,13 +142,14 @@ export function placeEmbers(ledges) {
     };
   });
 }
-export function stepHint(s) {
+export function stepHint(s, hangOffered = false) {
   const here = s.ledges[s.at],
     next = s.ledges[Math.min(s.at + 1, LEDGE_COUNT - 1)];
   if (s.light < 25) return HINTS.lamp;
   if (s.at === EMBER_STEPS[0] + 1 && s.embers?.[0] && !s.embers[0].taken) return HINTS.ember;
   if (RAIL_STEPS.includes(s.at) || s.player.grip !== null)
     return s.stamina < 85 && s.player.grip === null ? HINTS.rest : HINTS.rail;
+  if (hangOffered && s.hangs === 0 && s.checkpoint === 0) return HINTS.hang;
   if (here.moving || next.moving) return HINTS.deck;
   return SECTIONS[s.level - 1].hint;
 }

@@ -14,6 +14,17 @@ import {
   stepHint,
 } from './lantern-climber-layout.js';
 import { drawClimb, revealed } from './lantern-climber-draw.js';
+import {
+  HANG_KEY,
+  anchorOf,
+  hangBlock,
+  hangOffered,
+  hookStatus,
+  hungHere,
+  pressHang,
+  reachBrazier,
+  sectionOf,
+} from './lantern-climber-hang.js';
 export const meta = {
   id: 'lantern-climber',
   name: { en: 'Lantern Climber', zh: '提灯攀登' },
@@ -21,8 +32,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Light the three summit beacons. Jump between revealed stone ledges; four steep steps need a rail: hold Grip beside it and press Up to climb. Climbing drains Grip, which recovers only while resting on a ledge, and the lamp burns faster higher up. X refills it at a brazier. Falling or an empty lamp costs a life. Lighting ledges in quick succession builds an ascent chain worth up to ×4; embers floating above some ledges refill the lamp and keep the chain alive if you hop up for them. Reach the top fast for a gold, silver or bronze lantern. On touch, hold Grip with one thumb and Climb with the other.',
-    zh: '点亮三座峰顶信标。在提灯照亮的石台间跳跃；四处陡坎必须靠扶轨：在轨旁按住抓握，再按上攀爬。攀爬消耗体力，只有在石台静止休息才能恢复，越往上灯油耗得越快，X可在火盆旁补油。坠落或灯油耗尽会失去一次生命。快速连续点亮石台可累积连攀倍数（最高×4）；部分石台上方飘着火种，跳起接住可补灯油并延续连攀。越快登顶，越能拿到金、银、铜灯。触屏时一指按住抓握，另一指按上爬/下爬。',
+    en: 'Light the three summit beacons. Jump between revealed stone ledges; four steep steps need a rail: hold Grip beside it and press Up to climb. Climbing drains Grip, which recovers only while resting on a ledge, and the lamp burns faster higher up. X refills it at a brazier. Falling or an empty lamp costs a life. Once per section, C hangs the lamp on the still ledge where you rest: falls and burn-outs then return you there instead of the last brazier, but half your oil stays in the hung lamp and is all you come back with. Lighting ledges in quick succession builds an ascent chain worth up to ×4; embers floating above some ledges refill the lamp and keep the chain alive if you hop up for them. Reach the top fast for a gold, silver or bronze lantern. On touch, hold Grip with one thumb and Climb with the other.',
+    zh: '点亮三座峰顶信标。在提灯照亮的石台间跳跃；四处陡坎必须靠扶轨：在轨旁按住抓握，再按上攀爬。攀爬消耗体力，只有在石台静止休息才能恢复，越往上灯油耗得越快，X可在火盆旁补油。坠落或灯油耗尽会失去一次生命。每段一次，在静止石台停稳后按C挂灯：之后坠落或灯灭都回到挂灯处，而不是上一座火盆，但要把一半灯油留在挂灯里，重来时也只有这一半。快速连续点亮石台可累积连攀倍数（最高×4）；部分石台上方飘着火种，跳起接住可补灯油并延续连攀。越快登顶，越能拿到金、银、铜灯。触屏时一指按住抓握，另一指按上爬/下爬。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'A D / Left Right' },
@@ -41,7 +52,60 @@ export const meta = {
       keys: 'Z + Up Down / W S',
     },
     { label: { en: 'Relight at a resting brazier', zh: '在火盆旁停稳补油' }, keys: 'X' },
+    {
+      label: {
+        en: 'Hang the lantern on a still ledge: your checkpoint, for half the oil',
+        zh: '在静止石台挂灯：成为重生点，留下一半灯油',
+      },
+      keys: 'C',
+    },
   ],
+  signature: {
+    name: { en: 'Hang the lantern', zh: '挂灯' },
+    description: {
+      en: "Rest on still stone, press C: the hung lamp is your checkpoint for half your oil. One hook a section; the next section's brazier returns it.",
+      zh: '在静止石台停稳按C挂灯：那里成为你的重生点，代价是留下一半灯油。每段只有一个挂钩，到下一段的火盆才归还。',
+    },
+  },
+  audio: {
+    wave: 'sine',
+    pitch: 0.8,
+    cues: {
+      clink: [
+        [1760, 1320, 0.05, 'triangle'],
+        [2640, 2090, 0.09, 'sine', 0.06],
+        [1320, 1300, 0.16, 'sine', 0.14],
+      ],
+      refuse: [
+        [150, 110, 0.07, 'triangle'],
+        [130, 90, 0.09, 'triangle', 0.09],
+      ],
+      relight: [
+        [294, 330, 0.1],
+        [392, 440, 0.1, 'sine', 0.09],
+        [523, 587, 0.2, 'triangle', 0.18],
+      ],
+      thud: [[120, 60, 0.06]],
+      creak: [
+        [210, 180, 0.05, 'sawtooth'],
+        [170, 230, 0.07, 'sawtooth', 0.06],
+      ],
+      sputter: [
+        [900, 500, 0.03, 'square'],
+        [700, 380, 0.03, 'square', 0.07],
+        [520, 300, 0.04, 'square', 0.15],
+      ],
+      wind: [
+        [140, 190, 0.4],
+        [190, 150, 0.35, 'sine', 0.35],
+      ],
+      gale: [
+        [220, 330, 0.35],
+        [330, 250, 0.4, 'sine', 0.3],
+        [495, 440, 0.25, 'triangle', 0.15],
+      ],
+    },
+  },
   touchControls: [
     ['ArrowLeft', 'Left', '左'],
     ['ArrowRight', 'Right', '右'],
@@ -50,6 +114,7 @@ export const meta = {
     ['Space', 'Jump', '跳跃'],
     ['KeyZ', 'Hold Grip', '按住抓握'],
     ['KeyX', 'Relight', '补充灯油'],
+    [HANG_KEY, 'Hang lamp', '挂灯'],
   ].map(([code, en, zh], i) => ({ code, side: i < 4 ? 'left' : 'right', label: { en, zh } })),
 };
 export const REST_RATE = 8,
@@ -92,6 +157,11 @@ export function createClimbState(random = null) {
     embersTaken: 0,
     medal: null,
     bonus: 0,
+    hookReady: true,
+    hookSection: 0,
+    hung: null,
+    hangs: 0,
+    refusals: 0,
     ledges,
     rails,
     embers,
@@ -242,10 +312,11 @@ function lose(s, cause) {
   else s.respawn = 0.6;
 }
 function reset(s) {
-  const l = s.ledges[s.checkpoint],
+  const l = s.ledges[anchorOf(s)],
+    hung = hungHere(s),
     p = s.player;
   Object.assign(p, {
-    x: l.x + l.w / 2 - p.w / 2,
+    x: hung ? clamp(hung.x - p.w / 2, l.x, l.x + l.w - p.w) : l.x + l.w / 2 - p.w / 2,
     y: l.y - p.h,
     vx: l.vx,
     vy: 0,
@@ -255,7 +326,8 @@ function reset(s) {
     grip: null,
   });
   s.stamina = 100;
-  s.light = 100;
+  s.light = hung ? hung.fuel : 100;
+  if (hung) s.level = sectionOf(l.id);
   s.grabCooldown = 0.12;
   s.jumpBuffer = 0;
   s.coyote = 0.09;
@@ -279,7 +351,10 @@ function land(s, l) {
     s.score += 100 * s.chain;
     s.feedback = { type: 'lantern', life: 0.4, chain: s.chain };
   }
-  if (l.shrine && l.id > s.checkpoint) s.checkpoint = l.id;
+  if (l.shrine && l.id > s.checkpoint) {
+    s.checkpoint = l.id;
+    reachBrazier(s, l);
+  }
   s.at = l.id;
   s.level = Math.min(3, 1 + Math.floor(l.id / 6));
   if (l.id === LEDGE_COUNT - 1 && BEACONS.every((n) => s.ledges[n].lit)) {
@@ -469,7 +544,7 @@ function tick(s, h, command) {
     if (wall) events.push({ type: 'wall', ...wall });
     const exit = exitTime(s, remaining);
     if (exit !== null) events.push({ type: 'exit', time: exit });
-    const fall = s.ledges[s.checkpoint].y + 180;
+    const fall = s.ledges[anchorOf(s)].y + 180;
     for (const t of roots(p.y, p.vy, p.ay, fall, remaining))
       if (p.vy + p.ay * t > 0) events.push({ type: 'fall', time: t });
     const fuel = s.light / lightRate(s);
@@ -535,6 +610,7 @@ export function stepClimb(s, dt, input) {
       s.feedback = { type: 'relight', life: 0.5 };
     }
   }
+  if (input.pressed(HANG_KEY)) pressHang(s, support(s), resting(s));
   if (command.axis) s.player.facing = command.axis;
   let remaining = Math.min(dt, 1 / 30);
   while (remaining > EPS && s.phase === 'playing') {
@@ -544,8 +620,31 @@ export function stepClimb(s, dt, input) {
     remaining -= h;
   }
 }
+const WIND_GAP = [6, 4.5, 3.2],
+  CREAK_GAP = 0.9,
+  CREAK_GRIP = 40,
+  SPUTTER_GAP = 1.3,
+  SPUTTER_LAMP = 20;
+function ambientCue(s, voice, elapsed) {
+  const straining = s.player.grip !== null && s.stamina < CREAK_GRIP,
+    guttering = s.respawn === 0 && s.light < SPUTTER_LAMP;
+  voice.wind -= elapsed;
+  voice.creak = straining ? voice.creak - elapsed : 0;
+  voice.sputter = guttering ? voice.sputter - elapsed : 0;
+  if (straining && voice.creak <= 0) return 'creak';
+  if (guttering && voice.sputter <= 0) return 'sputter';
+  if (voice.wind <= 0) return s.level === 3 ? 'gale' : 'wind';
+  return null;
+}
+function playAmbient(s, voice, cue, sound) {
+  if (cue === 'creak') voice.creak = CREAK_GAP;
+  else if (cue === 'sputter') voice.sputter = SPUTTER_GAP;
+  else voice.wind = WIND_GAP[s.level - 1];
+  sound(cue);
+}
 export function createGame(env) {
-  const s = createClimbState(env.random);
+  const s = createClimbState(env.random),
+    voice = { wind: 2.5, creak: 0, sputter: 0 };
   let ended = false;
   return {
     update(dt, input) {
@@ -553,11 +652,20 @@ export function createGame(env) {
       const lives = s.lives,
         score = s.score,
         jumps = s.jumpCount,
-        relights = s.relights;
+        relights = s.relights,
+        hangs = s.hangs,
+        refusals = s.refusals,
+        landings = s.landings;
       stepClimb(s, dt, input);
+      const ambient = ambientCue(s, voice, Math.min(dt, 1 / 30));
       if (s.lives < lives) env.sound('hit');
-      else if (s.score > score || s.relights > relights) env.sound('coin');
+      else if (s.hangs > hangs) env.sound('clink');
+      else if (s.relights > relights) env.sound('relight');
+      else if (s.score > score) env.sound('coin');
+      else if (s.refusals > refusals) env.sound('refuse');
       else if (s.jumpCount > jumps) env.sound('move');
+      else if (s.landings > landings) env.sound('thud');
+      else if (ambient) playAmbient(s, voice, ambient, env.sound);
       if (s.phase !== 'playing' && !ended) {
         ended = true;
         const won = s.phase === 'won';
@@ -583,22 +691,35 @@ export function createGame(env) {
       }
     },
     draw(ctx) {
-      drawClimb(ctx, s, env, { ledge: support(s), rest: resting(s) });
+      const ledge = support(s),
+        rest = resting(s);
+      drawClimb(ctx, s, env, { ledge, rest, block: hangBlock(s, ledge, rest) });
     },
-    getState: () => ({
-      ...structuredClone(s),
-      ledges: s.ledges.map((l) => ({ ...l, revealed: revealed(s, l) })),
-      revealRadius: 60 + s.light * 0.7,
-      jumpEnvelope: { speed: JUMP, gravity: G, height: (JUMP * JUMP) / (2 * G) },
-      resting: resting(s),
-      atBrazier: Boolean(support(s)?.shrine),
-      canRelight: Boolean(support(s)?.shrine && resting(s)),
-      beacons: BEACONS.filter((n) => s.ledges[n].lit).length,
-      pace: medalFor(s.time)?.id ?? null,
-      status: {
-        en: `Summit ${s.level}/3 · Grip ${Math.ceil(s.stamina)} · Lamp ${Math.ceil(s.light)} · ${s.player.grip !== null ? 'GRIPPING' : resting(s) ? 'RESTING' : 'CLIMBING'} · ${stepHint(s).en}`,
-        zh: `峰塔${s.level}/3 · 体力${Math.ceil(s.stamina)} · 灯油${Math.ceil(s.light)} · ${s.player.grip !== null ? '抓握中' : resting(s) ? '休息中' : '攀登中'} · ${stepHint(s).zh}`,
-      },
-    }),
+    getState() {
+      const ledge = support(s),
+        rest = resting(s),
+        block = hangBlock(s, ledge, rest),
+        hook = hookStatus(s, ledge, rest),
+        hint = stepHint(s, hangOffered(s, ledge, rest));
+      return {
+        ...structuredClone(s),
+        ledges: s.ledges.map((l) => ({ ...l, revealed: revealed(s, l) })),
+        revealRadius: 60 + s.light * 0.7,
+        jumpEnvelope: { speed: JUMP, gravity: G, height: (JUMP * JUMP) / (2 * G) },
+        resting: rest,
+        atBrazier: Boolean(ledge?.shrine),
+        canRelight: Boolean(ledge?.shrine && rest),
+        beacons: BEACONS.filter((n) => s.ledges[n].lit).length,
+        pace: medalFor(s.time)?.id ?? null,
+        canHang: block === null,
+        hangBlock: block,
+        hook: s.hung ? 'hung' : s.hookReady ? 'ready' : 'spent',
+        anchor: anchorOf(s),
+        status: {
+          en: `Summit ${s.level}/3 · Grip ${Math.ceil(s.stamina)} · Lamp ${Math.ceil(s.light)} · ${s.player.grip !== null ? 'GRIPPING' : rest ? 'RESTING' : 'CLIMBING'} · ${hook.en} · ${hint.en}`,
+          zh: `峰塔${s.level}/3 · 体力${Math.ceil(s.stamina)} · 灯油${Math.ceil(s.light)} · ${s.player.grip !== null ? '抓握中' : rest ? '休息中' : '攀登中'} · ${hook.zh} · ${hint.zh}`,
+        },
+      };
+    },
   };
 }
