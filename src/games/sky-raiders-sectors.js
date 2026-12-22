@@ -57,9 +57,10 @@ export const KINDS = {
   },
 };
 
-// Each row: id, tier, scenery, [sky, cloud, light], enemy codes, carrier, hazard.
+// Each row: id, tier, scenery, [sky, cloud, light], enemy codes, carrier, hazard, mines.
 // carrier: [shape, pattern cycle, core hp, turret hp, fire-interval scale]
 // hazard: the strike kinds, cycled in order; timing tightens with the sector index.
+// mines: the drop formations, cycled in order (see sky-raiders-mines.js).
 const ROWS = [
   [
     'cloudbreak',
@@ -277,10 +278,110 @@ const ROWS = [
     ['dread', ['turrets', 'ring', 'comb', 'lead', 'beam'], 50, 14, 0.68],
     ['cross', 'grid', 'lane', 'column'],
   ],
+  [
+    'drift-field',
+    'mine',
+    'cloud',
+    ['#1d2c44', '#4f5f7c', '#9aa6bd'],
+    'sskssk',
+    ['carrier', ['fan'], 50, 0, 0.68],
+    ['lane'],
+    ['one'],
+  ],
+  [
+    'powder-sky',
+    'mine',
+    'coast',
+    ['#2a2f3f', '#7a6a5c', '#d0a070'],
+    'ksgksg',
+    ['wasp', ['burst'], 50, 0, 0.68],
+    ['column', 'lane'],
+    ['pair', 'one'],
+  ],
+  [
+    'chain-reef',
+    'mine',
+    'reef',
+    ['#0f3240', '#2a5f6c', '#6fb2a0'],
+    'bsbsgb',
+    ['dread', ['ring', 'comb'], 52, 0, 0.66],
+    ['lane', 'grid'],
+    ['row', 'one'],
+  ],
+  [
+    'charge-field',
+    'mine',
+    'aurora',
+    ['#142a3c', '#3f6a80', '#b0e0c8'],
+    'nkgnkg',
+    ['carrier', ['turrets', 'lead'], 52, 14, 0.66],
+    ['cross'],
+    ['vee', 'pair'],
+  ],
+  [
+    'smoke-harbor',
+    'mine',
+    'city',
+    ['#181c34', '#45405e', '#c88a60'],
+    'gbngbn',
+    ['dread', ['fan', 'beam'], 54, 0, 0.64],
+    ['grid', 'lane'],
+    ['row', 'pair'],
+  ],
+  [
+    'mine-gauntlet',
+    'mine',
+    'desert',
+    ['#352a30', '#7f5a4a', '#d9a466'],
+    'snksnkb',
+    ['wasp', ['lead', 'burst', 'gap'], 54, 0, 0.64],
+    ['cross', 'column'],
+    ['pair', 'vee'],
+  ],
+  [
+    'flak-canyon',
+    'mine',
+    'cinder',
+    ['#302033', '#7a4048', '#c0704a'],
+    'gbkgbkn',
+    ['carrier', ['turrets', 'comb', 'ring'], 56, 15, 0.7],
+    ['cross', 'lane'],
+    ['row', 'pair'],
+  ],
+  [
+    'storm-minefield',
+    'mine',
+    'storm',
+    ['#1c2236', '#3a4a6a', '#8090b8'],
+    'nbgnbgk',
+    ['dread', ['ring', 'beam', 'burst'], 56, 0, 0.62],
+    ['lane', 'column', 'grid'],
+    ['vee', 'row'],
+  ],
+  [
+    'sapper-line',
+    'mine',
+    'foundry',
+    ['#28222a', '#5e4a40', '#b07a4a'],
+    'gnbkgnbk',
+    ['carrier', ['turrets', 'lead', 'comb', 'fan'], 58, 16, 0.6],
+    ['cross', 'lane'],
+    ['row', 'vee', 'pair'],
+  ],
+  [
+    'minelayer-throne',
+    'mine',
+    'space',
+    ['#100c22', '#402a5a', '#d08a8a'],
+    'gnbkgnbkgn',
+    ['dread', ['turrets', 'ring', 'comb', 'lead', 'beam', 'burst'], 60, 16, 0.6],
+    ['cross', 'grid', 'lane', 'column'],
+    ['row', 'vee', 'pair', 'one'],
+  ],
 ];
 
 /** Tags describing what a sector asks of the pilot, derived from its actual configuration. */
-function focusOf(kinds, carrier, hazard) {
+function focusOf(kinds, carrier, hazard, mines) {
   const tags = new Set();
   const byKind = {
     scout: 'aim',
@@ -305,10 +406,11 @@ function focusOf(kinds, carrier, hazard) {
     tags.add(kind);
     if (kind === 'cross') ['lane', 'column'].forEach((part) => tags.add(part));
   }
+  if (mines) tags.add('mine');
   return [...tags];
 }
 
-export const SECTORS = ROWS.map(([id, tier, scene, palette, codes, boss, strike], index) => {
+export const SECTORS = ROWS.map(([id, tier, scene, palette, codes, boss, strike, drops], index) => {
   const kinds = [...codes].map((code) => KIND_CODES[code]),
     [shape, pattern, core, turrets, rate] = boss,
     carrier = { shape, pattern, core, turrets, rate },
@@ -320,6 +422,9 @@ export const SECTORS = ROWS.map(([id, tier, scene, palette, codes, boss, strike]
           warn: Math.max(1.05, 1.3 - index * 0.011),
         }
       : null,
+    mines = drops
+      ? { layouts: drops, first: 2.5, every: Math.max(4.4, 6 - (index - 24) * 0.18) }
+      : null,
     [name, lesson] = SECTOR_TEXT[index];
   return {
     id,
@@ -329,9 +434,10 @@ export const SECTORS = ROWS.map(([id, tier, scene, palette, codes, boss, strike]
     kinds,
     carrier,
     hazard,
+    mines,
     rate: Math.max(0.55, 1 - index * 0.02),
     pace: 1 + index * 0.01,
-    focus: focusOf(kinds, carrier, hazard),
+    focus: focusOf(kinds, carrier, hazard, mines),
     en: name.en,
     zh: name.zh,
     lesson,

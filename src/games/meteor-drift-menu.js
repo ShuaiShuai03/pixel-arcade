@@ -2,8 +2,8 @@
 import { clamp, drawPixelText, background } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './meteor-drift-levels.js';
 
-export const MENU_COLUMNS = 6;
-const CELL = { w: 70, h: 40, gap: 6, x: 15, y: 30 };
+export const MENU_COLUMNS = 8;
+const CELL = { w: 52, h: 40, gap: 6, x: 15, y: 30 };
 const TIP_SIZE = 11;
 const TIP_WIDTH = 440;
 const WIDE_GLYPH = /[　-〿一-鿿＀-￯]/;

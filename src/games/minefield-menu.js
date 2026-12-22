@@ -3,7 +3,7 @@ import { clamp } from '../shared/utils.js';
 import { LEVEL_COUNT } from './minefield-levels.js';
 
 export const MENU_COLUMNS = 6;
-const CELL = { w: 70, h: 40, gap: 6, x: 15, y: 40 };
+const CELL = { w: 70, h: 32, gap: 5, x: 15, y: 34 };
 
 export const menuCell = (n) => {
   const i = n - 1;

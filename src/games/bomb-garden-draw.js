@@ -10,10 +10,13 @@ import {
   OY,
   FUSE,
   WET_FUSE,
+  WET_REGROW,
   FRONT_STEP,
   WALL,
   CRATE,
   BARREL,
+  HEDGE,
+  SPROUT,
   key,
   blastPlan,
   menuCell,
@@ -46,6 +49,11 @@ const TEAM = [
   { hat: '#ffcf4a', coat: '#c9791f', pip: '#f1cf81' },
 ];
 const RIVAL = { hat: '#e8504a', coat: '#8f2f3f', pip: '#eeb099' };
+const HEDGE_EDGE = '#123a2c',
+  HEDGE_BODY = '#1f6a48',
+  HEDGE_TOP = '#3f9c6c',
+  HEDGE_LEAF = '#57b884',
+  HEDGE_HIP = '#ff5d7a';
 const SOIL = {
   '#295548': '#8a5d3b',
   '#284e59': '#96623a',
@@ -53,6 +61,16 @@ const SOIL = {
   '#485936': '#7d6238',
   '#3d4563': '#9a6a46',
   '#4e4b36': '#96703f',
+  '#2f5a3a': '#a3714a',
+  '#3a5a2f': '#9c764a',
+  '#2f5a44': '#a66f52',
+  '#2f4f5a': '#98704e',
+  '#4a5a2f': '#a87c4c',
+  '#3d4a2f': '#9c6a48',
+  '#2f5a33': '#a3714a',
+  '#3a5a3a': '#9c764a',
+  '#4a4a2f': '#a66f52',
+  '#2f4a3a': '#98704e',
 };
 const soilOf = (garden) => SOIL[garden.ground] ?? '#8a5d3b';
 
@@ -189,7 +207,9 @@ function drawHud(ctx, v) {
   }
   drawPixelText(
     ctx,
-    env.t('WALLS / CRATES / BARRELS STOP JETS', '墙壁 / 木箱 / 堆肥桶可挡喷焰'),
+    v.garden.hedges
+      ? env.t('HEDGES STOP JETS, THEN REGROW', '树篱可挡喷焰，烧掉后会重长')
+      : env.t('WALLS / CRATES / BARRELS STOP JETS', '墙壁 / 木箱 / 堆肥桶可挡喷焰'),
     462,
     27,
     '#4f7a2c',
@@ -221,7 +241,7 @@ function drawPuddle(ctx, v, x, y, px, py) {
   rect(ctx, WATER, px + 22, py + 4, 2, 3);
 }
 
-function drawHedge(ctx, v, x, y, px, py) {
+function drawBorder(ctx, v, x, y, px, py) {
   const h = speck(x, y, v.level);
   rect(ctx, '#2f8a3e', px, py, CELL, CELL);
   rect(ctx, '#49b454', px + 1, py + 1, 28, 25);
@@ -291,13 +311,34 @@ function drawBarrel(ctx, px, py) {
   rect(ctx, '#fff0a8', px + 10, py + 14, 10, 4);
 }
 
+function drawHedge(ctx, x, y, px, py) {
+  const h = speck(x, y, 5);
+  rect(ctx, '#2b150a55', px + 4, py + 26, 22, 3);
+  rect(ctx, HEDGE_EDGE, px + 4, py + 1, 22, 27);
+  rect(ctx, HEDGE_EDGE, px + 2, py + 3, 26, 22);
+  rect(ctx, HEDGE_BODY, px + 5, py + 2, 20, 23);
+  rect(ctx, HEDGE_BODY, px + 3, py + 4, 24, 19);
+  rect(ctx, HEDGE_TOP, px + 5, py + 2, 20, 3);
+  rect(ctx, HEDGE_TOP, px + 3, py + 4, 2, 3);
+  rect(ctx, HEDGE_TOP, px + 25, py + 4, 2, 3);
+  for (let row = 0; row < 3; row++)
+    for (let col = 0; col < 4; col++)
+      rect(ctx, HEDGE_LEAF, px + 5 + col * 6 + (row % 2) * 3, py + 8 + row * 5, 2, 2);
+  rect(ctx, '#5c3a20', px + 7, py + 24, 16, 4);
+  rect(ctx, '#b9813f', px + 9, py + 25, 3, 2);
+  rect(ctx, '#b9813f', px + 14, py + 25, 3, 2);
+  rect(ctx, '#b9813f', px + 19, py + 25, 3, 2);
+  rect(ctx, HEDGE_HIP, px + 8 + (h & 3), py + 12, 2, 2);
+  rect(ctx, HEDGE_HIP, px + 19 - ((h >> 2) & 3), py + 17, 2, 2);
+}
+
 function drawTile(ctx, v, x, y) {
   const px = OX + x * CELL,
     py = OY + y * CELL,
     cell = v.board[y][x];
   if (cell === WALL) {
     const border = x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1;
-    if (border) drawHedge(ctx, v, x, y, px, py);
+    if (border) drawBorder(ctx, v, x, y, px, py);
     else {
       rect(ctx, soilOf(v.garden), px, py, CELL, CELL);
       drawStone(ctx, v, x, y, px, py);
@@ -312,6 +353,35 @@ function drawTile(ctx, v, x, y) {
   if (v.wet.has(key(x, y))) drawPuddle(ctx, v, x, y, px, py);
   if (cell === BARREL) drawBarrel(ctx, px, py);
   if (cell === CRATE) drawCrate(ctx, v, x, y, px, py);
+  if (cell === HEDGE) {
+    drawHedge(ctx, x, y, px, py);
+    if (v.wet.has(key(x, y))) {
+      rect(ctx, HEDGE_EDGE, px + 20, py + 2, 8, 11);
+      drawDroplet(ctx, px + 21, py + 3, true);
+    }
+  }
+}
+
+// A burnt hedge leaves a root; in its last SPROUT s it visibly grows back, and the count shows.
+function drawSprouts(ctx, v) {
+  for (const s of v.sprouts) {
+    const left = s.at - v.elapsed,
+      px = OX + s.x * CELL,
+      py = OY + s.y * CELL;
+    rect(ctx, '#3d2616', px + 9, py + 21, 12, 5);
+    rect(ctx, '#5c3a20', px + 10, py + 21, 10, 3);
+    rect(ctx, '#b9813f', px + 13, py + 22, 4, 1);
+    if (left > SPROUT) continue;
+    const grown = Math.max(0, Math.min(1, 1 - left / SPROUT)),
+      h = 4 + Math.round(grown * 14);
+    rect(ctx, HEDGE_BODY, px + 14, py + 24 - h, 2, h);
+    rect(ctx, HEDGE_LEAF, px + 9, py + 24 - h, 5, 3);
+    rect(ctx, HEDGE_LEAF, px + 16, py + 26 - h, 5, 3);
+    if (left > 0) {
+      rect(ctx, PLUM, px + 10, py + 1, 10, 11);
+      drawPixelText(ctx, String(Math.ceil(left)), px + 15, py + 2, '#d9ffc4', 9, 'center');
+    }
+  }
 }
 
 function drawBomb(ctx, v, b) {
@@ -487,15 +557,20 @@ function drawBanner(ctx, v) {
   drawPixelText(ctx, legend, 240, 286, RUST, 10, 'center');
   drawPixelText(
     ctx,
-    solo
+    solo && garden.hedges
       ? env.t(
-          `E / K: WATERING CAN SOAKS YOUR CELL · BOMBS THERE BURN ${WET_FUSE}s`,
-          `E / K：浇水壶浇湿脚下的格子 · 那里的炸弹烧${WET_FUSE}秒`,
+          `E / K: WATERING CAN · BOMBS BURN ${WET_FUSE}s · ROOTS REGROW IN ${WET_REGROW}s`,
+          `E / K：浇水壶 · 炸弹烧${WET_FUSE}秒 · 树根${WET_REGROW}秒重长`,
         )
-      : env.t(
-          `WATERING CAN: P1 E · P2 PERIOD (.) · SOAKED CELLS BURN ${WET_FUSE}s`,
-          `浇水壶：玩家1 E · 玩家2 句号键 · 湿地炸弹烧${WET_FUSE}秒`,
-        ),
+      : solo
+        ? env.t(
+            `E / K: WATERING CAN SOAKS YOUR CELL · BOMBS THERE BURN ${WET_FUSE}s`,
+            `E / K：浇水壶浇湿脚下的格子 · 那里的炸弹烧${WET_FUSE}秒`,
+          )
+        : env.t(
+            `WATERING CAN: P1 E · P2 PERIOD (.) · SOAKED CELLS BURN ${WET_FUSE}s`,
+            `浇水壶：玩家1 E · 玩家2 句号键 · 湿地炸弹烧${WET_FUSE}秒`,
+          ),
     240,
     298,
     '#1d6f9c',
@@ -581,6 +656,7 @@ export function drawGame(ctx, v) {
         rect(ctx, soon ? soonColor : farColor, OX + x * CELL + 12, OY + y * CELL + 12, 6, 6);
       }
   }
+  drawSprouts(ctx, v);
   for (const b of v.bombs) drawBomb(ctx, v, b);
   for (const f of v.flames) drawFlame(ctx, f, v.elapsed);
   for (const f of v.fronts) {
@@ -592,7 +668,9 @@ export function drawGame(ctx, v) {
     rect(ctx, '#fff0b4', x - f.dx * 6 - 2, y - f.dy * 6 - 2, 4, 4);
   }
   for (const a of [...v.players, ...v.enemies]) if (a.alive) drawActor(ctx, v, a);
-  v.particles.forEach((p, n) => rect(ctx, n % 2 ? '#e0ad66' : '#62c94f', p.x, p.y, 3, 3));
+  v.particles.forEach((p, n) =>
+    rect(ctx, p.leaf ? '#2f8a4a' : n % 2 ? '#e0ad66' : '#62c94f', p.x, p.y, 3, 3),
+  );
   drawMotes(ctx, v);
   drawButterflies(ctx, v);
   ctx.restore();
@@ -627,7 +705,7 @@ export function drawMenu(ctx, v) {
       rect(ctx, n < menu.unlocked ? '#49b454' : '#ffd84a', q.x + 2, q.y + 2, q.w - 4, 5);
       if (n < menu.unlocked)
         for (let k = 0; k < 3; k++)
-          drawBloom(ctx, q.x + 12 + k * 23, q.y + 5, k % 3, PETALS[(n + k * 2) % PETALS.length]);
+          drawBloom(ctx, q.x + 9 + k * 17, q.y + 5, k % 3, PETALS[(n + k * 2) % PETALS.length]);
     }
     drawPixelText(
       ctx,

@@ -4,6 +4,7 @@ import {
   createGame,
   meta,
   RULES,
+  FLOORS,
   OVERPACK,
   OVERPACK_TIPS,
   BOSSES,
@@ -137,6 +138,25 @@ function bankRun(stage) {
   push(g);
   untilGone(g);
   return { g, h, ready, heard: since(h, mark), after: g.getState() };
+}
+
+const COAL_FLOOR = FLOORS.findIndex((f) => f.coals) + 1;
+function coalBall(where, options = {}) {
+  const run = start({ floor: COAL_FLOOR, ...options });
+  const { g } = run;
+  const ground = (q) => q.foes.find((e) => e.y > 240);
+  step(g, 1.05);
+  if (where === 'on') until(g, (q) => q.hero.x >= 300, [SOLO.right]);
+  else {
+    until(g, (q) => q.hero.x <= 70, [SOLO.left]);
+    assert.ok(
+      until(g, (q) => ground(q).x < 190, [], 40),
+      'the ground foe walked off the coals',
+    );
+  }
+  const ball = snowNearest(g);
+  assert.equal(ball.hot, where === 'on', `the ball rests ${where} the coals`);
+  return { ...run, ball };
 }
 
 function walkFinite(value, path = 'state') {
@@ -347,6 +367,234 @@ test('identity: only a full giant spans a one-tile gap, so it chains a foe the o
   assert.ok(giant.after.score >= 100 + 2 * 100, 'the second foe pays double on the chain');
   assert.ok(giant.ready.floorTime > huge.ready.floorTime);
   assert.ok(huge.ready.floorTime > plain.ready.floorTime);
+});
+
+test('identity: on hot coals the packing melts as it is thrown on, beside them it does not', () => {
+  assert.equal(COAL_FLOOR, 31);
+  assert.deepEqual([OVERPACK.coalMelt, OVERPACK.meltTip], [2, 5]);
+  const cold = coalBall('off');
+  let mark = cold.h.sounds.length;
+  let t0 = cold.g.getState().time;
+  until(cold.g, (q) => q.balls[0].stage >= 1, [SOLO.snow]);
+  const coldTime = cold.g.getState().time - t0;
+  assert.deepEqual(
+    since(cold.h, mark).filter((n) => n !== 'shoot'),
+    ['pack1', 'pack1', 'pack1', 'grow'],
+    'beside the coals a stage still costs four hits',
+  );
+  assert.equal(cold.g.getState().overpack.tip.key, 'kick');
+  step(cold.g, 2);
+  const kept = ballOf(cold.g);
+  assert.deepEqual([kept.stage, kept.heat, kept.hot, kept.w], [1, 0, false, 28]);
+  assert.equal(Number.isInteger(kept.pack), true, 'nothing melts off the coals');
+  assert.equal(cold.g.getState().stats.melted, 0);
+
+  const hot = coalBall('on');
+  assert.equal(hot.g.getState().overpack.tip.key, 'grow', 'packing on coals is still offered');
+  mark = hot.h.sounds.length;
+  t0 = hot.g.getState().time;
+  let dipped = false;
+  let before = ballOf(hot.g).pack;
+  for (let n = 0; n < 10 * HZ && ballOf(hot.g).stage < 1; n++) {
+    hot.g.update(1 / HZ, input([SOLO.snow]));
+    const now = ballOf(hot.g);
+    if (now.stage < 1 && now.pack < before) dipped = true;
+    before = now.pack;
+  }
+  const hotTime = hot.g.getState().time - t0;
+  const packs = count(since(hot.h, mark), 'pack1');
+  assert.equal(ballOf(hot.g).stage, 1, 'steady throwing still outpaces the coals');
+  assert.ok(dipped, 'the packing visibly melts between hits');
+  assert.ok(packs >= 5, `${packs} hits for one stage on coals instead of three`);
+  assert.ok(
+    hotTime > coldTime + 0.4,
+    `${hotTime.toFixed(2)} s on coals, ${coldTime.toFixed(2)} s off`,
+  );
+  const tip = hot.g.getState().overpack.tip;
+  assert.equal(tip.key, 'melt');
+  assert.match(tip.en, /Coals melt the packing/);
+  assert.match(tip.zh, /炭火/);
+  assert.ok(CJK.test(tip.zh) && !CJK.test(tip.en) && tip.en.length <= 44);
+  const shot = recorder();
+  hot.g.draw(shot.ctx);
+  assert.ok(shot.texts.includes(tip.en));
+  assert.equal(shot.bad(), 0);
+  mark = hot.h.sounds.length;
+  let popped = false;
+  let rose = true;
+  let heat = 0;
+  for (let n = 0; n < 4 * HZ && ballOf(hot.g)?.stage === 1; n++) {
+    hot.g.update(1 / HZ, input([]));
+    const now = ballOf(hot.g);
+    if (now?.stage === 1) {
+      rose &&= now.heat >= heat && now.heat < OVERPACK.hits;
+      heat = now.heat;
+    }
+  }
+  assert.ok(
+    rose && heat > OVERPACK.hits - 0.2,
+    'the coals heat the ball through before a stage goes',
+  );
+  const melted = ballOf(hot.g);
+  assert.deepEqual([melted.stage, melted.w, melted.heat, melted.mode], [0, 22, 0, 'rest']);
+  assert.equal(feet(melted), feet(hot.ball), 'it shrinks onto the same footing');
+  assert.equal(hot.g.getState().stats.melted, 1);
+  assert.deepEqual(since(hot.h, mark), ['thaw']);
+  for (let n = 0; n < 20; n++) {
+    const frame = recorder();
+    hot.g.draw(frame.ctx);
+    popped ||= frame.texts.includes('Melting!');
+    hot.g.update(1 / HZ, input([]));
+  }
+  assert.ok(popped, 'the lost stage is called out');
+  assert.ok(
+    until(hot.g, (q) => !q.balls.length, [], 2),
+    'and the ball breaks open soon after',
+  );
+  assert.equal(count(since(hot.h, mark), 'thaw'), 2);
+  assert.equal(hot.g.getState().foes.length, 3);
+  assert.equal(hot.g.getState().score, 0);
+});
+
+test('identity: a plain ball on hot coals is the expansion ball: it only breaks open sooner', () => {
+  const { g, h, ball } = coalBall('on');
+  const mark = h.sounds.length;
+  const started = g.getState().time;
+  let size = true;
+  for (let n = 0; n < 4 * HZ && g.getState().balls.length; n++) {
+    g.update(1 / HZ, input([]));
+    const now = ballOf(g);
+    if (now) size &&= now.w === 22 && now.stage === 0 && now.heat === 0 && now.hot === true;
+  }
+  assert.ok(size, 'no stage, no heat, no shrinking');
+  assert.equal(g.getState().balls.length, 0);
+  const waited = g.getState().time - started;
+  assert.ok(
+    waited < ball.life / RULES.coalBallMul + 0.1 && waited < RULES.ballRest / 2,
+    `it broke open after ${waited.toFixed(2)} s`,
+  );
+  assert.deepEqual(since(h, mark), ['thaw']);
+  assert.equal(g.getState().stats.melted, 0);
+  assert.equal(g.getState().foes.length, 3);
+});
+
+test('identity: a giant rolled across hot coals steams down stage by stage and breaks sooner', () => {
+  for (const lang of ['en', 'zh']) {
+    const { g, h } = coalBall('off', { lang });
+    packTo(g, GIANT);
+    const giant = ballOf(g);
+    assert.deepEqual([giant.stage, giant.hot, giant.heat], [3, false, 0]);
+    const mark = h.sounds.length;
+    push(g);
+    const stages = [3];
+    let wasHot = false;
+    let popped = false;
+    for (let n = 0; n < 60 * HZ && g.getState().balls.length; n++) {
+      g.update(1 / HZ, input([]));
+      const now = ballOf(g);
+      if (!now) break;
+      assert.equal(now.w, OVERPACK.sizes[now.stage]);
+      assert.ok(now.bouncesLeft >= 1, 'a rolling ball always has its last hit left');
+      assert.ok(now.heat >= 0 && now.heat < OVERPACK.hits);
+      if (now.stage !== stages.at(-1)) {
+        assert.equal(now.stage, stages.at(-1) - 1, 'one stage at a time');
+        assert.ok(wasHot, 'a stage only goes while the ball is on the coals');
+        assert.equal(now.mode, 'roll');
+        stages.push(now.stage);
+      }
+      if (!now.hot) assert.equal(now.stage, stages.at(-1));
+      wasHot = now.hot;
+      if (n % 6 === 0) {
+        const frame = recorder();
+        g.draw(frame.ctx);
+        assert.equal(frame.bad(), 0);
+        popped ||= frame.texts.includes(lang === 'zh' ? '融化了！' : 'Melting!');
+      }
+    }
+    const heard = since(h, mark);
+    assert.ok(stages.length >= 3, `the giant melted through stages ${stages.join(' > ')}`);
+    assert.equal(count(heard, 'thaw'), stages.length - 1);
+    assert.equal(g.getState().stats.melted, stages.length - 1);
+    const hits = count(heard, 'bounce') + count(heard, 'shatter');
+    assert.equal(count(heard, 'shatter'), 1);
+    assert.equal(hits, OVERPACK.bounces[stages.at(-1)], 'it breaks on the smaller ball it became');
+    assert.ok(hits < OVERPACK.bounces[GIANT]);
+    assert.ok(popped, `${lang}: the melt is called out`);
+    assert.equal(g.getState().lives, RULES.lives);
+  }
+});
+
+test('identity: floors 31-40 keep the frost look, glow with coals and offer Overpack', () => {
+  assert.equal(FLOORS.length, 40);
+  for (let floor = 31; floor <= FLOORS.length; floor++) {
+    for (const lang of ['en', 'zh']) {
+      const { g, h } = start({ floor, lang });
+      const fills = [];
+      const ctx = new Proxy(mockContext(), {
+        set: (t, p, v) => {
+          if (p === 'fillStyle') fills.push(v);
+          t[p] = v;
+          return true;
+        },
+      });
+      const s = g.getState();
+      assert.equal(s.floor, floor);
+      const tiles = s.coals.reduce((n, c) => n + c.c1 - c.c0 + 1, 0);
+      assert.ok(tiles >= 3);
+      g.draw(ctx);
+      step(g, 1.2);
+      g.draw(ctx);
+      assert.equal(count(fills, '#ff5a1f'), 2 * tiles, 'every coal tile glows once a frame');
+      assert.ok(fills.includes('#f4fbff'), 'snow caps and flakes are still there');
+      assert.ok(!fills.includes('#15110f'), 'the old ash backdrop is gone');
+      assert.deepEqual(
+        [s.overpack.stages, s.overpack.hits, s.overpack.tip, s.overpack.focus],
+        [OVERPACK.stages, OVERPACK.hits, null, null],
+      );
+      assert.equal(h.ends.length, 0);
+    }
+  }
+  const menu = harness();
+  menu.env.progress = { unlocked: () => 40, unlock() {} };
+  const shot = recorder();
+  createGame(menu.env).draw(shot.ctx);
+  for (const n of [1, 31, 40]) assert.ok(shot.texts.includes(`${n}`));
+  assert.equal(shot.bad(), 0);
+});
+
+test('identity: 30, 60 and 120 Hz runs agree exactly while coals melt a packed ball', () => {
+  const frames = [];
+  const lead = start({ floor: COAL_FLOOR });
+  const play = (held) => {
+    frames.push(held);
+    lead.g.update(1 / 30, input(held));
+  };
+  for (let n = 0; n < 32; n++) play([]);
+  for (let n = 0; n < 300 && lead.g.getState().hero.x < 300; n++) play([SOLO.right]);
+  for (let n = 0; n < 900 && !lead.g.getState().balls.length; n++) play(snowStep(lead.g));
+  for (let n = 0; n < 300 && lead.g.getState().balls[0].stage < 1; n++) play([SOLO.snow]);
+  const meltingAt = frames.length + 30;
+  for (let n = 0; n < 150; n++) play([]);
+  const end = lead.g.getState();
+  assert.deepEqual([end.stats.overpacked, end.stats.melted, end.balls.length], [1, 1, 0]);
+  const replay = (hz) => {
+    const { g, h } = start({ floor: COAL_FLOOR });
+    const shots = [];
+    frames.forEach((held, i) => {
+      for (let k = 0; k < hz / 30; k++) g.update(1 / hz, input(held));
+      if (i + 1 === meltingAt) shots.push(JSON.stringify(g.getState()));
+    });
+    shots.push(JSON.stringify(g.getState()));
+    return { shots, sounds: h.sounds.join(' ') };
+  };
+  const [a, b, c] = [30, 60, 120].map(replay);
+  const midway = JSON.parse(a.shots[0]).balls[0];
+  assert.ok(midway.stage === 1 && midway.hot && midway.heat > 0, 'the checkpoint is mid-melt');
+  assert.deepEqual(b.shots, a.shots);
+  assert.deepEqual(c.shots, a.shots);
+  assert.equal(b.sounds, a.sounds);
+  assert.equal(c.sounds, a.sounds);
+  assert.equal(a.shots[1], JSON.stringify(end));
 });
 
 test('identity: a half-packed ball left alone thaws on the usual clock and the work is lost', () => {
@@ -879,6 +1127,10 @@ test('identity: long seeded play that overpacks stays finite, bounded and ends a
     [2, 15, 2],
     [10, 16, 1],
     [13, 17, 2],
+    [31, 18, 1],
+    [33, 19, 1],
+    [36, 20, 2],
+    [40, 21, 1],
   ]) {
     const { g, h } = start({ floor, seed, mode });
     const rnd = seeded(seed * 31 + 7);
@@ -914,6 +1166,7 @@ test('identity: long seeded play that overpacks stays finite, bounded and ends a
         assert.ok(s.balls.length <= 24 && s.shots.length <= 16 && s.foes.length <= 24);
         for (const b of s.balls) {
           assert.ok(b.stage >= 0 && b.stage <= GIANT && b.pack >= 0 && b.pack <= OVERPACK.hits);
+          assert.ok(b.heat >= 0 && b.heat < OVERPACK.hits);
           assert.equal(b.w, OVERPACK.sizes[b.stage]);
           assert.ok(b.bouncesLeft >= 0 && b.bouncesLeft <= OVERPACK.bounces[GIANT]);
           assert.ok(

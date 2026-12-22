@@ -9,6 +9,7 @@ import {
   meta,
 } from '../src/games/neon-snake.js';
 import { COLS, ROWS } from '../src/games/neon-snake-levels.js';
+import { warp } from '../src/games/neon-snake-rules.js';
 import { MENU_COLUMNS, menuCell, menuTarget } from '../src/games/neon-snake-menu.js';
 import { drawGame, readyPanel, wrapText } from '../src/games/neon-snake-hud.js';
 import { InputState } from '../src/shared/input.js';
@@ -34,16 +35,16 @@ const onBoard = (x, y) => x >= 0 && y >= 0 && x < COLS && y < ROWS;
 const headingOf = (d) => DIRS.findIndex((v) => v.x === d.x && v.y === d.y);
 
 /** Can the head still walk to its own tail once the body stands still? */
-function reachesTail(rocks, body) {
+function reachesTail(rocks, body, portals = []) {
   const blocked = new Set([...body.slice(0, -1), ...rocks].map((p) => cellId(p.x, p.y))),
     tail = body.at(-1),
     seen = new Set([cellId(body[0].x, body[0].y)]),
     queue = [body[0]];
   for (const p of queue)
     for (const d of DIRS) {
-      const x = p.x + d.x,
-        y = p.y + d.y;
-      if (!onBoard(x, y) || seen.has(cellId(x, y))) continue;
+      if (!onBoard(p.x + d.x, p.y + d.y)) continue;
+      const { x, y } = warp(portals, { x: p.x + d.x, y: p.y + d.y });
+      if (seen.has(cellId(x, y))) continue;
       if (x === tail.x && y === tail.y) return true;
       if (blocked.has(cellId(x, y))) continue;
       seen.add(cellId(x, y));
@@ -66,10 +67,19 @@ function route(s) {
   for (const p of queue) {
     if (p.depth >= 140) break;
     for (let n = 0; n < 4; n++) {
-      const x = p.x + DIRS[n].x,
-        y = p.y + DIRS[n].y,
+      if ((n + 2) % 4 === p.dir || !onBoard(p.x + DIRS[n].x, p.y + DIRS[n].y)) continue;
+      const raw = { x: p.x + DIRS[n].x, y: p.y + DIRS[n].y },
+        { x, y } = warp(s.portals, raw),
         d = p.depth;
-      if ((n + 2) % 4 === p.dir || !onBoard(x, y) || rocks.has(cellId(x, y))) continue;
+      if (rocks.has(cellId(x, y))) continue;
+      // A pad the body still lies on is solid, so it cannot be used to warp.
+      if (x !== raw.x || y !== raw.y) {
+        const lying = body.get(cellId(raw.x, raw.y));
+        let solid = lying !== undefined && lying <= length - 2 - d;
+        for (let t = p, k = d; t.parent && k >= d - length + 2 && !solid; t = t.parent, k--)
+          if (t.x === raw.x && t.y === raw.y) solid = true;
+        if (solid) continue;
+      }
       const eating = x === food.x && y === food.y,
         old = body.get(cellId(x, y));
       let blocked = old !== undefined && old <= length - (eating ? 1 : 2) - d,
@@ -96,7 +106,7 @@ function route(s) {
       const path = [];
       for (let t = node; t.parent; t = t.parent) path.push(t);
       const cells = path.map((c) => ({ x: c.x, y: c.y }));
-      if (reachesTail(s.rocks, [...cells, ...s.snake].slice(0, length + 1)))
+      if (reachesTail(s.rocks, [...cells, ...s.snake].slice(0, length + 1), s.portals))
         return path.reverse().map((c) => c.dir);
     }
   }
@@ -112,17 +122,19 @@ function survive(s) {
   let best = heading,
     bestScore = -Infinity;
   for (let n = 0; n < 4; n++) {
-    const x = s.snake[0].x + DIRS[n].x,
-      y = s.snake[0].y + DIRS[n].y;
-    if ((n + 2) % 4 === heading || !onBoard(x, y)) continue;
-    if (body.has(cellId(x, y)) || blocked.has(cellId(x, y))) continue;
+    if ((n + 2) % 4 === heading || !onBoard(s.snake[0].x + DIRS[n].x, s.snake[0].y + DIRS[n].y))
+      continue;
+    const raw = { x: s.snake[0].x + DIRS[n].x, y: s.snake[0].y + DIRS[n].y },
+      { x, y } = warp(s.portals, raw);
+    if (body.has(cellId(x, y)) || blocked.has(cellId(x, y)) || body.has(cellId(raw.x, raw.y)))
+      continue;
     const seen = new Set([cellId(x, y)]),
       queue = [{ x, y }];
     for (const p of queue)
       for (const d of DIRS) {
-        const nx = p.x + d.x,
-          ny = p.y + d.y;
-        if (!onBoard(nx, ny) || seen.has(cellId(nx, ny))) continue;
+        if (!onBoard(p.x + d.x, p.y + d.y)) continue;
+        const { x: nx, y: ny } = warp(s.portals, { x: p.x + d.x, y: p.y + d.y });
+        if (seen.has(cellId(nx, ny))) continue;
         if (body.has(cellId(nx, ny)) || blocked.has(cellId(nx, ny))) continue;
         seen.add(cellId(nx, ny));
         queue.push({ x: nx, y: ny });
@@ -251,7 +263,12 @@ test('there are at least 20 frozen, numbered, bilingual levels with distinct lay
 test('every start, body and fruit bed sits on legal, unoccupied cells', () => {
   for (const level of LEVELS) {
     const solid = new Set(
-      [...level.rocks, ...level.gates, ...level.passes].map((p) => `${p.x},${p.y}`),
+      [
+        ...level.rocks,
+        ...level.gates,
+        ...level.passes,
+        ...level.portals.flatMap((p) => [p.a, p.b]),
+      ].map((p) => `${p.x},${p.y}`),
     );
     const body = new Set(level.snake.map((p) => `${p.x},${p.y}`));
     assert.equal(body.size, level.snake.length);
@@ -282,7 +299,7 @@ test('the curve teaches first, combines next and ends on mastery levels', () => 
   const avg = (levels, field) => levels.reduce((sum, l) => sum + field(l), 0) / levels.length;
   const teach = LEVELS.slice(0, 7),
     combine = LEVELS.slice(7, 14),
-    master = LEVELS.slice(14);
+    master = LEVELS.slice(14, 20);
   for (const field of [(l) => l.target, (l) => l.snake.length, (l) => 1 / l.period]) {
     assert.ok(avg(combine, field) > avg(teach, field));
     assert.ok(avg(master, field) > avg(combine, field) * 0.95);
@@ -301,6 +318,21 @@ test('the curve teaches first, combines next and ends on mastery levels', () => 
     ],
   );
   assert.ok(master.every((l) => l.target >= 7));
+  // The portal expansion: taught alone at a gentle pace, remixed, then a finale with everything.
+  const portalLessons = LEVELS.slice(20, 23),
+    remix = LEVELS.slice(23, 29),
+    finale = LEVELS[29];
+  assert.equal(LEVEL_COUNT, 30);
+  assert.ok(LEVELS.slice(0, 20).every((l) => l.portals.length === 0));
+  assert.ok(LEVELS.slice(20).every((l) => l.portals.length > 0));
+  assert.ok(portalLessons.every((l) => !l.gates.length && !l.passes.length));
+  assert.ok(
+    LEVELS[20].ready >= 3.5 && LEVELS[20].period >= 0.24 && LEVELS[20].portals.length === 1,
+  );
+  assert.ok(avg(remix, (l) => 1 / l.period) > avg(portalLessons, (l) => 1 / l.period));
+  assert.ok(remix.some((l) => l.gates.length) && remix.some((l) => l.passes.length));
+  assert.ok(finale.gates.length && finale.passes.length && finale.portals.length >= 2);
+  assert.ok(finale.target >= 10 && finale.period <= 0.15 && finale.snake.length >= 8);
 });
 
 test('each tip describes what its level really does', () => {
@@ -325,6 +357,17 @@ test('each tip describes what its level really does', () => {
     18: (l) => l.gatePeriod === 3 && l.gates.length >= 6,
     19: (l) => l.snake.length >= 16 && l.target === 10,
     20: (l) => l.passes.length && l.gates.length && l.rocks.length && l.snake.length >= 11,
+    21: (l) => l.portals.length === 1,
+    22: (l) => l.portals.length === 2 && l.portals.every((p) => p.a.x === 11 && p.b.x === 12),
+    23: (l) => l.portals.length === 2,
+    24: (l) => l.gates.length === 2 && l.gatePeriod === 4 && l.portals.length === 1,
+    25: (l) => l.portals.length === 2 && l.period < 0.2,
+    26: (l) => l.passes.length >= 2 && l.portals.length === 1,
+    27: (l) => l.period <= 0.15 && l.rocks.length >= 16,
+    28: (l) => l.snake.length >= 9 && l.portals.length === 1,
+    29: (l) => l.portals.length === 3 && l.gates.length === 2,
+    30: (l) =>
+      l.passes.length && l.gates.length && l.portals.length && l.rocks.length && l.period <= 0.15,
   };
   const openNeighbours = (l) => {
     const solid = new Set(l.rocks.map((p) => `${p.x},${p.y}`));
@@ -725,7 +768,7 @@ test('the winning message is bilingual and the finished game is frozen', () => {
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
     assert.ok(
-      lang === 'en' ? /All 20 levels/.test(h.ends[0].message) : /20个关卡/.test(h.ends[0].message),
+      lang === 'en' ? /All 30 levels/.test(h.ends[0].message) : /30个关卡/.test(h.ends[0].message),
     );
     const frozen = g.getState();
     for (let n = 0; n < 60; n++) g.update(1 / 60, input(['ArrowUp', 'Space'], ['Enter', 'KeyC']));
@@ -877,7 +920,7 @@ test('the guide and the live game render through the host-facing API without err
   for (const lang of ['en', 'zh']) {
     const { g } = openLevel(1, { lang });
     g.draw(mockContext());
-    assert.match(g.getState().status[lang], lang === 'en' ? /Meadow 1\/20/ : /草地 1\/20/);
+    assert.match(g.getState().status[lang], lang === 'en' ? /Meadow 1\/30/ : /草地 1\/30/);
     const done = openLevel(1, { lang });
     runLevel(done.g, 1, botFor(0, false));
     assert.match(done.g.getState().status[lang], lang === 'en' ? /Enter to travel/ : /回车前往/);

@@ -2,8 +2,8 @@
 import { clamp } from '../shared/utils.js';
 import { LEVEL_COUNT } from './river-hop-levels.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 88, h: 34, gap: 6, x: 9, y: 28 };
+export const MENU_COLUMNS = 6;
+const CELL = { w: 72, h: 34, gap: 6, x: 9, y: 28 };
 
 export const menuCell = (n) => {
   const i = n - 1;

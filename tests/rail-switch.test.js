@@ -668,8 +668,9 @@ test('clearing a level unlocks the next, never lowers progress, and invalid prog
   const p = progress(1);
   const s = newState({ progress: p }, [compile({ quota: 1 }), compile({ quota: 1 })]);
   run(s, 12);
-  assert.deepEqual(p.calls, [2, 2]);
-  assert.equal(p.unlocked(), 2);
+  // The last clear stores one past the end, so a later expansion opens its first new timetable.
+  assert.deepEqual(p.calls, [2, 3]);
+  assert.equal(p.unlocked(), 3);
   for (const bad of [NaN, -3, 0, 'x', undefined, 1e9]) {
     const q = newState(
       { progress: { unlocked: () => bad, unlock() {} } },
@@ -955,7 +956,7 @@ test('the description and the loop tips explain the 2-minute limit and the spare
   const rings = LEVELS.filter((l) =>
     compileLevel(l).tiles.some((t) => t?.kind === 'merge' && t.stem === 1),
   );
-  const ringTips = LEVELS.filter((l) => /ring|circl/i.test(l.tip[0]));
+  const ringTips = LEVELS.filter((l) => /\bring|circl/i.test(l.tip[0]));
   assert.ok(ringTips.length >= 2);
   for (const l of ringTips) {
     assert.match(l.tip[0], /2 minutes/, l.name[0]);
@@ -1219,4 +1220,116 @@ test('a red lamp carries a stop bar and a held portal a pause mark, so colour is
 test('level 4 keeps one spare train so button mashing cannot clear it', () => {
   const L = compileLevel(LEVELS[3]);
   assert.equal(L.trains.length - L.quota, 1);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spring points (timetables 21-30)
+// ---------------------------------------------------------------------------------------------
+const springWorld = (trains, extra = {}) => world({ spring: 'A', quota: 1, trains, ...extra });
+const springLog = (s) => s.w.sw[0];
+
+test('spring points compile from their letters and refuse an unknown one', () => {
+  const c = compile({ spring: 'A' });
+  assert.equal(c.junctions[0].spring, true);
+  assert.equal(compile().junctions[0].spring, false);
+  assert.match(
+    messageOf(() => compile({ spring: 'Q' })),
+    /spring Q is not a junction/,
+  );
+});
+
+test('a spring snaps back to its rest setting once the train that took it has cleared', () => {
+  const s = springWorld(
+    [
+      [1, 'a', '2', 'n', 'A:1'],
+      [9, 'a', '1', 'n', 'A:0'],
+    ],
+    { quota: 2 },
+  );
+  advance(s, 1 / 60, press('Space'));
+  assert.equal(springLog(s), 1);
+  let lockedAtOne = false;
+  let snapped = -1;
+  run(s, 8, (f, st) => {
+    const j = snapshotOf(st).junctions[0];
+    if (j.locked && j.state === 1) lockedAtOne = true;
+    if (snapped < 0 && st.snaps.length) snapped = f;
+    return none;
+  });
+  assert.ok(lockedAtOne, 'the spring held while the train was on it');
+  assert.ok(snapped > 0, 'the snap was shown');
+  assert.equal(springLog(s), 0);
+  assert.equal(s.strikes, 0, 'a snap is not a strike');
+  run(s, 12);
+  assert.equal(s.stats.wrong, 0, 'the next train took the rest setting to its own platform');
+  assert.equal(s.delivered, 2);
+});
+
+test('a spring must be flipped again for every train: one flip does not serve two', () => {
+  const trains = [
+    [1, 'a', '2', 'n', 'A:1'],
+    [9, 'a', '2', 'n', 'A:1'],
+  ];
+  const once = springWorld(trains, { quota: 2 });
+  advance(once, 1 / 60, press('Space'));
+  run(once, 25);
+  assert.equal(once.stats.wrong, 1, 'the second train found the spring back at rest');
+  const lever = world({ quota: 2, trains });
+  advance(lever, 1 / 60, press('Space'));
+  run(lever, 25);
+  assert.equal(lever.stats.wrong, 0, 'an ordinary lever stays where it was put');
+  const twice = springWorld(trains, { quota: 2 });
+  advance(twice, 1 / 60, press('Space'));
+  run(twice, 25, (f, st) => (f === 60 * 8 && st.w.sw[0] === 0 ? press('Space') : none));
+  assert.equal(twice.stats.wrong, 0);
+  assert.equal(twice.delivered, 2);
+});
+
+test('a spring left at rest never snaps and a spring is reported with its rest setting', () => {
+  const s = springWorld([[1, 'a', '1', 'n', 'A:0']]);
+  run(s, 6);
+  assert.equal(s.snaps.length, 0);
+  const j = snapshotOf(s).junctions[0];
+  assert.equal(j.spring, true);
+  assert.equal(j.rest, 'E');
+  assert.doesNotThrow(() => JSON.stringify(snapshotOf(s)));
+});
+
+test('spring points draw a pink coil and a snap flash', () => {
+  const s = springWorld([[1, 'a', '2', 'n', 'A:1']]);
+  advance(s, 1 / 60, press('Space'));
+  const pink = () => {
+    const fills = [];
+    const ctx = new Proxy(mockContext(), {
+      set: (t, p, v) => {
+        if (p === 'fillStyle') fills.push(v);
+        t[p] = v;
+        return true;
+      },
+    });
+    drawGame(ctx, s, harness().env);
+    return fills.filter((f) => f === '#ff7eb6').length;
+  };
+  const coil = pink();
+  assert.ok(coil >= 5, 'the coil is drawn');
+  while (!s.snaps.length && s.phase === 'playing') advance(s, 1 / 60, none);
+  assert.ok(pink() > coil, 'the snap flashes around the junction');
+});
+
+test('timetables 21-30 teach spring points, then remix them with the earlier yards', () => {
+  assert.equal(LEVEL_COUNT, 30);
+  const springy = LEVELS.map((l) => compileLevel(l).junctions.some((j) => j.spring));
+  assert.ok(
+    springy.slice(0, 20).every((x) => !x),
+    'old timetables are unchanged',
+  );
+  assert.ok(springy.slice(20).every(Boolean), 'every new timetable has a spring');
+  assert.match(LEVELS[20].tip[0], /spring/);
+  assert.match(LEVELS[20].tip[1], /弹簧/);
+  const finale = compileLevel(LEVELS[29]);
+  assert.ok(finale.junctions.filter((j) => j.spring).length >= 3);
+  assert.ok(finale.sigs.length >= 1, 'the finale mixes in timed signals');
+  assert.match(meta.description.en, /30 timetables/);
+  assert.match(meta.description.en, /spring points/);
+  assert.match(meta.description.zh, /弹簧道岔/);
 });

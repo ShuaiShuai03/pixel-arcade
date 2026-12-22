@@ -2,8 +2,8 @@
 import { clamp, background, drawPixelText as text } from '../shared/utils.js';
 import { COURSES, LEVEL_COUNT } from './glider-ridge-levels.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 86, h: 36, gap: 8, x: 9, y: 28 },
+export const MENU_COLUMNS = 6;
+const CELL = { w: 72, h: 32, gap: 5, x: 13, y: 26 },
   TIP_SIZE = 14,
   TIP_WIDTH = 450,
   LATIN_WIDTH = 0.62;

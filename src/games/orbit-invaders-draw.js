@@ -1,7 +1,14 @@
 // Rendering for Orbit Invaders: the moonbase scene, fleet, fire, craft, HUD, banners and level select.
 import { drawPixelText, pixelSprite, background } from '../shared/utils.js';
 import { BONUS, LINE, SHIP, SPRITES, body } from './orbit-invaders-sprites.js';
-import { LEVEL_COUNT, LEVELS, TIER_NAME, bossPhase, levelOf } from './orbit-invaders-waves.js';
+import {
+  LEVEL_COUNT,
+  LEVELS,
+  SHIELD_REACH,
+  TIER_NAME,
+  bossPhase,
+  levelOf,
+} from './orbit-invaders-waves.js';
 import { plate } from './orbit-invaders-physics.js';
 import { menuCell } from './orbit-invaders-menu.js';
 
@@ -12,8 +19,9 @@ const ROLE_COLOR = {
   artillery: '#caa689',
   gunner: '#c79ad6',
   warden: '#d8c27a',
+  projector: '#8fe6ff',
 };
-const TIER_COLOR = { teach: '#3f7a74', combo: '#8a7a45', master: '#8a4f55' };
+const TIER_COLOR = { teach: '#3f7a74', combo: '#8a7a45', master: '#8a4f55', shield: '#3f6a92' };
 const levelName = (s, env) => {
   const name = levelOf(s.wave).name;
   return env.t(name.en, name.zh);
@@ -74,7 +82,38 @@ function drawBackdrop(ctx, s, env) {
         ctx.fillRect(b.x, b.y + b.h - 1, b.w, 1);
       }
 }
+/** Projector links and the shimmering screen around every shielded ship. */
+function drawScreens(ctx, s) {
+  const projectors = s.enemies.filter((e) => e.role === 'projector'),
+    pulse = 0.55 + 0.25 * Math.sin(s.time * 8);
+  ctx.strokeStyle = '#8fe6ff';
+  ctx.lineWidth = 1;
+  ctx.globalAlpha = pulse * 0.6;
+  for (const e of s.enemies)
+    if (e.shielded)
+      for (const p of projectors)
+        if (Math.hypot(p.x - e.x, p.y - e.y) <= SHIELD_REACH) {
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - 6);
+          ctx.lineTo(e.x, e.y);
+          ctx.stroke();
+        }
+  for (const e of s.enemies)
+    if (e.shielded) {
+      const size = body(e);
+      ctx.globalAlpha = e.shieldHit > 0 ? 0.95 : pulse;
+      ctx.strokeStyle = e.shieldHit > 0 ? '#ffffff' : '#8fe6ff';
+      ctx.strokeRect(
+        Math.round(e.x - size.w / 2) - 3,
+        Math.round(e.y - size.h / 2) - 3,
+        size.w + 6,
+        size.h + 6,
+      );
+    }
+  ctx.globalAlpha = 1;
+}
 function drawFleet(ctx, s, env) {
+  drawScreens(ctx, s);
   for (const e of s.enemies) {
     const size = body(e),
       x = Math.round(e.x - size.w / 2),
@@ -307,16 +346,16 @@ function drawMenu(ctx, menu, env) {
       ctx,
       String(n),
       q.x + q.w / 2,
-      q.y + 5,
+      q.y + 4,
       open ? '#f2f0dc' : '#58697c',
-      16,
+      14,
       'center',
     );
     drawPixelText(
       ctx,
       cellLabel(n, menu.unlocked, env),
       q.x + q.w / 2,
-      q.y + 26,
+      q.y + 22,
       open ? '#bfe3d6' : '#58697c',
       9,
       'center',
@@ -329,7 +368,7 @@ function drawMenu(ctx, menu, env) {
   }
   const chosen = LEVELS[menu.cursor - 1],
     tier = TIER_NAME[chosen.tier],
-    top = menuCell(LEVEL_COUNT).y + 52;
+    top = menuCell(LEVEL_COUNT).y + menuCell(1).h + 14;
   drawPixelText(
     ctx,
     `${menu.cursor}. ${env.t(chosen.name.en, chosen.name.zh)} · ${env.t(tier.en, tier.zh)}`,

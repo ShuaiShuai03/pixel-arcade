@@ -12,6 +12,7 @@ export const R = 12,
   TAU = Math.PI * 2,
   EPS = 1e-6,
   CREATURE = 4,
+  PUFFER = 5,
   AIM_MIN = -2.88,
   AIM_MAX = -0.26;
 export const slots = (r) => (r % 2 ? 11 : 12);
@@ -35,6 +36,7 @@ export function palette(s) {
 }
 export const creaturesLeft = (s) => s.board.flat().filter((v) => v === CREATURE).length;
 export const cellsLeft = (s) => s.board.flat().filter((v) => v >= 0).length;
+export const puffersLeft = (s) => s.board.flat().filter((v) => v === PUFFER).length;
 export function nextColor(s, env) {
   const available = palette(s);
   if (!available.length) return 0;
@@ -60,6 +62,7 @@ export function createBubbleState(env, level = 1) {
       const code = c < slots(r) ? spec.rows[r]?.[c] : '.';
       if (code === '#') obstacles.push({ row: r, col: c });
       if (code === 'a') return CREATURE;
+      if (code === 'p') return PUFFER;
       return code !== undefined && code !== '.' && code !== '#'
         ? (Number(code) + rotation) % 4
         : -1;
@@ -141,8 +144,22 @@ export function resolveBubble(s, row, col, color, env) {
     s.board[r][c] = -1;
     removed++;
   };
+  let blasted = 0;
   if (cluster.length >= 3) {
     for (const [r, c] of cluster) drain(r, c, 'match');
+    // A puffer touched by the match bursts and pops the ring around it; a burst can set off another.
+    const fuse = [];
+    for (const [r, c] of cluster)
+      for (const [y, x] of neighbors(r, c)) if (s.board[y][x] === PUFFER) fuse.push([y, x]);
+    for (let at = 0; at < fuse.length; at++) {
+      const [r, c] = fuse[at];
+      if (s.board[r][c] !== PUFFER) continue;
+      drain(r, c, 'blast');
+      blasted++;
+      for (const [y, x] of neighbors(r, c))
+        if (s.board[y][x] === PUFFER) fuse.push([y, x]);
+        else if (s.board[y][x] >= 0) drain(y, x, 'blast');
+    }
     const anchored = new Set(),
       queue = [];
     const anchor = (r, c) => {
@@ -158,9 +175,17 @@ export function resolveBubble(s, row, col, color, env) {
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < slots(r); c++)
         if (s.board[r][c] >= 0 && !anchored.has(`${r},${c}`)) drain(r, c, 'detach');
+    // With every symbol gone, idle puffers have nothing left to guard: they swim off as a bonus.
+    if (puffersLeft(s) && cellsLeft(s) === puffersLeft(s))
+      for (let r = 0; r < ROWS; r++)
+        for (let c = 0; c < slots(r); c++) if (s.board[r][c] === PUFFER) drain(r, c, 'detach');
     s.combo = removed;
     s.freed += rescued;
-    s.score += cluster.length * 20 + (removed - cluster.length - rescued) * 35 + rescued * 150;
+    s.score +=
+      cluster.length * 20 +
+      (removed - cluster.length - rescued) * 35 +
+      rescued * 150 +
+      blasted * 40;
     env.sound('coin');
   } else {
     s.combo = 0;

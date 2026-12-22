@@ -9,8 +9,8 @@ export const meta = {
   players: '1-2',
   touch: true,
   description: {
-    en: 'Run a conveyor kitchen through 22 shifts. Take each ticket, press Space at a crate to put one ingredient on the belt (items ride at the stated belt speed, one per tile), and steer it: press X to flip the nearest junction between its two arrows. Chop at the board (Space starts it and you must stay close until it is done), cook on the stove (it is ready when the bar turns green; press Space to take it out before the bar turns red, or it burns and is spat out), and let the belt carry the dish to the window. Raw, burnt, unchopped or wrong dishes are rejected and cost satisfaction, and every ticket scores once. Keep satisfaction above the shift target to clear the shift and unlock the next; the start screen lets you continue or replay any open shift. Two players share one kitchen: P1 WASD with F and G, P2 arrows with comma and period.',
-    zh: '在22个班次里经营传送带厨房。接单后，在食材箱前按空格把一份食材放上传送带（食材按标明的速度前进，每格只容一个），再用X键扳动最近分流器的两个箭头来改道。在砧板前按空格开始切并留在旁边直到切完；在炉灶上烹饪，进度条变绿就是熟了，要在变红前按空格取出，否则会烧焦并被吐出；传送带会把菜送到出餐口。生的、烧焦的、没切的或做错的菜会被退回并扣满意度，每张订单只计一次分。让满意度保持在班次目标之上即可通关并解锁下一班；开局菜单可继续或重玩任何已开放的班次。双人共用一间厨房：玩家一用WASD加F、G，玩家二用方向键加逗号、句号。',
+    en: 'Run a conveyor kitchen through 32 shifts. Take each ticket, press Space at a crate to put one ingredient on the belt (items ride at the stated belt speed, one per tile), and steer it: press X to flip the nearest junction between its two arrows. Chop at the board (Space starts it and you must stay close until it is done), cook on the stove (it is ready when the bar turns green; press Space to take it out before the bar turns red, or it burns and is spat out), and let the belt carry the dish to the window. From shift 23 a sauce pump sits on the belt: press X beside it to turn it on or off, and whatever leaves it while it is on gets sauced, so match each ticket. Raw, burnt, unchopped, wrongly sauced or wrong dishes are rejected and cost satisfaction, and every ticket scores once. Keep satisfaction above the shift target to clear the shift and unlock the next; the start screen lets you continue or replay any open shift. Two players share one kitchen: P1 WASD with F and G, P2 arrows with comma and period.',
+    zh: '在32个班次里经营传送带厨房。接单后，在食材箱前按空格把一份食材放上传送带（食材按标明的速度前进，每格只容一个），再用X键扳动最近分流器的两个箭头来改道。在砧板前按空格开始切并留在旁边直到切完；在炉灶上烹饪，进度条变绿就是熟了，要在变红前按空格取出，否则会烧焦并被吐出；传送带会把菜送到出餐口。从第23班起，传送带上有酱料泵：在它旁边按X开关，开着时经过的食材都会加酱，要与订单一致。生的、烧焦的、没切的、酱料不对的或做错的菜会被退回并扣满意度，每张订单只计一次分。让满意度保持在班次目标之上即可通关并解锁下一班；开局菜单可继续或重玩任何已开放的班次。双人共用一间厨房：玩家一用WASD加F、G，玩家二用方向键加逗号、句号。',
   },
   keys: [
     { label: { en: 'Move the chef', zh: '移动厨师' }, keys: 'WASD / Arrows' },
@@ -125,10 +125,12 @@ const NEIGHBOURS = [
 // ---------------------------------------------------------------------------
 // Shift data. A shift is data: name, tip, the kitchen as text, the junction exits (in reading
 // order), crate stock, the tickets and the satisfaction target.
-//   map:  # counter, . floor, > < ^ v belt, J junction, C chopper, S stove, W window, X bin,
-//         b t m f e crates (bread, tomato, meat, fish, egg).
-//   tickets: 'at patience part...' where a part is a crate letter plus :c (chopped) and/or :k
-//         (cooked), e.g. 't:c', 'f:ck'.
+//   map:  # counter, . floor, > < ^ v belt, J junction, D sauce pump, C chopper, S stove,
+//         W window, X bin, b t m f e crates (bread, tomato, meat, fish, egg).
+//   pumps: the belt direction of each sauce pump, in reading order. A pump is a junction whose
+//         two settings lead the same way: off, or on, which sauces whatever leaves it.
+//   tickets: 'at patience part...' where a part is a crate letter plus :c (chopped), :k
+//         (cooked) and/or :s (sauced), e.g. 't:c', 'f:ck', 'b:s'.
 // ---------------------------------------------------------------------------
 
 function parseTicket(spec) {
@@ -138,7 +140,12 @@ function parseTicket(spec) {
     patience: Number(patience),
     parts: parts.map((p) => {
       const [letter, marks = ''] = p.split(':');
-      return { kind: KIND_OF[letter], chop: marks.includes('c'), cook: marks.includes('k') };
+      return {
+        kind: KIND_OF[letter],
+        chop: marks.includes('c'),
+        cook: marks.includes('k'),
+        sauce: marks.includes('s'),
+      };
     }),
   };
 }
@@ -149,6 +156,7 @@ const shift = (en, zh, tipEn, tipZh, o) =>
     tip: { en: tipEn, zh: tipZh },
     map: o.map,
     junctions: o.junctions ?? [],
+    pumps: o.pumps ?? [],
     stock: o.stock ?? {},
     speed: o.speed ?? RULES.beltSpeed,
     window: o.window ?? RULES.cookWindow,
@@ -756,6 +764,288 @@ export const SHIFTS = freeze([
       ],
       tickets: ['3 66 f:ck', '16 66 t:c e:k', '29 66 e:k f:ck', '42 66 f:ck t:c', '55 66 t:c e:k'],
     },
+  ), // Shifts 23-32: the sauce pump. X turns it on or off; whatever leaves it while on is sauced.
+  shift(
+    'Secret Sauce',
+    '秘制酱汁',
+    'X at the pump turns it on: bread passing gets sauce.',
+    '在酱料泵旁按X打开：经过的面包会加酱。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '#..b>>>>D>>>>>>>>W.#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '####################',
+      ],
+      pumps: ['>'],
+      stock: { b: 5 },
+      need: 60,
+      chefs: [
+        [10, 6],
+        [12, 6],
+      ],
+      tickets: ['3 50 b:s', '18 50 b:s', '33 50 b:s'],
+    },
+  ),
+  shift(
+    'Plain or Saucy',
+    '原味还是加酱',
+    'Read the ticket: a red zigzag means sauce.',
+    '看清订单：红色锯齿表示要加酱。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '#..t>>>>D>>>>>>>>W.#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '####################',
+      ],
+      pumps: ['>'],
+      stock: { t: 6 },
+      need: 62,
+      chefs: [
+        [10, 6],
+        [12, 6],
+      ],
+      tickets: ['3 45 t:s', '13 45 t', '23 45 t:s', '33 45 t', '43 45 t'],
+    },
+  ),
+  shift(
+    'Dressed Salad',
+    '拌好的沙拉',
+    'Chop first; the pump waits after the board.',
+    '先切；酱料泵在砧板后面。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '#..t>>>>C>>D>>>>>W.#',
+        '#..................#',
+        '#..................#',
+        '#..................#',
+        '####################',
+      ],
+      pumps: ['>'],
+      stock: { t: 5 },
+      need: 62,
+      chefs: [
+        [12, 7],
+        [14, 7],
+      ],
+      tickets: ['3 36 t:cs', '15 36 t:cs', '27 36 t:c', '39 36 t:c', '51 36 t:cs'],
+    },
+  ),
+  shift(
+    'Glazed Patty',
+    '酱烤肉饼',
+    'Cook it, then glaze it: the pump is past the stove.',
+    '先煮再上酱：酱料泵在炉灶之后。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..................#',
+        '#.......S>>D>>>>>W.#',
+        '#.......^..........#',
+        '#.......^..........#',
+        '#..m>>>>^..........#',
+        '#..................#',
+        '####################',
+      ],
+      pumps: ['>'],
+      stock: { m: 6 },
+      window: 5,
+      need: 62,
+      chefs: [
+        [13, 7],
+        [15, 7],
+      ],
+      tickets: ['3 50 m:ks', '16 50 m:k', '29 50 m:ks', '42 50 m:ks'],
+    },
+  ),
+  shift(
+    'Pump and Fork',
+    '泵与岔路',
+    'The fork picks the station, the pump the sauce.',
+    '分流器决定工位，酱料泵决定加不加酱。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..b>>>v...........#',
+        '#......v...........#',
+        '#......>>J>>>>D>>W.#',
+        '#......^.v.^.......#',
+        '#..m>>>^.S>^.......#',
+        '#..................#',
+        '####################',
+      ],
+      junctions: ['>v'],
+      pumps: ['>'],
+      stock: { b: 4, m: 5 },
+      window: 5,
+      need: 60,
+      chefs: [
+        [12, 7],
+        [14, 7],
+      ],
+      tickets: ['3 55 b:s', '13 55 m:k', '23 55 b', '33 55 m:ks', '43 55 b:s'],
+    },
+  ),
+  shift(
+    'Sauce Express',
+    '酱汁快线',
+    'A faster belt: set the pump before the item arrives.',
+    '传送带更快：在食材到之前设好酱料泵。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..b>>>v...........#',
+        '#......v...........#',
+        '#......>>>>>D>>>>W.#',
+        '#......^...........#',
+        '#..e>>>^...........#',
+        '#..................#',
+        '####################',
+      ],
+      pumps: ['>'],
+      stock: { b: 4, e: 4 },
+      speed: 3,
+      need: 62,
+      chefs: [
+        [12, 7],
+        [14, 7],
+      ],
+      tickets: ['3 42 b:s', '10 42 e', '17 42 e:s', '24 42 b', '31 42 b:s', '38 42 e:s'],
+    },
+  ),
+  shift(
+    'Two Pumps',
+    '两台酱料泵',
+    'Each line has its own pump: mind which is which.',
+    '每条线都有自己的泵：看清是哪一台。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..t>>>>C>D>>v.....#',
+        '#............v.....#',
+        '#............>>>>W.#',
+        '#............^.....#',
+        '#..m>>>>S>D>>^.....#',
+        '#..................#',
+        '####################',
+      ],
+      pumps: ['>', '>'],
+      stock: { t: 5, m: 5 },
+      window: 5,
+      need: 60,
+      chefs: [
+        [6, 4],
+        [8, 4],
+      ],
+      tickets: ['3 55 t:cs', '12 55 m:k', '21 55 m:ks', '30 55 t:c', '39 55 t:cs', '48 55 m:ks'],
+    },
+  ),
+  shift(
+    'Sauce Bar',
+    '酱料吧',
+    'Bread, board and pump: plan each dish from the ticket.',
+    '面包、砧板和酱料泵：照订单安排每道菜。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..b>>>v.C>v.......#',
+        '#......v.^.v.......#',
+        '#......>>J>>>>D>>W.#',
+        '#......^...........#',
+        '#..t>>>^...........#',
+        '#..................#',
+        '####################',
+      ],
+      junctions: ['>^'],
+      pumps: ['>'],
+      stock: { b: 4, t: 5 },
+      need: 60,
+      chefs: [
+        [12, 7],
+        [14, 7],
+      ],
+      tickets: ['3 55 t:cs', '12 55 b', '21 55 t:c', '30 55 b:s', '39 55 t:cs', '48 55 b:s'],
+    },
+  ),
+  shift(
+    'Saucy Rush',
+    '酱汁高峰',
+    'Tickets pile up: sauce or not, oldest first.',
+    '订单堆起来了：加不加酱，都先做最早的。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..b>>>v...........#',
+        '#......v...........#',
+        '#......>>J>>>>D>>W.#',
+        '#......^.v.^.......#',
+        '#..m>>>^.S>^.......#',
+        '#..................#',
+        '####################',
+      ],
+      junctions: ['>v'],
+      pumps: ['>'],
+      stock: { b: 5, m: 5 },
+      window: 4,
+      speed: 2.5,
+      need: 55,
+      chefs: [
+        [12, 7],
+        [14, 7],
+      ],
+      tickets: ['3 60 m:ks', '6 60 b', '14 60 b:s', '20 60 m:k', '28 60 b:s', '36 60 m:ks'],
+    },
+  ),
+  shift(
+    "Chef's Table",
+    '主厨餐桌',
+    'Board, stove, forks and pump: the last service.',
+    '砧板、炉灶、分流器和酱料泵：最后一场。',
+    {
+      map: [
+        '####################',
+        '#..................#',
+        '#..b>>>v.C>v.......#',
+        '#......v.^.v.......#',
+        '#.t>>>>>>J>>J>>D>W.#',
+        '#......^....v.^....#',
+        '#..m>>>^....S>^....#',
+        '#..................#',
+        '####################',
+      ],
+      junctions: ['>^', '>v'],
+      pumps: ['>'],
+      stock: { b: 5, t: 5, m: 5 },
+      speed: 3,
+      window: 4,
+      need: 60,
+      chefs: [
+        [12, 7],
+        [14, 7],
+      ],
+      tickets: ['3 80 b:s t:c', '20 80 m:ks t:cs', '37 80 b m:ks', '54 80 t:cs b:s'],
+    },
   ),
 ]);
 
@@ -763,7 +1053,7 @@ export const SHIFTS = freeze([
 // Kitchen layout (static, parsed once per shift)
 // ---------------------------------------------------------------------------
 
-const isBeltChar = (ch) => ch in ARROWS || ch === 'J';
+const isBeltChar = (ch) => ch in ARROWS || ch === 'J' || ch === 'D';
 const layouts = [];
 
 export function layoutOf(index) {
@@ -772,13 +1062,18 @@ export function layoutOf(index) {
   const grid = def.map.map((row) => [...row]);
   const stations = [];
   const junctions = [];
+  let forks = 0;
+  let pumps = 0;
   grid.forEach((row, r) =>
     row.forEach((ch, c) => {
       const kind = KIND_OF[ch] ? 'crate' : STATION_OF[ch];
       if (kind) stations.push({ id: stations.length, kind, ch, item: KIND_OF[ch] ?? null, c, r });
       else if (ch === 'J') {
-        const pair = def.junctions[junctions.length] ?? '';
+        const pair = def.junctions[forks++] ?? '';
         junctions.push({ id: junctions.length, c, r, exits: [...pair].map((a) => ARROWS[a]) });
+      } else if (ch === 'D') {
+        const way = ARROWS[def.pumps[pumps++]];
+        junctions.push({ id: junctions.length, c, r, exits: [way, way], pump: true });
       }
     }),
   );
@@ -805,14 +1100,14 @@ export const stationAt = (lv, c, r) => lv.stations.find((st) => st.c === c && st
 const junctionAt = (lv, c, r) => lv.junctions.find((j) => j.c === c && j.r === r) ?? null;
 function exitsAt(lv, c, r) {
   const ch = charAt(lv, c, r);
-  if (ch === 'J') return junctionAt(lv, c, r).exits;
+  if (ch === 'J' || ch === 'D') return junctionAt(lv, c, r).exits;
   return ARROWS[ch] ? [ARROWS[ch]] : [];
 }
 function kindAt(lv, c, r) {
   const ch = charAt(lv, c, r);
   if (ch === '#') return 'wall';
   if (ch === '.') return 'floor';
-  if (isBeltChar(ch)) return ch === 'J' ? 'junction' : 'belt';
+  if (isBeltChar(ch)) return ch === 'J' || ch === 'D' ? 'junction' : 'belt';
   return stationAt(lv, c, r).kind;
 }
 const solidAt = (lv, c, r) => !['floor', 'belt', 'junction'].includes(kindAt(lv, c, r));
@@ -821,64 +1116,77 @@ const solidAt = (lv, c, r) => !['floor', 'belt', 'junction'].includes(kindAt(lv,
 // Routes: what an item can still become, found by search over (tile, chopped, heat)
 // ---------------------------------------------------------------------------
 
-// Entering a tile applies its effect. Returns null when that is not allowed for this goal.
-function enterTile(lv, c, r, chopped, heat, goal) {
+// Entering a tile applies its effect to an item state {chopped, heat, sauce}. Returns null when
+// that is not allowed for this goal.
+function enterTile(lv, c, r, st, goal) {
+  const { chopped, heat } = st;
   const kind = kindAt(lv, c, r);
-  if (kind === 'belt' || kind === 'junction') return { chopped, heat };
+  if (kind === 'belt' || kind === 'junction') return st;
   if (kind === 'chopper') {
-    if (heat === 0 && !chopped) return goal.chop ? { chopped: true, heat } : null;
-    return { chopped, heat };
+    if (heat === 0 && !chopped) return goal.chop ? { ...st, chopped: true } : null;
+    return st;
   }
   if (kind === 'stove') {
-    if (heat === 0) return goal.cook ? { chopped, heat: 1 } : null;
-    return { chopped, heat };
+    if (heat === 0) return goal.cook ? { ...st, heat: 1 } : null;
+    return st;
   }
   if (kind === 'window') {
     if (goal.bin) return null;
-    return chopped === goal.chop && heat === (goal.cook ? 1 : 0) ? { done: true } : null;
+    const ok =
+      chopped === goal.chop && heat === (goal.cook ? 1 : 0) && st.sauce === Boolean(goal.sauce);
+    return ok ? { done: true } : null;
   }
   if (kind === 'bin') return goal.bin ? { done: true } : null;
   return null;
 }
 
+const pumpAt = (lv, c, r) => charAt(lv, c, r) === 'D';
+// Leaving a pump set to `pick` 1 sauces the item; a sauced item can never lose its sauce.
+const leave = (lv, n, pick) => ({
+  chopped: n.chopped,
+  heat: n.heat,
+  sauce: n.sauce || (pumpAt(lv, n.c, n.r) && pick === 1),
+});
+// A junction is a real choice for this item unless it is a pump and the item is sauced already.
+const choiceAt = (lv, q) => outsOf(lv, q.c, q.r).length > 1 && !(pumpAt(lv, q.c, q.r) && q.sauce);
+
 // Shortest route from a start node to the goal. `start.entering` means the item is still moving
 // into (c, r), so that tile's effect has not been applied yet. Returns a list of nodes
 // {c, r, kind, pick} where pick is the junction exit index chosen on leaving that node.
 export function routeFor(lv, start, goal) {
-  const key = `${start.c},${start.r},${start.entering ? 1 : 0},${start.chopped ? 1 : 0},${start.heat},${goal.bin ? 'B' : `${goal.chop ? 1 : 0}${goal.cook ? 1 : 0}`}`;
+  const key = `${start.c},${start.r},${start.entering ? 1 : 0},${start.chopped ? 1 : 0},${start.heat},${start.sauce ? 1 : 0},${goal.bin ? 'B' : `${goal.chop ? 1 : 0}${goal.cook ? 1 : 0}${goal.sauce ? 1 : 0}`}`;
   if (lv.memo.has(key)) return lv.memo.get(key);
-  let state = { chopped: start.chopped, heat: start.heat };
+  let state = { chopped: start.chopped, heat: start.heat, sauce: Boolean(start.sauce) };
   let result = null;
-  const first = start.entering
-    ? enterTile(lv, start.c, start.r, state.chopped, state.heat, goal)
-    : state;
+  const first = start.entering ? enterTile(lv, start.c, start.r, state, goal) : state;
   if (first?.done)
     result = [{ c: start.c, r: start.r, kind: kindAt(lv, start.c, start.r), pick: null }];
   else if (first) {
     state = first;
-    const nodes = [{ c: start.c, r: start.r, chopped: state.chopped, heat: state.heat, from: -1 }];
-    const seen = new Set([`${start.c},${start.r},${state.chopped},${state.heat}`]);
+    const nodes = [{ c: start.c, r: start.r, ...state, from: -1 }];
+    const id = (n) => `${n.c},${n.r},${n.chopped},${n.heat},${n.sauce}`;
+    const seen = new Set([id(nodes[0])]);
     for (let i = 0; i < nodes.length && !result; i++) {
       const n = nodes[i];
       for (const [pick, [ex, ey]] of outsOf(lv, n.c, n.r).entries()) {
         const nc = n.c + ex;
         const nr = n.r + ey;
-        const entered = enterTile(lv, nc, nr, n.chopped, n.heat, goal);
+        const out = leave(lv, n, pick);
+        const entered = enterTile(lv, nc, nr, out, goal);
         if (!entered) continue;
-        const next = { c: nc, r: nr, chopped: entered.chopped, heat: entered.heat, from: i, pick };
+        const next = { c: nc, r: nr, ...entered, from: i, pick };
         if (entered.done) {
           const path = [{ c: nc, r: nr, kind: kindAt(lv, nc, nr), pick: null }];
           for (let at = i, then = pick; at >= 0; then = nodes[at].pick, at = nodes[at].from) {
             const q = nodes[at];
-            const multi = outsOf(lv, q.c, q.r).length > 1;
+            const multi = choiceAt(lv, q);
             path.unshift({ c: q.c, r: q.r, kind: kindAt(lv, q.c, q.r), pick: multi ? then : null });
           }
           result = path;
           break;
         }
-        const id = `${nc},${nr},${next.chopped},${next.heat}`;
-        if (seen.has(id)) continue;
-        seen.add(id);
+        if (seen.has(id(next))) continue;
+        seen.add(id(next));
         nodes.push(next);
       }
     }
@@ -1025,7 +1333,7 @@ function launch(s, item, from, out) {
 }
 
 function newItem(s, kind) {
-  return { id: s.nextId++, kind, chopped: false, heat: 0 };
+  return { id: s.nextId++, kind, chopped: false, heat: 0, sauce: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -1229,6 +1537,9 @@ function itemTick(s, emit) {
         continue;
       }
       reserve(s, to[0], to[1], item.id);
+      // A pump that is on sauces the item as it leaves the nozzle.
+      if (pumpAt(s.lv, item.c, item.r) && s.jn[junctionAt(s.lv, item.c, item.r).id] === 1)
+        item.sauce = true;
       Object.assign(item, { nc: to[0], nr: to[1], u: 0, released: false, wait: 0 });
     }
     item.u += speed;
@@ -1274,7 +1585,10 @@ function arrive(s, item, emit) {
 // ---------------------------------------------------------------------------
 
 const same = (item, part) =>
-  item.kind === part.kind && item.chopped === part.chop && item.heat === (part.cook ? 1 : 0);
+  item.kind === part.kind &&
+  item.chopped === part.chop &&
+  item.heat === (part.cook ? 1 : 0) &&
+  Boolean(item.sauce) === Boolean(part.sauce);
 const openOrders = (s) => s.orders.filter((o) => o.state === 'open');
 
 export function verdictFor(orders, item) {
@@ -1288,6 +1602,8 @@ export function verdictFor(orders, item) {
     if (!part) continue;
     if (part.cook && item.heat === 0) return { reject: 'raw' };
     if (part.chop && !item.chopped) return { reject: 'unchopped' };
+    if (Boolean(part.sauce) !== Boolean(item.sauce))
+      return { reject: part.sauce ? 'dry' : 'sauced' };
     return { reject: 'wrong' };
   }
   return { reject: 'wrong' };
@@ -1297,6 +1613,8 @@ const REJECTS = {
   burnt: ['burnt', '烧焦了'],
   raw: ['raw', '是生的'],
   unchopped: ['not chopped', '没有切'],
+  dry: ['missing its sauce', '没有加酱'],
+  sauced: ['sauced, but plain was asked', '加了酱，但订单要原味'],
   wrong: ['not what any ticket wants', '不是任何订单要的'],
 };
 
@@ -1409,10 +1727,9 @@ function settle(s, emit) {
   s.clear = RULES.clearTicks;
   s.score += RULES.clearScore + Math.round(satisfactionOf(s));
   const last = s.shiftIndex === SHIFTS.length - 1;
-  if (!last) {
-    s.unlockTo = s.shiftIndex + 2;
-    emit('win');
-  }
+  // A finished campaign stores one past the end, so a later expansion opens its first new shift.
+  s.unlockTo = s.shiftIndex + 2;
+  if (!last) emit('win');
   say(s, 'Shift cleared!', '班次完成！');
 }
 
@@ -1524,6 +1841,8 @@ export const PROMPTS = freeze({
     '在分流器旁按{R}：下一份{i}要去{w}',
   ],
   reroute: ['{R} at the junction: send the {i} to the {w}', '在分流器旁按{R}：把{i}送往{w}'],
+  sauce: ['{R} at the pump: turn it on to sauce the {i}', '在酱料泵旁按{R}：打开它给{i}加酱'],
+  plain: ['{R} at the pump: turn it off, the {i} is plain', '在酱料泵旁按{R}：关掉它，{i}不加酱'],
   wait: ['Arrows: watch the belt; {A} and {R} when told', '方向键：看着传送带；提示时按{A}或{R}'],
   cleared: ['Shift cleared! Arrows move you in the next one', '班次完成！下一班用方向键移动'],
 });
@@ -1547,6 +1866,7 @@ function sourcesOf(s) {
         entering,
         chopped: item.chopped,
         heat: item.heat,
+        sauce: item.sauce,
       },
     });
   }
@@ -1560,7 +1880,7 @@ function sourcesOf(s) {
       item,
       station: st,
       lead: 0,
-      start: { c: st.c, r: st.r, entering: false, chopped, heat },
+      start: { c: st.c, r: st.r, entering: false, chopped, heat, sauce: item.sauce },
     });
   }
   return out;
@@ -1664,7 +1984,7 @@ function wantsOf(s) {
     if (dec.eta <= 4 + walk * 1.5)
       wants.push({
         urg: dec.eta - walk * 1.3,
-        key: 'reroute',
+        key: dec.j.pump ? (dec.pick ? 'sauce' : 'plain') : 'reroute',
         c: dec.j.c,
         r: dec.j.r,
         i: dec.i,
@@ -1723,7 +2043,7 @@ function wantsOf(s) {
         const after = route.slice(first.idx + 1).find((q) => WHERE[q.kind]);
         wants.push({
           urg: 9,
-          key: 'preset',
+          key: first.j.pump ? (first.pick ? 'sauce' : 'plain') : 'preset',
           c: first.j.c,
           r: first.j.r,
           i: part.kind,
@@ -1768,7 +2088,7 @@ export function promptText(s) {
 // Shift select
 // ---------------------------------------------------------------------------
 
-const MENU = { cols: 6, w: 68, h: 44, gap: 8, x0: 16, y0: 36 };
+const MENU = { cols: 8, w: 50, h: 44, gap: 6, x0: 19, y0: 36 };
 export const menuCell = (n) => {
   const i = n - 1;
   return {
@@ -1840,7 +2160,9 @@ function stationView(s, st) {
     const item = d.slot;
     const total = RULES.cookTime + cookWindow(s);
     Object.assign(view, {
-      holding: item ? { kind: item.kind, chopped: item.chopped, heat: item.heat } : null,
+      holding: item
+        ? { kind: item.kind, chopped: item.chopped, heat: item.heat, sauce: item.sauce }
+        : null,
       mode: d.mode,
       fill:
         st.kind === 'chopper' ? Math.min(1, d.prog / RULES.chopTime) : Math.min(1, d.prog / total),
@@ -1907,6 +2229,7 @@ export function snapshot(s) {
       x: cx(j.c),
       y: cy(j.r),
       state: s.jn[j.id],
+      pump: Boolean(j.pump),
       exits: j.exits.map(([dx, dy]) => ({ dx, dy })),
     })),
     items: s.items.map((it) => {
@@ -1918,6 +2241,7 @@ export function snapshot(s) {
         kind: it.kind,
         chopped: it.chopped,
         heat: it.heat,
+        sauce: it.sauce,
         x,
         y,
         rect: rectOf(x, y),
@@ -1959,7 +2283,7 @@ const PALETTE = {
 };
 const SIDE = { ink: '#1b1510', panel: '#241c14', line: '#4a3a2a' };
 
-function drawItem(ctx, kind, x, y, chopped, heat, f = 0) {
+function drawItem(ctx, kind, x, y, chopped, heat, f = 0, sauce = false) {
   const base = heat === 2 ? '#2b2523' : PALETTE[kind][heat === 1 ? 1 : 0];
   if (chopped) {
     for (const [dx, dy] of [
@@ -1991,6 +2315,9 @@ function drawItem(ctx, kind, x, y, chopped, heat, f = 0) {
     rect(ctx, base, x - 7, y - 4, 14, 8);
     rect(ctx, heat === 2 ? base : '#f6b93b', x - 2, y - 2, 4, 4);
   }
+  // Sauce is a dark red zigzag across the top, so it reads by shape and not only by colour.
+  if (sauce)
+    for (let k = 0; k < 4; k++) rect(ctx, '#8c1d18', x - 7 + k * 4, y - 3 + (k % 2) * 2, 4, 2);
   if (chopped) rect(ctx, '#cfd6dd', x - 8, y + 5, 4, 3);
   if (heat === 1) rect(ctx, '#ff8a2a', x + 4, y + 5, 4, 3);
   if (heat === 2) {
@@ -2041,7 +2368,25 @@ function drawTile(ctx, s, c, r, f) {
   }
 }
 
+// A pump is a nozzle over the belt: on, it drips sauce; off, its valve bar is shut.
+function drawPump(ctx, s, j) {
+  const x = cx(j.c);
+  const y = cy(j.r);
+  const [dx, dy] = j.exits[0];
+  for (let k = -1; k <= 1; k++)
+    rect(ctx, '#8d96a3', x + dx * k * 6 - 1 + dy * 4, y + dy * k * 6 - 1 + dx * 4, 2, 2);
+  rect(ctx, '#7a2a20', x - 6, y - 11, 12, 6);
+  rect(ctx, '#b9473a', x - 5, y - 10, 10, 2);
+  rect(ctx, '#4a4f58', x - 2, y - 5, 4, 3);
+  if (s.jn[j.id] === 1) {
+    const drip = Math.floor(s.ticks / 8) % 3;
+    rect(ctx, '#c0392b', x - 1, y - 2 + drip * 2, 2, 3);
+    rect(ctx, '#ffd23f', x + 7, y - 11, 3, 3);
+  } else rect(ctx, '#d0d4da', x - 4, y - 2, 8, 2);
+}
+
 function drawJunction(ctx, s, j) {
+  if (j.pump) return drawPump(ctx, s, j);
   const x = cx(j.c);
   const y = cy(j.r);
   rect(ctx, '#5a5f6a', x - 11, y - 11, 22, 22);
@@ -2089,7 +2434,8 @@ function drawStation(ctx, s, st, f) {
     const lift = d.mode === 'chopping' && f % 12 < 6 ? 4 : 0;
     rect(ctx, '#dfe6ee', x + 15, y + 5 - lift, 3, 9);
     rect(ctx, '#7a4a20', x + 15, y + 14 - lift, 3, 5);
-    if (d.slot) drawItem(ctx, d.slot.kind, mx - 3, my + 1, d.slot.chopped, d.slot.heat, f);
+    if (d.slot)
+      drawItem(ctx, d.slot.kind, mx - 3, my + 1, d.slot.chopped, d.slot.heat, f, d.slot.sauce);
     if (d.mode === 'idle' && f % 40 < 20) rect(ctx, '#ffd23f', x + 2, y + 2, 4, 4);
     drawBar(
       ctx,
@@ -2107,7 +2453,8 @@ function drawStation(ctx, s, st, f) {
       for (let k = 0; k < 4; k++)
         rect(ctx, f % 10 < 5 ? '#ff8a2a' : '#ffd23f', x + 5 + k * 4, y + 19 - ((k + f) % 2), 3, 3);
     }
-    if (d.slot) drawItem(ctx, d.slot.kind, mx, my - 1, d.slot.chopped, d.slot.heat, f);
+    if (d.slot)
+      drawItem(ctx, d.slot.kind, mx, my - 1, d.slot.chopped, d.slot.heat, f, d.slot.sauce);
     const total = RULES.cookTime + cookWindow(s);
     const rawW = Math.round((20 * RULES.cookTime) / total);
     const warnW = Math.round((20 * RULES.burnWarn) / total);
@@ -2190,7 +2537,7 @@ function drawRail(ctx, s) {
       rect(ctx, '#f1e6c8', x + 2, 22, slot - 4, 36);
       rect(ctx, '#d8c9a2', x + 2, 22, slot - 4, 3);
       o.parts.forEach((p, n) => {
-        drawItem(ctx, p.kind, x + 16 + n * 24, 36, p.chop, p.cook ? 1 : 0, 0);
+        drawItem(ctx, p.kind, x + 16 + n * 24, 36, p.chop, p.cook ? 1 : 0, 0, p.sauce);
         if (p.done) {
           rect(ctx, '#3fbf5f', x + 20 + n * 24, 28, 8, 8);
           rect(ctx, '#ffffff', x + 22 + n * 24, 31, 2, 2);
@@ -2330,7 +2677,7 @@ export function render(ctx, s, env) {
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) drawTile(ctx, s, c, r, f);
   s.lv.junctions.forEach((j) => drawJunction(ctx, s, j));
   s.lv.stations.forEach((st) => drawStation(ctx, s, st, f));
-  for (const it of snap.items) drawItem(ctx, it.kind, it.x, it.y, it.chopped, it.heat, f);
+  for (const it of snap.items) drawItem(ctx, it.kind, it.x, it.y, it.chopped, it.heat, f, it.sauce);
   s.chefs.forEach((chef, k) => drawChef(ctx, chef, k, f));
   const target = snap.prompt.target;
   if (target && s.clear === 0) {
@@ -2393,9 +2740,9 @@ export function createGame(env) {
     update(dt, input) {
       advance(s, dt, input, emit);
       if (s.unlockTo > 0) {
-        const n = Math.min(SHIFTS.length, s.unlockTo);
+        const n = s.unlockTo;
         s.unlockTo = 0;
-        unlocked = Math.max(unlocked, n);
+        unlocked = Math.max(unlocked, Math.min(SHIFTS.length, n));
         saveUnlocked(env, n);
       }
       if (s.phase === 'playing' || ended) return;

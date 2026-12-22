@@ -55,8 +55,9 @@ function aimedTarget(paddle, seen) {
   const b = seen.ball;
   if (b.vy <= 0) return b.x;
   const land = landingX(b);
-  if (!seen.bricks.length) return land;
-  const brick = seen.bricks[Math.floor(seen.time / 6) % seen.bricks.length],
+  const targets = seen.bricks.filter((b) => b.kind !== 'steel');
+  if (!targets.length) return land;
+  const brick = targets[Math.floor(seen.time / 6) % targets.length],
     speed = Math.hypot(b.vx, b.vy),
     dx = brick.x + brick.w / 2 - land,
     dy = brick.y - 290,
@@ -65,17 +66,65 @@ function aimedTarget(paddle, seen) {
     offset = Math.max(-0.6, Math.min(0.6, (slope * paddle.w) / 32));
   return land - (offset * paddle.w) / 2;
 }
+const breakable = (state) => state.bricks.filter((b) => b.kind !== 'steel').length;
+/** Would launching from a still paddle at `x` damage a breakable brick within three seconds? */
+function launchHits(now, x) {
+  const s = structuredClone(now),
+    before = s.bricks.reduce((sum, b) => sum + (b.kind === 'steel' ? 0 : b.hp), 0),
+    rng = seeded(7);
+  s.paddle.x = x;
+  s.paddle.vx = 0;
+  stepBreaker(s, 1 / 60, input([], ['Space']), rng);
+  for (let t = 0; t < 180 && !s.docked && s.ball.vy !== 0; t++) {
+    stepBreaker(s, 1 / 60, input(), rng);
+    const after = s.bricks.reduce((sum, b) => sum + (b.kind === 'steel' ? 0 : b.hp), 0);
+    if (after < before || s.level !== now.level) return true;
+    if (s.ball.vy > 0 && s.ball.y > 240) return false;
+  }
+  return false;
+}
+/** Where to wait with a docked ball: the nearest paddle spot whose launch ray hits a brick. */
+function dockTarget(now) {
+  if (launchHits(now, now.paddle.x)) return { x: now.paddle.x, ready: true };
+  // Keep heading the way the paddle already moves, so the plan never flips back and forth.
+  const sides = now.paddle.vx > 0 ? [1, -1] : [-1, 1];
+  for (let d = 8; d < 440; d += 8)
+    for (const x of sides.map((side) => now.paddle.x + side * d))
+      if (x > 50 && x < 430 && launchHits(now, x)) return { x, ready: false };
+  return { x: now.paddle.x, ready: true };
+}
+let dockPlan = null;
 /** A reaction-limited player: sees the ball as it was `delay` seconds ago, steers with the keys. */
 function botFrame(now, seen) {
   const keys = [],
     pressed = [];
-  if (seen.docked) pressed.push('Space');
-  const gap = (seen.docked ? now.paddle.x : aimedTarget(now.paddle, seen)) - now.paddle.x;
+  if (now.docked) {
+    // Aim the launch with the guide, as a player would, then fire.
+    // Fine positioning uses a drag, which moves the paddle exactly onto the chosen spot. The
+    // chosen spot is kept until the paddle reaches it, as a person commits to an aim.
+    const key = `${now.level}:${now.score}:${now.lives}:${now.catches}`;
+    const stalled = dockPlan && dockPlan.from === now.paddle.x;
+    if (dockPlan?.key !== key || stalled || Math.abs(dockPlan.x - now.paddle.x) < 0.01) {
+      const plan = dockTarget(now);
+      if (plan.ready) {
+        dockPlan = null;
+        return input([], ['Space']);
+      }
+      dockPlan = { key, x: plan.x };
+    }
+    dockPlan.from = now.paddle.x;
+    return input([], [], { x: dockPlan.x, y: 290, down: true, clicked: false });
+  }
+  // With only a few bricks left, spend a catch to stop the ball and aim the next shot.
+  if (breakable(seen) <= 3 && seen.catches > 0 && seen.catchReady === 0 && seen.ball.vy > 0)
+    pressed.push('ArrowDown');
+  const gap = aimedTarget(now.paddle, seen) - now.paddle.x;
   if (gap > 3) keys.push('ArrowRight');
   else if (gap < -3) keys.push('ArrowLeft');
   return input(keys, pressed);
 }
 function playField(level, hz, { delay = REACTION_SECONDS, seed = 1, progress } = {}) {
+  dockPlan = null;
   const { g, h } = open(level, { seed, progress }),
     history = [],
     lag = Math.round(delay * hz);
@@ -129,6 +178,7 @@ const featuresOf = (level) => {
     heavy: bricks.some((b) => b.hp >= 3),
     reactor: bricks.some((b) => b.kind === 'reactor'),
     drift: bricks.some((b) => b.drift),
+    steel: bricks.some((b) => b.kind === 'steel'),
   };
 };
 test('there are at least twenty distinct layouts, each with a name and a bilingual tip', () => {
@@ -138,7 +188,7 @@ test('there are at least twenty distinct layouts, each with a name and a bilingu
   for (const f of LEVELS) {
     assert.ok(f.name.en && CJK.test(f.name.zh) && f.tip.en.length > 20 && CJK.test(f.tip.zh));
     assert.ok(f.rows.length >= 3 && f.rows.length <= 6);
-    for (const row of f.rows) assert.match(row, /^[.abcR<>{}]{8}$/);
+    for (const row of f.rows) assert.match(row, /^[.abcR<>{}#[\]]{8}$/);
   }
 });
 test('exported field data is frozen all the way down', () => {
@@ -155,14 +205,19 @@ test('the curve teaches one brick idea at a time, then combines, then masters', 
   const firstSeen = {};
   for (const n of FIELDS)
     for (const [key, on] of Object.entries(featuresOf(n))) if (on) firstSeen[key] ??= n;
-  assert.deepEqual(firstSeen, { armour: 3, reactor: 5, drift: 6, heavy: 15 });
+  assert.deepEqual(firstSeen, { armour: 3, reactor: 5, drift: 6, heavy: 15, steel: 21 });
+  const lesson = featuresOf(21);
+  assert.ok(lesson.steel && !lesson.armour && !lesson.reactor && !lesson.drift, 'steel alone');
   for (const n of FIELDS.slice(0, 7)) {
     const f = featuresOf(n);
     assert.ok(Object.values(f).filter(Boolean).length <= 3, `field ${n}`);
   }
-  const weight = (n) => makeBricks(n).reduce((sum, b) => sum + b.hp, 0);
+  const weight = (n) => makeBricks(n).reduce((sum, b) => sum + (b.kind === 'steel' ? 0 : b.hp), 0);
   assert.ok(weight(1) < weight(8) && weight(8) <= weight(20));
-  assert.ok(FIELDS.slice(14).every((n) => weight(n) >= 30));
+  assert.ok(FIELDS.slice(14, 20).every((n) => weight(n) >= 30));
+  // The steel expansion restarts gently, then climbs back to mastery weight for its finale.
+  assert.ok(weight(21) < weight(20) && weight(21) <= weight(26) && weight(26) <= weight(30));
+  assert.ok(weight(30) >= 30);
 });
 test('every tip names only what its layout really contains', () => {
   for (const n of FIELDS) {
@@ -689,4 +744,124 @@ test('touch controls cover launch, steering, catch and the select screen', () =>
   g.update(1 / 60, input([], ['ArrowDown']));
   g.update(1 / 60, input([], ['Space']));
   assert.equal(g.getState().menu, null);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Steel expansion (fields 21-30).
+// ---------------------------------------------------------------------------------------------
+test('the expansion adds ten fields that remix steel and end with a finale of every idea', () => {
+  assert.equal(LEVEL_COUNT, 30);
+  for (let n = 21; n <= 30; n++) assert.ok(featuresOf(n).steel, `field ${n} uses steel`);
+  const finale = featuresOf(30);
+  assert.deepEqual(finale, { armour: true, heavy: true, reactor: true, drift: true, steel: true });
+  assert.ok(
+    makeBricks(24).some((b) => b.kind === 'steel' && b.drift),
+    'drifting steel shutters',
+  );
+  for (let n = 21; n <= 30; n++) {
+    const { en, zh } = LEVELS[n - 1].tip;
+    if (/steel/i.test(en)) assert.match(zh, /钢/);
+  }
+});
+test('every breakable brick can be reached around the steel', () => {
+  // Grid flood fill from the open space around the field; steel cells are walls.
+  for (const n of FIELDS) {
+    const rows = LEVELS[n - 1].rows,
+      H = rows.length,
+      W = 8,
+      wall = (r, c) => '#[]'.includes(rows[r][c]),
+      seen = new Set(),
+      queue = [];
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++)
+        if (!wall(r, c) && (r === 0 || r === H - 1 || c === 0 || c === W - 1)) {
+          seen.add(r * W + c);
+          queue.push([r, c]);
+        }
+    while (queue.length) {
+      const [r, c] = queue.shift();
+      for (const [dr, dc] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ]) {
+        const nr = r + dr,
+          nc = c + dc;
+        if (nr < 0 || nc < 0 || nr >= H || nc >= W || wall(nr, nc) || seen.has(nr * W + nc))
+          continue;
+        seen.add(nr * W + nc);
+        queue.push([nr, nc]);
+      }
+    }
+    for (let r = 0; r < H; r++)
+      for (let c = 0; c < W; c++)
+        if (!wall(r, c) && rows[r][c] !== '.')
+          assert.ok(seen.has(r * W + c), `field ${n} brick ${r},${c} is sealed in steel`);
+  }
+});
+test('steel deflects the ball, never breaks, and a field clears with only steel left', () => {
+  const s = createBreakerState(21);
+  const steel = s.bricks.filter((b) => b.kind === 'steel');
+  assert.ok(steel.length > 0);
+  const target = steel[0],
+    spare = s.bricks.find((b) => b.kind !== 'steel' && b.y < 70 && b.x > 300);
+  s.docked = false;
+  s.intro = false;
+  s.ball = { x: target.x + target.w / 2, y: target.y + target.h + 6, vx: 0, vy: -200, r: 4 };
+  s.bricks = [target, spare];
+  const score = s.score;
+  stepBreaker(s, 0.05, input(), seeded(3));
+  assert.ok(s.ball.vy > 0, 'bounced down');
+  assert.ok(Math.abs(s.ball.vy) >= 40);
+  assert.equal(s.score, score, 'steel scores nothing');
+  assert.ok(s.clangs >= 1 && s.bricks.includes(target), 'steel stays');
+  // Only steel remains, so the next step clears the field.
+  s.bricks = [target];
+  stepBreaker(s, 1 / 60, input(), seeded(3));
+  assert.equal(s.level, 22);
+  assert.ok(
+    s.bricks.some((b) => b.kind === 'steel'),
+    'next field has steel too',
+  );
+});
+test('a reactor blast passes steel without damaging it', () => {
+  const s = createBreakerState(25),
+    steelBefore = s.bricks.filter((b) => b.kind === 'steel').length,
+    reactor = s.bricks.find((b) => b.kind === 'reactor');
+  s.docked = false;
+  s.intro = false;
+  s.ball = { x: reactor.x + reactor.w / 2, y: reactor.y + reactor.h + 5, vx: 0, vy: -200, r: 4 };
+  stepBreaker(s, 0.03, input(), seeded(4));
+  assert.equal(s.bricks.filter((b) => b.kind === 'steel').length, steelBefore);
+  assert.ok(s.blasts.length >= 1 && s.shake > 0, 'blast ring and shake');
+  assert.ok(
+    s.popups.some((p) => p.text.startsWith('+')),
+    'score popup',
+  );
+});
+test('juice stays bounded over a long rally', () => {
+  const { g } = open(30, { seed: 9 });
+  for (let i = 0; i < 60 * 90; i++) {
+    const now = g.getState();
+    if (now.phase !== 'playing') break;
+    g.update(1 / 60, botFrame(now, now));
+    const st = g.getState();
+    assert.ok(st.popups.length <= 8 && st.shards.length <= 48 && st.blasts.length <= 6);
+    assert.ok(st.shake >= 0 && st.shake <= 1 && st.flash >= 0);
+  }
+  assert.doesNotThrow(() => JSON.stringify(g.getState()));
+});
+test('progress saved by the 20-field release still opens, and new fields unlock past it', () => {
+  const store = memoryStore(20),
+    { g } = open(20, { progress: store, launch: false });
+  assert.equal(g.getState().menu.cursor, 20);
+  assert.equal(g.getState().menu.total, 30);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().level, 20);
+  const run = playField(20, 60, { delay: 0, progress: memoryStore(20) });
+  assert.ok(run.cleared && run.end.level === 21 && run.end.phase === 'playing');
+  const later = memoryStore(27);
+  const { g: g2 } = open(27, { progress: later, launch: false });
+  assert.equal(g2.getState().menu.unlocked, 27);
 });

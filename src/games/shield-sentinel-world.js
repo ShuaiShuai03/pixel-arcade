@@ -37,6 +37,7 @@ import {
   SPEED,
   STEP,
   WALK,
+  WARD,
   angleBetween,
   circleHitsBox,
   inArc,
@@ -89,6 +90,7 @@ export function createWorld(random = Math.random, level = 1) {
       blockT: 0,
     },
     foes: [],
+    wards: [],
     crawlers: [],
     shots: [],
     fx: [],
@@ -106,6 +108,15 @@ export function startLevel(w, n) {
   w.levelT = 0;
   w.spawned = 0;
   w.foes = cfg.foes.map((spec) => newFoe(w, spec));
+  // A ward crystal on the floor shields one foe from reflected shots until it is bashed.
+  w.wards = cfg.wards.map(([x, y, foe]) => ({
+    id: w.nextId++,
+    x,
+    y,
+    hw: WARD.hw,
+    hh: WARD.hh,
+    foes: foe.map((i) => w.foes[i].id),
+  }));
   w.crawlers = [];
   w.shots = [];
   w.atk = { wait: FIRST_DELAY, step: 0 };
@@ -180,6 +191,23 @@ function breakShield(w) {
 }
 
 const aliveFoes = (w) => w.foes.filter((f) => f.hp > 0);
+export const isWarded = (w, foe) => w.wards.some((k) => k.foes.includes(foe.id));
+
+// A bash that reaches a ward crystal shatters it, dropping its foe's ward for the rest of the level.
+function updateWards(w) {
+  const p = w.p;
+  if (p.bashT <= 0 || w.wards.length === 0) return;
+  w.wards = w.wards.filter((k) => {
+    const dx = k.x - p.x,
+      dy = k.y - p.y;
+    if (Math.hypot(dx, dy) > BASH_R + k.hw || angleBetween(Math.atan2(dy, dx), p.face) > BASH_HALF)
+      return true;
+    w.score += 100;
+    w.events.push('ward');
+    addFx(w, 'shatter', k.x, k.y, 0.5);
+    return false;
+  });
+}
 
 function launch(w, foe, charge) {
   const kind = charge.kind,
@@ -374,6 +402,13 @@ function applyShotEvent(w, e) {
   } else {
     const target = e.target;
     s.hit.push(target.id);
+    if (target.type !== undefined && isWarded(w, target)) {
+      // The ward turns the shot aside: no crack, and the orb is spent.
+      s.dead = true;
+      w.events.push('warded');
+      addFx(w, 'spark', s.x, s.y, 0.3);
+      return;
+    }
     w.score += 50;
     w.events.push('coin');
     target.flash = 0.15;
@@ -444,6 +479,7 @@ function tick(w, inp) {
   for (const f of w.fx) f.t += STEP;
   w.fx = w.fx.filter((f) => f.t < f.life);
   updatePlayer(w, inp);
+  updateWards(w);
   if (w.introT > 0) {
     w.introT = Math.max(0, w.introT - STEP);
     return;
@@ -490,6 +526,7 @@ export const PROMPTS = {
   orb: ['Face the cyan orb, hold Space: reflect!', '面向青色光球，按住空格反射！'],
   slug: ['Face the orange slug, hold Space: block', '面向橙色弹，按住空格挡下'],
   broken: ['Shield broken: wait for it to recharge', '护盾破碎：等待恢复'],
+  ward: ['GREEN WARD: walk to its crystal, tap X', '绿色护罩：走到水晶旁，按X击碎'],
   idle: ['Aim with Arrows, hold Space to shield', '方向键瞄准，按住空格举盾'],
 };
 
@@ -507,6 +544,7 @@ export function promptKey(w) {
       ? 'slug'
       : null;
   if (w.p.broken > 0) return 'broken';
+  if (w.wards.length && (!threat || w.events.includes('warded'))) return 'ward';
   return threat || 'idle';
 }
 
@@ -548,7 +586,8 @@ export function snapshot(w) {
       invulnerable: p.inv,
       blockFlash: p.blockT,
     },
-    foes: w.foes.map((f) => structuredClone(f)),
+    foes: w.foes.map((f) => ({ ...structuredClone(f), warded: isWarded(w, f) })),
+    wards: w.wards.map((k) => ({ ...k, foes: [...k.foes] })),
     crawlers: w.crawlers.map((c) => ({ ...c })),
     shots: w.shots.map((s) => ({ ...s, hit: [...s.hit] })),
     events: [...w.events],

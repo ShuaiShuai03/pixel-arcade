@@ -67,8 +67,36 @@ function cardFace(ctx, s, i, rect, open) {
   ctx.fillRect(-1, -half + 6, 3, rect.h - 12);
   ctx.fillRect(-half + 6, -1, rect.w - 12, 3);
 }
+/** Where card i is drawn: its own slot, or gliding toward its partner's slot during a gust. */
+function cardRect(s, i) {
+  const cards = LEVELS[s.level - 1].layout.cards,
+    rect = cards[i],
+    g = s.gust;
+  if (!g || (i !== g.a && i !== g.b)) return rect;
+  const to = cards[i === g.a ? g.b : g.a],
+    k = Math.min(1, s.t / s.dur),
+    e = k * k * (3 - 2 * k),
+    lift = Math.sin(k * Math.PI) * 12 * (i === g.a ? -1 : 1);
+  return {
+    x: rect.x + (to.x - rect.x) * e,
+    y: rect.y + (to.y - rect.y) * e + lift,
+    w: rect.w,
+    h: rect.h,
+  };
+}
+/** Leaves blown across the board while two cards trade places. */
+function gustLeaves(ctx, s) {
+  if (!s.gust) return;
+  const k = Math.min(1, s.t / s.dur);
+  for (let n = 0; n < 9; n++) {
+    const x = 112 + ((n * 61 + k * 300) % 256),
+      y = 66 + ((n * 37) % 190) + Math.sin(k * 6 + n) * 6;
+    ctx.fillStyle = n % 2 ? '#9db18d' : '#d9b65f';
+    ctx.fillRect(x, y, 4, 2);
+  }
+}
 function card(ctx, s, i) {
-  const rect = LEVELS[s.level - 1].layout.cards[i],
+  const rect = cardRect(s, i),
     open = memoryCardOpen(s, i),
     cx = rect.x + rect.w / 2,
     cy = rect.y + rect.h / 2,
@@ -280,7 +308,11 @@ export function drawMemory(ctx, s, env) {
   ctx.fillStyle = '#0d2528';
   ctx.fillRect(112, 54, 256, 218);
   strip(ctx, s, t);
-  for (let i = 0; i < s.deck.length; i++) card(ctx, s, i);
+  // Gusting cards draw last so they glide over their neighbours.
+  const moving = s.gust ? [s.gust.a, s.gust.b] : [];
+  for (let i = 0; i < s.deck.length; i++) if (!moving.includes(i)) card(ctx, s, i);
+  for (const i of moving) card(ctx, s, i);
+  gustLeaves(ctx, s);
   bottomBar(ctx, s, t);
   ctx.restore();
 }
@@ -291,23 +323,23 @@ function selectCell(ctx, n, menu) {
     def = LEVELS[n - 1];
   ctx.fillStyle = locked ? '#16282a' : n < menu.unlocked ? '#375c45' : '#4b6e5a';
   ctx.fillRect(q.x, q.y, q.w, q.h);
-  drawPixelText(ctx, String(n), q.x + 8, q.y + 10, locked ? '#5d6f69' : CREAM, 16);
+  drawPixelText(ctx, String(n), q.x + 18, q.y + 8, locked ? '#5d6f69' : CREAM, 16, 'center');
   if (locked) {
     ctx.fillStyle = '#5d6f69';
-    ctx.fillRect(q.x + 56, q.y + 18, 14, 11);
-    ctx.fillRect(q.x + 59, q.y + 11, 2, 8);
-    ctx.fillRect(q.x + 65, q.y + 11, 2, 8);
-    ctx.fillRect(q.x + 59, q.y + 10, 8, 2);
+    ctx.fillRect(q.x + 48, q.y + 15, 14, 11);
+    ctx.fillRect(q.x + 51, q.y + 8, 2, 8);
+    ctx.fillRect(q.x + 57, q.y + 8, 2, 8);
+    ctx.fillRect(q.x + 51, q.y + 7, 8, 2);
   } else {
     pixelSprite(
       ctx,
       ICONS[{ pairs: 0, route: 1, triples: 4, echo: 5 }[def.rule]],
-      q.x + 52,
-      q.y + 6,
+      q.x + 42,
+      q.y + 4,
       3,
       PALETTE,
     );
-    if (n < menu.unlocked) mark(ctx, 'check', q.x + 34, q.y + 28, 4);
+    if (n < menu.unlocked) mark(ctx, 'check', q.x + 30, q.y + 24, 4);
   }
   if (n === menu.cursor) {
     ctx.strokeStyle = GOLD;
@@ -322,7 +354,7 @@ export function drawSelect(ctx, env, menu) {
   drawPixelText(ctx, t('CHOOSE A CLEARING', '选择空地'), 240, 10, '#eddbad', 13, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) selectCell(ctx, n, menu);
   const def = LEVELS[menu.cursor - 1],
-    top = menuCell(LEVEL_COUNT).y + 50;
+    top = menuCell(LEVEL_COUNT).y + 46;
   drawPixelText(
     ctx,
     `${menu.cursor}. ${t(def.name.en, def.name.zh)}`,

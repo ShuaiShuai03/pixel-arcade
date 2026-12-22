@@ -2,11 +2,12 @@ import {
   RULES,
   DIRS,
   ARROWS,
-  TILE_TYPES,
   canTurn,
   analyze,
   networkAt,
   solve,
+  pressTile,
+  pressesTo,
 } from './circuit-weaver-engine.js';
 import { BOARDS, BOARD_COUNT } from './circuit-weaver-boards.js';
 import { drawGame, layoutOf, menuLayout } from './circuit-weaver-draw.js';
@@ -23,6 +24,10 @@ export {
   solve,
   probe,
   masksOf,
+  pressTile,
+  pressesTo,
+  linkPeriod,
+  GEARS,
 } from './circuit-weaver-engine.js';
 export { BOARDS, BOARD_COUNT } from './circuit-weaver-boards.js';
 export { layoutOf, menuLayout } from './circuit-weaver-draw.js';
@@ -37,8 +42,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `Rotate etched copper tiles until every lamp glows at its own voltage. Two neighbouring tiles only connect when BOTH show a port on the shared edge, so a bend that points at a wall or a gap is an open end. Different voltages that meet make a SHORT, and a short blocks the win. Bridges let two tracks cross without touching, locked tiles will not turn, and some boards give a limited number of turns before a fuse blows (three fuses per run). Arrows move the cursor, Space rotates, X inspects a network, Z undoes; on a phone tap a tile to select it and tap again to turn it. The first ${R.hintFreeBoards} boards highlight the next move for you; after that the goal is yours to work out, and the H key (or the Hint button) shows the next move for ${R.hintPenalty} points each time, one move per hint. Wire up all boards; progress is saved.`,
-    zh: `转动蚀刻的铜线块，让每盏灯都以自己的电压亮起。相邻两块只有在公共边上两边都有接口时才会连通，所以对着墙或空格的弯头只是断头。不同电压相遇会造成短路，短路时无法通关。桥接块能让两条线交叉而不相连，锁定的块无法转动，有些电路板限制转动次数，用完会烧断保险丝（每局三根）。方向键移动光标，空格转动，X 检查线网，Z 撤销；手机上点一下选中块，再点一下转动。前 ${R.hintFreeBoards} 块电路板会高亮下一步；之后要靠自己思考，按 H 键（或点“提示”按钮）每次花 ${R.hintPenalty} 分显示一步，一次只提示一步。完成所有电路板，进度会被保存。`,
+    en: `Rotate etched copper tiles until every lamp glows at its own voltage. Two neighbouring tiles only connect when BOTH show a port on the shared edge, so a bend that points at a wall or a gap is an open end. Different voltages that meet make a SHORT, and a short blocks the win. Bridges let two tracks cross without touching, locked tiles will not turn, and from board 25 tiles that carry the same coloured cog sit on one gear: turning one turns them all, so the wiring that looks obvious may be out of reach. Some boards give a limited number of turns before a fuse blows (three fuses per run). Arrows move the cursor, Space rotates, X inspects a network, Z undoes; on a phone tap a tile to select it and tap again to turn it. The first ${R.hintFreeBoards} boards highlight the next move for you; after that the goal is yours to work out, and the H key (or the Hint button) shows the next move for ${R.hintPenalty} points each time, one move per hint. Wire up all boards; progress is saved.`,
+    zh: `转动蚀刻的铜线块，让每盏灯都以自己的电压亮起。相邻两块只有在公共边上两边都有接口时才会连通，所以对着墙或空格的弯头只是断头。不同电压相遇会造成短路，短路时无法通关。桥接块能让两条线交叉而不相连，锁定的块无法转动；从第 25 块电路板起，带同色齿轮的块装在同一个齿轮上，转一个就会一起转，看似显然的接法可能根本转不出来。有些电路板限制转动次数，用完会烧断保险丝（每局三根）。方向键移动光标，空格转动，X 检查线网，Z 撤销；手机上点一下选中块，再点一下转动。前 ${R.hintFreeBoards} 块电路板会高亮下一步；之后要靠自己思考，按 H 键（或点“提示”按钮）每次花 ${R.hintPenalty} 分显示一步，一次只提示一步。完成所有电路板，进度会被保存。`,
   },
   keys: [
     { label: { en: 'Move the cursor', zh: '移动光标' }, keys: 'Arrows / WASD' },
@@ -135,9 +140,9 @@ export function adviceFor(board, rots, cursor, left, canUndo, plan = solve(board
     };
   const need = [];
   board.cells.forEach((cell, i) => {
-    const period = TILE_TYPES[cell.type].period;
-    const count = (plan.target[i] - rots[i] + period) % period;
-    if (canTurn(cell) && count > 0) need.push({ i, count });
+    if (!canTurn(cell)) return;
+    const count = pressesTo(board, rots, plan.target, i);
+    if (count > 0) need.push({ i, count });
   });
   if (!need.length) return { id: 'done', en: 'Wiring is complete', zh: '接线已完成', hint: null };
   const dist = (n) =>
@@ -314,9 +319,7 @@ function turnTile(s, emit) {
   }
   s.undo.push({ rots: s.rots, moves: s.moves, cursor: { ...s.cursor } });
   if (s.undo.length > R.undoLimit) s.undo.shift();
-  const rots = s.rots.slice();
-  rots[i] = (rots[i] + 1) % TILE_TYPES[cell.type].period;
-  s.rots = rots;
+  s.rots = pressTile(s.board, s.rots, i);
   s.moves++;
   s.hintOn = false;
   s.stats.turns++;
@@ -382,7 +385,8 @@ function finishBoard(s, emit) {
     R.maxScore,
   );
   s.stats.cleared++;
-  saveUnlocked(s.progress, Math.min(BOARD_COUNT, s.level + 2));
+  // A finished campaign stores one past the last board (reads clamp), so boards added later open.
+  saveUnlocked(s.progress, s.level + 2);
   if (s.level === BOARD_COUNT - 1) {
     s.phase = 'won';
     return;
@@ -608,6 +612,7 @@ export function snapshotOf(s) {
       type: cell.type,
       rot: s.rots[k],
       locked: Boolean(cell.locked),
+      gear: cell.gear ?? null,
       mask: an.mask[k],
       volt: cell.volt ?? null,
     })),

@@ -22,6 +22,10 @@ Invalid elapsed time leaves the run unchanged, opposing lane inputs cancel, and 
 
 Save arithmetic saturates at the storage type's limit rather than wrapping, including cumulative mission progress, run banking and revive affordability. The save format and upstream attribution remain unchanged. See the [batch 7 evidence](quality/batch-07/ACCEPTANCE.md) for final tests, reviewed hashes and browser limitations.
 
+## Expansion batch 17: clean-clear streak
+
+Every hazard the runner clears in its own lane (a barrier jumped, a sign rolled under, a train run across) adds one to a streak and pays a bonus of the streak length, capped at 10, times the current multiplier. The runner must be in the hazard's lane at both ends of the step; ramps, full blocks, smashed obstacles and anything passed while gliding do not count. A stumble, a crash or a crash absorbed by a hoverboard ends the streak. The HUD shows `STREAK Xn` (连续 Xn) beside the multiplier from three clears, every tenth clear earns a toast, and the game-over panel shows this run's best and the saved best. The save gains an optional `streak=` line; older saves load with 0. On seeded 4000-metre autopilot runs the best streak reaches at least 10. Evidence: [batch 17](quality/expansion/batch-17/ACCEPTANCE.md).
+
 ## Build
 
 Install Rust 1.88+ and the browser target, then run from the arcade root:
@@ -52,6 +56,6 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo clippy --locked --target wasm32-unknown-unknown -- -D warnings
 ```
 
-The fifteen JavaScript tests cover UTF-8 saves, storage denial, language selection, invalid/oversized memory requests, linking the actual shipped WebAssembly against every shipped JavaScript import, live language synchronization, focus loss, and native/fallback fullscreen controls, and exact source/artifact provenance. The 100 Rust tests cover movement, collisions, scoring, power-ups, revives, save parsing, translation glyph coverage, procedural track safety and long autopilot runs. These commands pass on the batch 7 refined source.
+The fifteen JavaScript tests cover UTF-8 saves, storage denial, language selection, invalid/oversized memory requests, linking the actual shipped WebAssembly against every shipped JavaScript import, live language synchronization, focus loss, and native/fallback fullscreen controls, and exact source/artifact provenance. The 105 Rust tests cover movement, collisions, scoring, clean-clear streaks, power-ups, revives, save parsing, translation glyph coverage, procedural track safety and long autopilot runs. These commands pass on the batch 7 refined source.
 
 Browser acceptance additionally exercised the actual WebGL page: load the title, begin a run, move/jump/roll, pause/resume/restart, inspect Chinese text, save/reload settings, and use the touch controls at a narrow viewport. The final browser run reached 277 metres and verified train roofs, spring shoes, legal loss, and saved best score, coins, language and audio settings. The compact landscape layout keeps movement and action controls beside the game at short viewport heights; portrait remains letterboxed. See the batch 7 browser record for evidence and limits. Native unit tests and successful WASM instantiation alone do not prove browser rendering or audible quality.

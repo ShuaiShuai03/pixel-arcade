@@ -27,7 +27,7 @@ export const RULES = Object.freeze({
   clearScore: 100,
   extraMovePenalty: 8,
   minRoomScore: 20,
-  menuCols: 6,
+  menuCols: 7,
   hintFreeRooms: 5, // rooms 1 to 5 always show the next move; later rooms need the H key
   hintPenalty: 12, // score taken for each hint asked for in a room
   undoGrace: 3, // seconds to undo after the last affordable turn leaves the room unsolved
@@ -37,13 +37,15 @@ const STEP = R.step;
 const CELL = R.cell;
 const GRID_TOP = 44;
 const GRID_AREA_H = 248;
-const MENU = Object.freeze({ x: 48, y: 74, w: 64, h: 44 });
+export const MENU = Object.freeze({ x: 30, y: 58, w: 60, h: 42 });
 
 // --- Room authoring -------------------------------------------------------------------------
 // Legend: # wall, . floor, > v < ^ laser emitter (the arrow is the way it fires),
 // / \ rotatable mirror, a b locked mirror (/ and \), s t rotatable splitter (/ and \),
 // c d locked splitter (/ and \), 1-9 sensors, X crystal that must stay dark,
-// = closed shutter, _ open shutter. A splitter passes the beam on AND reflects a second beam.
+// = closed shutter, _ open shutter, B blue filter, G gold filter. A splitter passes the beam on AND
+// reflects a second beam. A filter tints a plain beam its own colour and stops a beam of the other
+// colour; a room's `colors` map makes some sensors register only a beam of their colour.
 const SIMPLE = {
   '#': { k: 'wall' },
   '.': { k: 'floor' },
@@ -58,9 +60,18 @@ const SIMPLE = {
   X: { k: 'crystal' },
   '=': { k: 'shutter', open: 0 },
   _: { k: 'shutter', open: 1 },
+  B: { k: 'filter', c: 1 },
+  G: { k: 'filter', c: 2 },
 };
 const EMITTER_CHARS = '>v<^';
 const MIRROR_CHARS = { mirror: ['/', '\\', 'a', 'b'], splitter: ['s', 't', 'c', 'd'] };
+// Beam colours: 0 the plain laser, 1 blue, 2 gold.
+const FILTER_CHARS = ['', 'B', 'G'];
+export const COLOR_NAMES = Object.freeze([
+  Object.freeze(['plain', '原色']),
+  Object.freeze(['blue', '蓝']),
+  Object.freeze(['gold', '金']),
+]);
 
 function cellFor(ch) {
   if (SIMPLE[ch]) return { ...SIMPLE[ch] };
@@ -97,6 +108,13 @@ export function parseRoom(def) {
   for (let n = 1; n <= sensors; n++)
     if (!cells.some((c) => c.k === 'sensor' && c.n === n))
       throw new Error(`Room ${def.name[0]} lacks sensor ${n}`);
+  const sensorColor = Array(sensors).fill(0);
+  for (const [n, ch] of Object.entries(def.colors ?? {})) {
+    const c = FILTER_CHARS.indexOf(ch);
+    if (c < 1 || !(Number(n) >= 1 && Number(n) <= sensors))
+      throw new Error(`Room ${def.name[0]} has a bad sensor colour ${n}:${ch}`);
+    sensorColor[Number(n) - 1] = c;
+  }
   return {
     name: { en: def.name[0], zh: def.name[1] },
     tip: { en: def.tip[0], zh: def.tip[1] },
@@ -109,6 +127,7 @@ export function parseRoom(def) {
     toggleOf,
     ordered: Boolean(def.ordered),
     budget: def.budget ?? null,
+    sensorColor,
   };
 }
 
@@ -126,6 +145,7 @@ export function rowsAt(room, bits) {
       else if (c.k === 'shutter') line += c.open ^ flip ? '_' : '=';
       else if (c.k === 'emitter') line += EMITTER_CHARS[c.d];
       else if (c.k === 'sensor') line += String(c.n);
+      else if (c.k === 'filter') line += FILTER_CHARS[c.c];
       else line += c.k === 'wall' ? '#' : c.k === 'crystal' ? 'X' : '.';
     }
     out.push(line);
@@ -137,7 +157,10 @@ export function rowsAt(room, bits) {
 // All beams advance one cell per tick, so a split beam races down both branches together. A
 // beam state is (cell, direction, sensor progress); meeting a state twice means a loop and that
 // branch ends. In an ordered room a sensor only registers when the beam that reaches it has
-// already passed every lower-numbered sensor.
+// already passed every lower-numbered sensor. A beam also carries its colour (see FILTER_CHARS):
+// a filter tints a plain beam, passes its own colour and stops the other one, and a coloured
+// sensor registers only a beam of its colour. Every step records the colour it leaves with (c)
+// and the colour it arrived with (cin).
 export function traceBeam(room, bits) {
   const { w, h, cells } = room;
   const steps = [];
@@ -147,8 +170,8 @@ export function traceBeam(room, bits) {
   let looped = false;
   let frontier = [];
   for (const e of room.emitters) {
-    steps.push({ x: e.x, y: e.y, din: -1, outs: [e.d], t: 0 });
-    frontier.push({ x: e.x, y: e.y, d: e.d, p: 0 });
+    steps.push({ x: e.x, y: e.y, din: -1, outs: [e.d], t: 0, cin: 0, c: 0 });
+    frontier.push({ x: e.x, y: e.y, d: e.d, p: 0, c: 0 });
   }
   let t = 0;
   while (frontier.length) {
@@ -163,18 +186,24 @@ export function traceBeam(room, bits) {
       const flip = room.toggleOf[i] >= 0 ? (bits >> room.toggleOf[i]) & 1 : 0;
       if (c.k === 'wall' || c.k === 'emitter' || (c.k === 'shutter' && !(c.open ^ flip))) continue;
       if (c.k === 'crystal') {
-        steps.push({ x, y, din: f.d, outs: [], t });
+        steps.push({ x, y, din: f.d, outs: [], t, cin: f.c, c: f.c });
         crystals.push({ x, y, t });
         continue;
       }
-      const key = (i * 4 + f.d) * 10 + f.p;
+      if (c.k === 'filter' && f.c !== 0 && f.c !== c.c) {
+        steps.push({ x, y, din: f.d, outs: [], t, cin: f.c, c: f.c });
+        continue;
+      }
+      const key = ((i * 4 + f.d) * 10 + f.p) * 3 + f.c;
       if (seen.has(key)) {
         looped = true;
         continue;
       }
       seen.add(key);
       let p = f.p;
-      if (c.k === 'sensor' && (!room.ordered || c.n <= p + 1)) {
+      const color = c.k === 'filter' ? c.c : f.c;
+      const tone = c.k === 'sensor' ? room.sensorColor[c.n - 1] : 0;
+      if (c.k === 'sensor' && (!tone || tone === f.c) && (!room.ordered || c.n <= p + 1)) {
         if (lit[c.n - 1] < 0) lit[c.n - 1] = t;
         if (room.ordered) p = Math.max(p, c.n);
       }
@@ -182,8 +211,8 @@ export function traceBeam(room, bits) {
       let outs = [f.d];
       if (c.k === 'mirror') outs = [turned];
       if (c.k === 'splitter') outs = [f.d, turned];
-      steps.push({ x, y, din: f.d, outs, t });
-      for (const d of outs) next.push({ x, y, d, p });
+      steps.push({ x, y, din: f.d, outs, t, cin: f.c, c: color });
+      for (const d of outs) next.push({ x, y, d, p, c: color });
     }
     frontier = next;
   }
@@ -288,8 +317,15 @@ export function goalLine(room) {
   let en = room.ordered ? `Light 1-${n} in order` : `Light all ${n} sensors`;
   let zh = room.ordered ? `按顺序点亮 1-${n}` : `点亮全部 ${n} 个传感器`;
   if (n === 1) [en, zh] = ['Light the sensor', '点亮传感器'];
+  // Coloured rooms say so in the goal; the crystal warning gets shorter to keep the line on screen.
+  const tinted = room.sensorColor.some(Boolean);
+  if (tinted && n === 1) {
+    const [cen, czh] = COLOR_NAMES[room.sensorColor[0]];
+    [en, zh] = [`Light the sensor ${cen}`, `用${czh}光点亮传感器`];
+  } else if (tinted && room.ordered) [en, zh] = [`${en} by colour`, `按顺序、按颜色点亮 1-${n}`];
+  else if (tinted) [en, zh] = [`Light all ${n} by colour`, `按颜色点亮全部 ${n} 个`];
   if (room.cells.some((c) => c.k === 'crystal')) {
-    en += ', keep crystals dark';
+    en += tinted ? ', no crystals' : ', keep crystals dark';
     zh += '，别照亮水晶';
   }
   return [`${en}  [H] hint -${R.hintPenalty}`, `${zh}  [H] 提示 -${R.hintPenalty}`];
@@ -313,8 +349,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `A laser fires across a dark optical bench. Move the cursor over a mirror and turn it so the beam bends, bounces and lights every numbered sensor. Walls and closed shutters stop the beam, splitters send out a second beam, crystals must stay dark, and some rooms light sensors only in number order or allow a limited number of turns. Undo freely. The first ${R.hintFreeRooms} rooms glow the next move for you; after that the goal is yours to work out, and the H key buys a hint for ${R.hintPenalty} points. Spend your last turn on a bad board and you still get a few seconds to undo. Clear all ${ROOM_COUNT} rooms; progress is saved.`,
-    zh: `一束激光射过漆黑的光学实验台。把光标移到镜子上并转动它，让光束拐弯、反射，点亮每一个编号传感器。墙和关闭的光闸会挡住光束，分光镜会分出第二束光，水晶必须保持黑暗；有些房间要求按编号顺序点亮，或限制转动次数。可以随时撤销。前 ${R.hintFreeRooms} 个房间会用发光提示告诉你下一步；之后要靠自己思考，按 H 键可花 ${R.hintPenalty} 分换一次提示。用掉最后一次转动后若局面不对，还有几秒钟可以撤销。完成全部 ${ROOM_COUNT} 个房间，进度会被保存。`,
+    en: `A laser fires across a dark optical bench. Move the cursor over a mirror and turn it so the beam bends, bounces and lights every numbered sensor. Walls and closed shutters stop the beam, splitters send out a second beam, crystals must stay dark, and some rooms light sensors only in number order or allow a limited number of turns. From room 23 colour filters tint the beam blue or gold: a filter stops light of the other colour, and a sensor with a coloured ring registers only its own colour. Undo freely. The first ${R.hintFreeRooms} rooms glow the next move for you; after that the goal is yours to work out, and the H key buys a hint for ${R.hintPenalty} points. Spend your last turn on a bad board and you still get a few seconds to undo. Clear all ${ROOM_COUNT} rooms; progress is saved.`,
+    zh: `一束激光射过漆黑的光学实验台。把光标移到镜子上并转动它，让光束拐弯、反射，点亮每一个编号传感器。墙和关闭的光闸会挡住光束，分光镜会分出第二束光，水晶必须保持黑暗；有些房间要求按编号顺序点亮，或限制转动次数。从第 23 间起，彩色滤镜会把光束染成蓝色或金色：滤镜挡住另一种颜色的光，带彩色外圈的传感器只认自己颜色的光。可以随时撤销。前 ${R.hintFreeRooms} 个房间会用发光提示告诉你下一步；之后要靠自己思考，按 H 键可花 ${R.hintPenalty} 分换一次提示。用掉最后一次转动后若局面不对，还有几秒钟可以撤销。完成全部 ${ROOM_COUNT} 个房间，进度会被保存。`,
   },
   keys: [
     { label: { en: 'Move the cursor', zh: '移动光标' }, keys: 'Arrows / WASD' },
@@ -504,7 +540,8 @@ function clearRoom(s, env) {
   const extra = Math.max(0, s.moves - solveRoom(s.room).optimal);
   const cost = R.extraMovePenalty * extra + R.hintPenalty * s.roomHints;
   s.score += Math.max(R.minRoomScore, R.clearScore - cost);
-  saveUnlocked(s.progress, Math.min(ROOM_COUNT, s.index + 2));
+  // A finished bench stores ROOM_COUNT + 1 (reads clamp), so a later expansion opens its first new room.
+  saveUnlocked(s.progress, s.index + 2);
   s.cleared = true;
   env.sound('win');
   if (s.index + 1 >= ROOM_COUNT) {
@@ -753,6 +790,12 @@ const C = {
   dim: '#7d8db8',
   beam: '#ff5873',
   beamCore: '#ffd4dc',
+  // the beam, its core and a dark edge for each beam colour: plain, blue, gold
+  tint: [
+    ['#ff5873', '#ffd4dc', '#8a2a3c'],
+    ['#4fb4ff', '#d8f0ff', '#1f4f8a'],
+    ['#ffc23a', '#fff1c4', '#8a6414'],
+  ],
   mirror: '#bfeaff',
   mirrorEdge: '#4f9bff',
   split: '#e0b0ff',
@@ -765,7 +808,8 @@ const rect = (ctx, x, y, w, h, color) => {
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 };
 
-function drawSegment(ctx, x1, y1, x2, y2) {
+function drawSegment(ctx, x1, y1, x2, y2, tone = 0) {
+  const [beam, core] = C.tint[tone];
   const x = Math.min(x1, x2);
   const y = Math.min(y1, y2);
   const w = Math.abs(x2 - x1);
@@ -773,10 +817,10 @@ function drawSegment(ctx, x1, y1, x2, y2) {
   const horizontal = w >= h;
   const wide = (th) => (horizontal ? [x, y - th / 2, w, th] : [x - th / 2, y, th, h]);
   ctx.globalAlpha = 0.35;
-  rect(ctx, ...wide(10), C.beam);
+  rect(ctx, ...wide(10), beam);
   ctx.globalAlpha = 1;
-  rect(ctx, ...wide(4), C.beam);
-  rect(ctx, ...wide(2), C.beamCore);
+  rect(ctx, ...wide(4), beam);
+  rect(ctx, ...wide(2), core);
 }
 
 function drawBeam(ctx, s) {
@@ -791,11 +835,11 @@ function drawBeam(ctx, s) {
       const f = Math.min(1, q * 2);
       const ex = cx - DX[step.din] * half;
       const ey = cy - DY[step.din] * half;
-      drawSegment(ctx, ex, ey, ex + (cx - ex) * f, ey + (cy - ey) * f);
+      drawSegment(ctx, ex, ey, ex + (cx - ex) * f, ey + (cy - ey) * f, step.cin);
     }
     const g = Math.max(0, q * 2 - 1);
     for (const d of step.outs)
-      drawSegment(ctx, cx, cy, cx + DX[d] * half * g, cy + DY[d] * half * g);
+      drawSegment(ctx, cx, cy, cx + DX[d] * half * g, cy + DY[d] * half * g, step.c);
   }
 }
 
@@ -840,9 +884,21 @@ function drawCell(ctx, s, i, x, y) {
       ])
         rect(ctx, x + bx, y + by, 4, 4, '#98a3c4');
     else rect(ctx, x + 16, y + 16, 4, 4, '#ffffff');
+  } else if (c.k === 'filter') {
+    // a pane of tinted glass in a dark frame, with a pale glint
+    const [beam, core, edge] = C.tint[c.c];
+    rect(ctx, x + 4, y + 4, CELL - 8, CELL - 8, edge);
+    ctx.globalAlpha = 0.75;
+    rect(ctx, x + 7, y + 7, CELL - 14, CELL - 14, beam);
+    ctx.globalAlpha = 1;
+    rect(ctx, x + 10, y + 10, 3, CELL - 20, core);
+    rect(ctx, x + 15, y + 10, 2, 6, core);
   } else if (c.k === 'sensor') {
     const k = c.n - 1;
     const shown = s.trace.lit[k] >= 0 && s.tr >= s.trace.lit[k];
+    const tone = s.room.sensorColor[k];
+    // a coloured sensor wears a ring of its colour, so its demand shows lit or dark
+    if (tone) rect(ctx, x + 2, y + 2, CELL - 4, CELL - 4, C.tint[tone][0]);
     rect(ctx, x + 6, y + 6, CELL - 12, CELL - 12, shown ? '#1c7a4a' : '#2a3556');
     rect(ctx, x + 9, y + 9, CELL - 18, CELL - 18, shown ? C.lit : '#10172c');
     text(ctx, String(c.n), x + CELL / 2, y + 11, shown ? '#06281a' : C.dim, 13, 'center');
@@ -924,7 +980,7 @@ function drawMenu(ctx, s, lang) {
       ctx,
       lang === 'zh' ? '挂锁：先通关前面的房间' : 'Padlock: clear earlier rooms to open it',
       240,
-      262,
+      276,
       C.dim,
       10,
       'center',
@@ -985,7 +1041,7 @@ function drawPlay(ctx, s, lang) {
   // Items that sit on the beam are redrawn so the beam looks like it passes through them.
   for (let i = 0; i < s.room.cells.length; i++) {
     const k = s.room.cells[i].k;
-    if (k === 'mirror' || k === 'splitter' || k === 'sensor' || k === 'emitter')
+    if (k === 'mirror' || k === 'splitter' || k === 'sensor' || k === 'emitter' || k === 'filter')
       drawCell(ctx, s, i, o.x + (i % s.room.w) * CELL, o.y + Math.floor(i / s.room.w) * CELL);
   }
   for (const p of s.sparks) rect(ctx, p.x, p.y, 3, 3, p.color);

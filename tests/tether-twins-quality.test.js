@@ -136,14 +136,15 @@ const mechanics = (room) => {
   if (room.pulse) list.push('strobe');
   if (/x/.test(room.map.join(''))) list.push('strips');
   if (room.len < 260) list.push('leash');
+  if (/[<>^v]/.test(room.map.join(''))) list.push('flap');
   return list;
 };
 
 const width = (text, px = 14) =>
   [...text].reduce((n, ch) => n + (/[一-鿿]/.test(ch) ? px : px * 0.6), 0);
 
-test('twenty distinct, frozen, data-driven rooms with bilingual tips that fit the canvas', () => {
-  assert.ok(ROOM_COUNT >= 20);
+test('thirty distinct, frozen, data-driven rooms with bilingual tips that fit the canvas', () => {
+  assert.equal(ROOM_COUNT, 30);
   assert.equal(ROOMS.length, ROOM_COUNT);
   const isFrozen = (v) =>
     !v || typeof v !== 'object' || (Object.isFrozen(v) && Object.values(v).every(isFrozen));
@@ -183,6 +184,37 @@ test('twenty distinct, frozen, data-driven rooms with bilingual tips that fit th
   needs(16, 'relay');
   needs(18, 'leash');
   for (const i of [6, 8, 10, 11, 13, 15, 16, 18, 19, 20]) needs(i, 'strobe');
+  // Rooms 21-30 add one-way flaps, and only they have them.
+  for (let i = 1; i <= ROOM_COUNT; i++)
+    assert.equal(mechanics(ROOMS[i - 1]).includes('flap'), i > 20, `room ${i} flaps`);
+  needs(23, 'strobe');
+  needs(24, 'leash');
+  needs(25, 'plate');
+  needs(26, 'relay');
+  needs(27, 'pit');
+  needs(28, 'strips');
+  for (const i of [21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+    assert.match(ROOMS[i - 1].tip.en, /flap/i, `room ${i} tip names the flap`);
+});
+
+test('the flap rooms teach flaps alone, remix them with one old idea each, then master them together', () => {
+  // a pit is a ringed plate, so it counts as one idea
+  const ideas = (m) => (m.includes('pit') ? m.filter((x) => x !== 'plate') : m);
+  const flapRooms = ROOMS.slice(20).map((r) => ideas(mechanics(r)));
+  assert.deepEqual(flapRooms[0], ['flap']);
+  assert.deepEqual(flapRooms[1], ['flap']);
+  const remixed = new Set();
+  for (let i = 2; i < 7; i++) {
+    assert.equal(flapRooms[i].length, 2, `room ${i + 21} adds one old idea to the flaps`);
+    remixed.add(flapRooms[i].find((m) => m !== 'flap'));
+  }
+  assert.equal(remixed.size, 5, 'each remix brings back a different idea');
+  for (let i = 7; i < 10; i++) assert.ok(flapRooms[i].length >= 3, `room ${i + 21} masters`);
+  // the finale combines the flap with plates, relays, strobes and static strips
+  for (const m of ['flap', 'plate', 'relay', 'strobe', 'strips'])
+    assert.ok(mechanics(ROOMS[29]).includes(m), `finale ${m}`);
+  const steps = ROOMS.map((r) => r.steps.length);
+  assert.ok(steps[29] >= Math.max(...steps.slice(20, 29)), 'the finale is the longest flap room');
 });
 
 test('the curve teaches one idea at a time, combines them, then masters them together', () => {
@@ -247,7 +279,7 @@ test('short-cable rooms really need both robots: the partner start is out of rea
   const spool = (r) => r.len;
   const pad = (r, k) => [r.pads[k * 2] * TILE + 12, 26 + r.pads[k * 2 + 1] * TILE + 12];
   const start = (r, k) => [r.start[k * 2] * TILE + 12, 26 + r.start[k * 2 + 1] * TILE + 12];
-  for (const i of [2, 14, 18]) {
+  for (const i of [2, 14, 18, 24]) {
     const r = ROOMS[i - 1];
     for (const k of [0, 1]) {
       const [px, py] = pad(r, k);
@@ -304,6 +336,12 @@ test('the late rooms cost the slow bot more zaps and more time than the early an
   assert.ok(mean(15, 20, 'zaps') > mean(8, 14, 'zaps'), 'mastery zaps more than the middle');
   assert.ok(mean(15, 20, 'zaps') > mean(1, 7, 'zaps'));
   assert.ok(mean(15, 20, 'time') > mean(1, 7, 'time') * 1.2, 'mastery takes longer than teaching');
+  // the flap rooms follow the same curve
+  assert.ok(
+    mean(28, 30, 'zaps') > mean(21, 22, 'zaps'),
+    'flap mastery zaps more than flap teaching',
+  );
+  assert.ok(mean(28, 30, 'time') > mean(21, 22, 'time') * 1.5, 'flap mastery takes longer');
 });
 
 test('co-op: two players on their own keys clear the whole campaign, once', () => {
@@ -580,6 +618,22 @@ test('a broken or hostile progress store never stops the game and is clamped', (
   assert.equal(g.getState().unlocked, 2, 'in-memory progress still moves forward');
 });
 
+test('an old save that cleared all twenty rooms continues on room 20, one step from the flaps', () => {
+  const h = harness();
+  h.env.progress = { unlocked: () => 20, unlock() {} };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 20);
+  assert.equal(g.getState().completed, false);
+  const done = harness();
+  done.env.progress = { unlocked: () => ROOM_COUNT + 1, unlock() {} };
+  const finished = createGame(done.env);
+  assert.equal(finished.getState().unlocked, ROOM_COUNT);
+  assert.equal(finished.getState().completed, true);
+  assert.equal(finished.getState().menu.cursor, ROOM_COUNT);
+  finished.update(1 / 60, input([], ['Space']));
+  assert.equal(finished.getState().room, ROOM_COUNT);
+});
+
 test('clearing a room unlocks the next one, and the select lets the player continue there', () => {
   const { st, store } = pilotRun(5, 60, { seconds: 90, stop: true });
   assert.equal(st.room >= 6, true);
@@ -598,10 +652,10 @@ test('clearing a room unlocks the next one, and the select lets the player conti
   g.update(1 / 60, input([], ['ArrowUp']));
   assert.equal(g.getState().menu.cursor, 1);
   assert.ok(fresh.sounds.includes('move'));
-  g.update(1 / 60, input([], [], { x: 11 + 4 * (86 + 8) + 5, y: 30, clicked: true }));
+  g.update(1 / 60, input([], [], { x: menuCell(5).x + 5, y: menuCell(5).y + 2, clicked: true }));
   assert.equal(g.getState().menu.cursor, 1, 'tapping a locked room is refused');
   assert.ok(fresh.sounds.includes('hit'));
-  g.update(1 / 60, input([], [], { x: 11 + 1 * (86 + 8) + 5, y: 30, clicked: true }));
+  g.update(1 / 60, input([], [], { x: menuCell(2).x + 5, y: menuCell(2).y + 2, clicked: true }));
   assert.equal(g.getState().menu, null, 'tapping an unlocked room starts it');
   assert.equal(g.getState().room, 2);
   assert.equal(g.getState().cells, 3);
@@ -615,7 +669,11 @@ test('wins and losses end exactly once with an English or Chinese message and th
     assert.equal(win.h.ends[0].won, true);
     assert.equal(win.h.ends[0].message, END_TEXT.won[lang === 'en' ? 0 : 1]);
     assert.equal(win.h.ends[0].score, win.st.score);
-    assert.match(win.h.ends[0].message, lang === 'en' ? /twenty rooms/ : /二十个房间/);
+    assert.match(win.h.ends[0].message, lang === 'en' ? /thirty rooms/ : /三十个房间/);
+    // a finished campaign stores one past the last room, so a later expansion opens its first new room
+    assert.equal(win.store.unlocks.at(-1), ROOM_COUNT + 1);
+    assert.equal(win.st.completed, true);
+    assert.equal(win.st.unlocked, ROOM_COUNT);
     const frozen = JSON.stringify(win.g.getState());
     for (let i = 0; i < 200; i++) win.g.update(1 / 60, input(['KeyD', 'KeyF'], ['KeyX', 'Space']));
     assert.equal(JSON.stringify(win.g.getState()), frozen);
@@ -663,8 +721,12 @@ test('touch buttons and the room select cover every action in both layouts', () 
   for (const c of [...meta.touchControls, ...meta.multiplayerTouchControls]) {
     assert.ok(c.label.en && c.label.zh && !['Escape', 'KeyP', 'KeyR'].includes(c.code));
   }
-  assert.ok(MENU_COLUMNS * 4 >= ROOM_COUNT);
-  assert.equal(menuCell(1).x, 11);
+  assert.ok(MENU_COLUMNS * 5 >= ROOM_COUNT);
+  assert.equal(menuCell(1).x, 9);
+  for (let n = 1; n <= ROOM_COUNT; n++) {
+    const c = menuCell(n);
+    assert.ok(c.x >= 0 && c.x + c.w <= 480 && c.y + c.h <= 236, `cell ${n} fits above the caption`);
+  }
   // X (a touch button) starts the highlighted room from the select.
   const h = harness();
   h.env.progress = { unlocked: () => 4, unlock() {} };

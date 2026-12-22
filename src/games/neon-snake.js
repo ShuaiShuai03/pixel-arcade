@@ -30,8 +30,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `Clear ${LEVEL_COUNT} snake gardens, from an open meadow to a gated, tunnelled grand garden. Each level gives you time to read its tip. Ruin gates swap every few moves and stay open while occupied; underpasses are ordinary connected cells. Hold Space for Focus; release to recharge. C toggles Calm pace. Cleared levels unlock a level select.`,
-    zh: `通关${LEVEL_COUNT}座贪吃蛇花园，从开阔草地一直到有闸门和隧道的盛大花园。每关开始前有时间阅读提示。遗迹闸门每隔数步交替，身体占用时保持打开；地下通道由连续格子组成。按住空格消耗专注减速，松开恢复；C切换舒缓速度。通关后可在关卡选择中继续。`,
+    en: `Clear ${LEVEL_COUNT} snake gardens, from an open meadow to a gated, tunnelled and portal-linked neon nexus. Each level gives you time to read its tip. Ruin gates swap every few moves and stay open while occupied; underpasses are ordinary connected cells; ringed portal pads send you out of their twin, same heading. Hold Space for Focus; release to recharge. C toggles Calm pace. Cleared levels unlock a level select.`,
+    zh: `通关${LEVEL_COUNT}座贪吃蛇花园，从开阔草地一直到布满闸门、隧道和传送门的霓虹枢纽。每关开始前有时间阅读提示。遗迹闸门每隔数步交替，身体占用时保持打开；地下通道由连续格子组成；带环的传送垫会把你从同色的另一个送出，方向不变。按住空格消耗专注减速，松开恢复；C切换舒缓速度。通关后可在关卡选择中继续。`,
   },
   keys: [
     {

@@ -2,7 +2,7 @@
 import { background, drawPixelText as text } from '../shared/utils.js';
 import { FIELD_COUNT, fieldOf } from './iron-bastion-data.js';
 
-export const MENU = Object.freeze({ x: 48, y: 64, w: 64, h: 38, cols: 6 });
+export const MENU = Object.freeze({ x: 48, y: 56, w: 48, h: 34, cols: 8 });
 const CONFIRM_KEYS = ['Space', 'Enter', 'NumpadEnter'];
 
 export function menuCellAt(px, py) {
@@ -66,14 +66,14 @@ export function drawMenu(ctx, s, env) {
       ctx.fillStyle = '#86bc9a';
       ctx.fillRect(x + 4, y + 4, MENU.w - 8, 3);
     }
-    text(ctx, String(n), x + MENU.w / 2, y + 12, open ? '#f4efd0' : '#4b5b58', 14, 'center');
+    text(ctx, String(n), x + MENU.w / 2, y + 9, open ? '#f4efd0' : '#4b5b58', 14, 'center');
     if (!open) {
       ctx.fillStyle = '#4b5b58';
-      ctx.fillRect(x + MENU.w / 2 - 4, y + MENU.h - 12, 8, 5);
+      ctx.fillRect(x + MENU.w / 2 - 4, y + MENU.h - 10, 8, 4);
     }
   }
   const field = fieldOf(cursor),
-    tipY = MENU.y + 4 * MENU.h + 10;
+    tipY = MENU.y + Math.ceil(FIELD_COUNT / MENU.cols) * MENU.h + 8;
   text(
     ctx,
     `${cursor}. ${env.t(field.name.en, field.name.zh)}`,

@@ -36,7 +36,22 @@ export const COURTS = deepFreeze([
   { floor: ['#2a3040', '#2e3547'], mortar: '#1d222f', wall: '#4a5470', accent: '#8fd08a' },
   { floor: ['#352b31', '#3a2f36'], mortar: '#241b21', wall: '#6a4a55', accent: '#e0553f' },
   { floor: ['#262337', '#2b2840'], mortar: '#181626', wall: '#4d4272', accent: '#ff9a3c' },
+  { floor: ['#24302e', '#283533'], mortar: '#161f1e', wall: '#4b6260', accent: '#7fe0d0' },
 ]);
+
+// A stone pillar standing in the courtyard: base, shaft and capital, drawn over its footprint.
+export function drawStonePillar(ctx, q) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(q.x - q.hw + 3, q.y - q.hh + 4, q.hw * 2, q.hh * 2);
+  ctx.fillStyle = '#5d6a86';
+  ctx.fillRect(q.x - q.hw, q.y - q.hh, q.hw * 2, q.hh * 2);
+  ctx.fillStyle = '#8c97b4';
+  ctx.fillRect(q.x - q.hw + 3, q.y - q.hh - 14, q.hw * 2 - 6, q.hh * 2 + 4);
+  ctx.fillStyle = '#b8c1da';
+  ctx.fillRect(q.x - q.hw - 1, q.y - q.hh - 18, q.hw * 2 + 2, 5);
+  ctx.fillStyle = '#6f7a98';
+  for (const dx of [-5, 0, 5]) ctx.fillRect(q.x + dx - 1, q.y - q.hh - 12, 2, q.hh * 2 + 2);
+}
 const pillar = (ctx, x, y, c, t) => {
   ctx.fillStyle = c.wall;
   ctx.fillRect(x - 7, y - 6, 14, 22);

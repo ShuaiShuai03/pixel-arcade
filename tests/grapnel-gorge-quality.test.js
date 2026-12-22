@@ -12,6 +12,7 @@ import {
   meta,
   routePlan,
 } from '../src/games/grapnel-gorge.js';
+import { REFORM_TIME } from '../src/games/grapnel-gorge-core.js';
 import { MENU_COLUMNS, menuCell, menuTarget, wrapText } from '../src/games/grapnel-gorge-menu.js';
 import { InputState } from '../src/shared/input.js';
 import { harness, input, mockContext, seeded } from './harness.js';
@@ -19,6 +20,8 @@ import { harness, input, mockContext, seeded } from './harness.js';
 const LEVEL_NUMBERS = Array.from({ length: LEVEL_COUNT }, (_, i) => i + 1);
 const TEACHING = LEVEL_NUMBERS.slice(0, 7);
 const MASTERY = LEVEL_NUMBERS.slice(14);
+const CRACKED = LEVELS.slice(20);
+const brittle = (l) => l.anchors.filter((a) => a.brittle);
 const BLIND_LEVELS = LEVEL_NUMBERS.filter((n) => n >= 3);
 const CJK = /[　-〿一-鿿＀-￯]/;
 const CANVAS = { width: 480, height: 320 };
@@ -155,7 +158,8 @@ function climb(
           held.delete('ArrowRight');
           const clear = o.anchors.filter((a) => a.eligible),
             dots = o.landing.at(-1);
-          if (clear.length && !dots?.landing && pl.vy > -30) {
+          // After a cracked anchor crumbles, a player re-hooks at once instead of waiting for the apex.
+          if (clear.length && !dots?.landing && (pl.vy > -30 || o.lastEvent === 'snap')) {
             pressed.add(o.target !== clear[0].id ? 'KeyX' : 'Space');
             if (o.target === clear[0].id) ropeSince = t;
             wait();
@@ -365,7 +369,7 @@ test('the curve teaches first, combines next and ends on mastery routes', () => 
   const mean = (list, f) => list.reduce((s, l) => s + f(l), 0) / list.length;
   const teach = LEVELS.slice(0, 7),
     combine = LEVELS.slice(7, 14),
-    master = LEVELS.slice(14);
+    master = LEVELS.slice(14, 20);
   assert.equal(LEVELS[0].pads.length, 2);
   assert.ok(!moving(LEVELS[0]) && !LEVELS[0].rocks.length && LEVELS[0].anchors.length === 1);
   assert.ok(teach.filter(moving).length <= 1, 'one mechanic at a time while teaching');
@@ -375,6 +379,28 @@ test('the curve teaches first, combines next and ends on mastery routes', () => 
   assert.ok(master.filter(moving).length >= 4 && master.filter((l) => l.rocks.length).length >= 2);
   assert.ok(mean(master, narrow) < mean(teach, narrow) - 15, 'mastery cairns are narrower');
   assert.ok(mean(master, gap) > mean(teach, gap), 'mastery gaps are longer');
+  // Cracked anchors: introduced alone, remixed with every older idea, then a finale of all of them.
+  assert.ok(
+    LEVELS.slice(0, 20).every((l) => !brittle(l).length),
+    'routes 1-20 keep sound anchors',
+  );
+  assert.ok(CRACKED.length >= 10 && CRACKED.every((l) => brittle(l).length));
+  const [intro] = CRACKED,
+    finale = CRACKED.at(-1),
+    remix = CRACKED.slice(1, -1),
+    shortest = (l) => Math.min(...brittle(l).map((a) => a.brittle));
+  assert.ok(!moving(intro) && !intro.rocks.length, 'the first cracked route adds nothing else');
+  assert.ok(
+    remix.every((l) => shortest(l) < shortest(intro)),
+    'the intro is the most forgiving',
+  );
+  assert.ok(remix.some(moving) && remix.some((l) => l.rocks.length), 'remixed with rails and rock');
+  assert.ok(
+    remix.filter((l) => l.anchors.some((a) => !a.brittle) && l.pads.length === 2).length >= 2,
+    'relay routes: a cracked anchor first, a sound one to catch next',
+  );
+  assert.ok(moving(finale) && finale.rocks.length && mean([finale], narrow) <= 50, 'finale');
+  assert.ok(shortest(finale) < shortest(CRACKED[1]), 'the finale holds less than the first remix');
 });
 test('each tip describes what its route really does', () => {
   for (const l of LEVELS) {
@@ -401,6 +427,8 @@ test('each tip describes what its route really does', () => {
       assert.ok(l.anchors.length > l.pads.length - 1, `${l.id} anchors`);
     if (/middle cairn/i.test(en)) assert.ok(l.pads.length >= 3, `${l.id} middle cairn`);
     if (/two rocks/i.test(en)) assert.equal(l.rocks.length, 2, `${l.id} two rocks`);
+    assert.equal(/cracked/i.test(en), brittle(l).length > 0, `${l.id} cracked (EN)`);
+    assert.equal(/裂纹/.test(zh), brittle(l).length > 0, `${l.id} cracked (ZH)`);
   }
 });
 test('relic pickups and rails are consistent with the plan the game plays', () => {
@@ -770,7 +798,7 @@ test('clearing the last route ends the game once, with a bilingual message and a
     assert.equal(h.ends[0].won, true);
     assert.match(
       h.ends[0].message,
-      lang === 'en' ? /All twenty canyon routes crossed/ : /二十条峡谷路线全部穿越/,
+      lang === 'en' ? /All thirty canyon routes crossed/ : /三十条峡谷路线全部穿越/,
     );
     assert.equal(h.ends[0].score, s.score);
     const frozen = g.getState();
@@ -1168,4 +1196,113 @@ test('hooking while standing under a moving anchor never sinks the climber into 
         assert.ok(Math.abs(s.ledger.numerical) < 5, 'numerical work stays booked and small');
       }
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Cracked anchors (routes 21-30)
+// ---------------------------------------------------------------------------------------------
+/** Hooks the cracked anchor on route 23 from the start cairn, reels in and records each event. */
+function crackedRun(hz, seconds = 6, level = 23) {
+  const { g, h } = startAt(level),
+    events = [];
+  let prev = g.getState();
+  for (let k = 0; k < hz * seconds; k++) {
+    g.update(1 / hz, input(['ArrowUp'], k === 2 ? ['Space'] : []));
+    const s = g.getState();
+    if (s.lastEvent !== prev.lastEvent || (s.rope && !prev.rope)) events.push({ s, prev });
+    prev = s;
+  }
+  return { g, h, events };
+}
+test('a cracked anchor crumbles exactly its hold time after the hook at 30, 60 and 120 Hz', () => {
+  const hold = LEVELS[22].anchors[0].brittle;
+  const heights = [30, 60, 120].map((hz) => {
+    const { events } = crackedRun(hz),
+      hooked = events.find((e) => e.s.lastEvent === 'hook'),
+      snap = events.find((e) => e.s.lastEvent === 'snap');
+    assert.ok(hooked && snap, `${hz} Hz: hook then snap`);
+    assert.ok(Math.abs(hooked.s.rope.snapAt - hooked.prev.routeTime - hold) < 1e-9, `${hz} Hz`);
+    assert.ok(Math.abs(snap.s.broken[0] - hooked.s.rope.snapAt - REFORM_TIME) < 1e-9);
+    return snap.s.player.y;
+  });
+  assert.ok(Math.max(...heights) - Math.min(...heights) < 2, `snap heights ${heights}`);
+});
+test('a crumble keeps momentum and lives, aims at a sound anchor, and the anchor re-forms', () => {
+  const { g, h, events } = crackedRun(60, 8),
+    snap = events.find((e) => e.s.lastEvent === 'snap');
+  assert.equal(snap.s.rope, null);
+  assert.equal(snap.s.lives, snap.prev.lives, 'a crumble costs no life');
+  const { player: now } = snap.s,
+    { player: was } = snap.prev;
+  assert.ok(Math.hypot(now.vx - was.vx, now.vy - was.vy) < 12, 'the swing carries on');
+  assert.ok(now.vy < -20, 'still rising when the rope goes');
+  const [cracked, sound] = snap.s.anchors;
+  assert.ok(cracked.broken && !cracked.eligible && cracked.brittle > 0);
+  assert.ok(sound.eligible && !sound.brittle && snap.s.target === sound.id);
+  assert.match(snap.s.notice.en, /cracked anchor crumbled/);
+  assert.match(snap.s.notice.zh, /裂纹锚点崩落/);
+  assert.ok(h.sounds.includes('hit'));
+  const s = g.getState();
+  assert.ok(s.routeTime > snap.s.broken[0] && !s.anchors[0].broken, 'it re-forms');
+  assert.ok(s.anchors[0].eligible, 'and can be hooked again from the cairn');
+  JSON.parse(JSON.stringify(s));
+});
+test('one press of Space after a crumble catches the next anchor and clears the relay route', () => {
+  for (const hz of [30, 60, 120]) {
+    const { g } = startAt(23);
+    let state = g.getState(),
+      caught = false;
+    for (let k = 0; k < hz * 12 && !finished(state); k++) {
+      const snapped = state.lastEvent === 'snap' && !state.rope && !caught,
+        dots = state.landing.at(-1),
+        safe = state.rope?.id === 1 && dots?.landing && dots.x > LEVELS[22].pads[1].x + 6;
+      const pressed = k === 2 || snapped || safe ? ['Space'] : [];
+      if (snapped) caught = true;
+      g.update(1 / hz, input(safe ? [] : ['ArrowUp'], pressed));
+      state = g.getState();
+    }
+    assert.ok(finished(state), `${hz} Hz: ${state.status.en}`);
+    assert.equal(state.lives, PHYSICS.lives, `${hz} Hz: no life spent`);
+  }
+});
+test('cracked anchors are drawn with cracks and a hold bar, and rubble after a crumble', () => {
+  const { g, h } = startAt(21);
+  const before = recorder();
+  g.draw(before.ctx);
+  g.update(1 / 60, input());
+  g.update(1 / 60, input([], ['Space']));
+  assert.ok(g.getState().rope?.snapAt > 0);
+  const hooked = recorder();
+  g.draw(hooked.ctx);
+  assert.ok(hooked.calls.length > before.calls.length, 'the hold bar is drawn while hooked');
+  const { g: after } = crackedRun(60, 3);
+  const rubble = recorder();
+  assert.doesNotThrow(() => after.draw(rubble.ctx));
+  assert.ok(h.ends.length === 0);
+});
+test('an old save at route 20 opens route 21, and finishing the campaign stores one past the end', () => {
+  const store = memoryStore(20),
+    old = startAt(1, { store });
+  assert.equal(old.g.getState().menu.cursor, 20);
+  const { store: shared } = climb(20, { store, delay: 0 });
+  assert.equal(shared.value, 21);
+  assert.equal(startAt(1, { store }).g.getState().menu.cursor, 21);
+  const done = memoryStore(LEVEL_COUNT),
+    run = climb(LEVEL_COUNT, { store: done, delay: 0 });
+  assert.equal(run.s.phase, 'won');
+  assert.deepEqual(done.saved, [LEVEL_COUNT + 1]);
+  const back = startAt(1, { store: done }).g.getState();
+  assert.equal(back.unlocked, LEVEL_COUNT);
+  assert.equal(back.menu.cursor, LEVEL_COUNT);
+});
+test('after a crumble the aim prefers a sound anchor over another cracked one', () => {
+  const { events } = crackedRun(60, 6, 24),
+    snap = events.find((e) => e.s.lastEvent === 'snap');
+  assert.ok(snap, 'route 24: the cracked anchor crumbles');
+  const sound = snap.s.anchors.filter((a) => a.eligible && !a.brittle);
+  assert.ok(sound.length, 'a sound anchor is in reach');
+  assert.ok(
+    sound.some((a) => a.id === snap.s.target),
+    `target ${snap.s.target}`,
+  );
 });

@@ -16,8 +16,8 @@ export const meta = deepFreeze({
   id: 'bubble-pop',
   name: { en: 'Bubble Pop', zh: '泡泡消消乐' },
   description: {
-    en: `Clear ${LEVELS.length} air-table caverns. Match three symbols to open drain sockets, cut anchored links to drop whole groups, and free the trapped crabs. Bank off the rails, swap the next capsule and watch the moving pusher. Every symbol has its own shape. Progress is saved, so you can pick any cleared cavern.`,
-    zh: `挑战 ${LEVELS.length} 座气垫洞穴。连接三个同符号泡泡开启排放槽，切断锚定连接让整组掉落，并放出被困的螃蟹。利用导轨反弹、交换下个泡泡，并留意移动推板。每种符号都有独特形状。进度会保存，可选择任何已通关的洞穴。`,
+    en: `Clear ${LEVELS.length} air-table caverns. Match three symbols to open drain sockets, cut anchored links to drop whole groups, free the trapped crabs and burst puffers that pop every bubble around them. Bank off the rails, swap the next capsule and watch the moving pusher. Every symbol has its own shape. Progress is saved, so you can pick any cleared cavern.`,
+    zh: `挑战 ${LEVELS.length} 座气垫洞穴。连接三个同符号泡泡开启排放槽，切断锚定连接让整组掉落，放出被困的螃蟹，并引爆能炸掉周围泡泡的河豚。利用导轨反弹、交换下个泡泡，并留意移动推板。每种符号都有独特形状。进度会保存，可选择任何已通关的洞穴。`,
   },
   genre: 'puzzle',
   players: '1',

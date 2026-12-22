@@ -28,6 +28,7 @@ import {
   LETTERS,
   fillKeys,
   drawBoss,
+  onCoals,
   POWER_INFO,
 } from '../src/games/snowball-siege.js';
 import { harness, input, mockContext, seeded } from './harness.js';
@@ -140,7 +141,7 @@ test('meta follows the contract: ids, bilingual text, keys and a complete touch 
   assert.equal(meta.players, '1-2');
   assert.equal(meta.touch, true);
   assert.ok(meta.description.en.length > 80 && meta.description.zh.length > 40);
-  assert.match(meta.description.en, /30/);
+  assert.match(meta.description.en, /40/);
   for (const k of meta.keys) {
     assert.ok(k.label.en && k.label.zh && k.keys);
     assert.doesNotMatch(k.keys, /[A-Za-z]{2,}/, `key text "${k.keys}" is language-neutral`);
@@ -163,8 +164,8 @@ test('meta follows the contract: ids, bilingual text, keys and a complete touch 
   assert.ok(meta.multiplayerTouchControls.length >= 10);
 });
 
-test('the campaign has 30 data-driven floors with bosses on floors 10, 20 and 30', () => {
-  assert.equal(FLOORS.length, 30);
+test('the campaign has 40 data-driven floors with bosses on floors 10, 20, 30 and 40', () => {
+  assert.equal(FLOORS.length, 40);
   assert.ok(FLOORS.length >= 25);
   const names = new Set();
   FLOORS.forEach((f, i) => {
@@ -174,6 +175,8 @@ test('the campaign has 30 data-driven floors with bosses on floors 10, 20 and 30
     names.add(f.name.en);
     assert.equal([...f.rows.join('')].filter((c) => c === '@').length, 1, 'one hero');
     assert.match(f.rows.join(''), /^[#.=v@wjftB]+$/);
+    for (const [r, c0, c1] of f.coals ?? [])
+      for (let c = c0; c <= c1; c++) assert.ok('#=v'.includes(f.rows[r][c]), `floor ${i + 1} coal`);
     f.rows.forEach((r, n) => {
       assert.ok(r[0] === '#' && r[RULES.cols - 1] === '#', 'walls at both sides');
       if (n === RULES.rows - 1) assert.match(r, /^#+(v+#+)*$/);
@@ -182,20 +185,25 @@ test('the campaign has 30 data-driven floors with bosses on floors 10, 20 and 30
     const foes = [...f.rows.join('')].filter((c) => 'wjft'.includes(c)).length;
     if (f.boss) {
       assert.equal(f.hurry, 0, 'no pursuer during a boss fight');
-      assert.ok([9, 19, 29].includes(i));
+      assert.ok([9, 19, 29, 39].includes(i));
     } else {
       assert.ok(foes >= 2, `floor ${i + 1} has foes`);
       assert.ok(f.hurry >= 55);
     }
   });
-  assert.equal(names.size, 30);
-  assert.deepEqual(FLOORS.map((f) => f.boss ?? null).filter(Boolean), ['golem', 'wyrm', 'queen']);
+  assert.equal(names.size, 40);
+  assert.deepEqual(FLOORS.map((f) => f.boss ?? null).filter(Boolean), [
+    'golem',
+    'wyrm',
+    'queen',
+    'queen',
+  ]);
   assert.ok(
     FLOORS.slice(0, 9).every((f) => f.idea !== 'free'),
     'floors 1-9 each teach one idea',
   );
   assert.ok(
-    FLOORS.slice(20).every((f) => f.idea === 'free' || f.boss),
+    FLOORS.slice(20, 30).every((f) => f.idea === 'free' || f.boss),
     'mastery floors combine',
   );
   const kinds = new Set(
@@ -1553,7 +1561,7 @@ test('queen: warns with marked columns, then fire falls only there; a hit makes 
 });
 
 test('queen: summons minions, shelters stop fire, the last hit wins the game once', () => {
-  const s = live(29);
+  const s = live(FLOORS.length - 1);
   s.hero.invuln = 99;
   s.boss.cd = 0.01;
   seconds(s, 0.2, []);
@@ -1624,7 +1632,7 @@ test('progress: continue from the unlocked floor, unlock(n+1) on clear, never lo
   assert.equal(st.menu.cursor, 4);
   assert.equal(st.menu.unlocked, 4);
   assert.equal(st.prompt.key, 'menu');
-  assert.match(st.status.en, /4\/30 floors open/);
+  assert.match(st.status.en, /4\/40 floors open/);
   g.update(1 / 60, input([], ['ArrowLeft']));
   assert.equal(g.getState().menu.cursor, 3);
   g.update(1 / 60, input([], ['ArrowRight']));
@@ -1638,7 +1646,7 @@ test('progress: continue from the unlocked floor, unlock(n+1) on clear, never lo
   st = g.getState();
   assert.equal(st.menu, null);
   assert.equal(st.floor, 4);
-  assert.equal(st.floorCount, 30);
+  assert.equal(st.floorCount, 40);
   assert.deepEqual(log, [], 'starting does not unlock anything');
   // a pointer tap on a locked floor is refused; a tap on an open floor starts it
   const h2 = harness({ seed: 9 });
@@ -1671,10 +1679,10 @@ test('progress: continue from the unlocked floor, unlock(n+1) on clear, never lo
     );
     if (cur.phase !== 'playing') break;
   }
-  assert.ok(calls.every((n) => n >= 2 && n <= 30));
+  assert.ok(calls.every((n) => n >= 2 && n <= 41));
   // validation of the host value
   for (const [value, expect] of [
-    [999, 30],
+    [999, 40],
     [-5, null],
     [NaN, null],
     [1.9, null],
@@ -1732,7 +1740,7 @@ test('getState returns copies and exposes no way to cheat', () => {
   assert.equal(b.stats.defeated, 0);
   assert.deepEqual(Object.keys(g).sort(), ['draw', 'getState', 'update']);
   assert.ok(Number.isFinite(b.score) && ['playing', 'won', 'lost'].includes(b.phase));
-  assert.ok(b.status.en.includes('Floor 1/30') && b.status.zh.includes('第 1/30 层'));
+  assert.ok(b.status.en.includes('Floor 1/40') && b.status.zh.includes('第 1/40 层'));
 });
 
 test('prompt texts are bilingual, short enough to fit and name their keys in both modes', () => {
@@ -2675,4 +2683,84 @@ test('a throwing or junk progress store never stops the game', () => {
     h.env.progress = { unlocked: () => value, unlock() {} };
     assert.doesNotThrow(() => createGame(h.env).update(1 / 60, input([])));
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Hot coals (floors 31-40)
+// ---------------------------------------------------------------------------------------------
+const COAL = FLOORS.findIndex((f) => f.idea === 'coal');
+
+test('hot coals melt the snow on a foe standing on them, and leave a foe elsewhere alone', () => {
+  const s = live(COAL);
+  s.hero.invuln = 99;
+  const hot = s.enemies.find((e) => e.kind === 'walker' && onCoals(s, e));
+  const cold = s.enemies.find(
+    (e) => e.kind === 'walker' && !onCoals(s, e) && e.y < GROUND_TOP - 30,
+  );
+  assert.ok(hot && cold, 'the first coal floor has a walker on coals and one off them');
+  for (const e of [hot, cold]) {
+    e.snow = 3;
+    e.sinceHit = 0;
+  }
+  seconds(s, 0.9, []);
+  assert.ok(hot.snow < 2, `snow on coals ${hot.snow}`);
+  assert.ok(cold.snow > 2.9, `snow off coals ${cold.snow}`);
+  assert.equal(snapshot(s).foes.find((f) => f.id === hot.id).hot, true);
+});
+
+test('a snowball resting on coals breaks open sooner than one on cold stone', () => {
+  const s = live(COAL);
+  s.hero.invuln = 99;
+  // Only the plank walkers stay, so the floor does not clear and nothing walks into the balls.
+  s.enemies = s.enemies.filter((e) => e.y < GROUND_TOP - 30);
+  const ball = (c) => ({
+    id: 900 + c,
+    x: c * T + 1,
+    y: GROUND_TOP - RULES.ballSize,
+    w: RULES.ballSize,
+    h: RULES.ballSize,
+    vx: 0,
+    vy: 0,
+    mode: 'rest',
+    life: RULES.ballRest,
+    bounces: 0,
+    chain: 0,
+    grounded: true,
+    occupant: null,
+    roll: 0,
+  });
+  const hot = ball(14);
+  const cold = ball(2);
+  s.balls.push(hot, cold);
+  seconds(s, 1, []);
+  assert.ok(onCoals(s, hot) && !onCoals(s, cold));
+  assert.ok(hot.life < cold.life - 1, `${hot.life} vs ${cold.life}`);
+  assert.equal(snapshot(s).balls.find((b) => b.id === hot.id).hot, true);
+});
+
+test('floors 31-40 carry coals, are drawn glowing, and the first one teaches them', () => {
+  assert.equal(COAL, 30);
+  const later = FLOORS.slice(30);
+  assert.ok(later.every((f) => f.coals?.length >= 1));
+  assert.ok(
+    FLOORS.slice(0, 30).every((f) => !f.coals),
+    'older floors are unchanged',
+  );
+  assert.equal(FLOORS.at(-1).boss, 'queen');
+  assert.ok(later.slice(1, -1).every((f) => f.idea === 'free'));
+  assert.match(PROMPTS.coal[0], /coals/);
+  const s = live(COAL);
+  const fills = [];
+  const ctx = new Proxy(mockContext(), {
+    set: (t, p, v) => {
+      if (p === 'fillStyle') fills.push(v);
+      t[p] = v;
+      return true;
+    },
+  });
+  render(ctx, s, harness().env);
+  assert.ok(fills.filter((f) => f === '#ff5a1f').length >= 12, 'every hot tile glows');
+  assert.deepEqual(snapshot(s).coals[0], { row: 7, c0: 14, c1: 18 });
+  assert.match(meta.description.en, /hot coals/);
+  assert.match(meta.description.zh, /炭火/);
 });

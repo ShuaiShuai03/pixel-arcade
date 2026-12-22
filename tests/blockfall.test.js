@@ -9,7 +9,11 @@ import {
   LEVELS,
   LEVEL_COUNT,
   meta,
+  createBlockState,
+  stepBlock,
 } from '../src/games/blockfall.js';
+import { riseLeft } from '../src/games/blockfall-rules.js';
+import { drawGame } from '../src/games/blockfall-draw.js';
 import { harness, input, mockContext } from './harness.js';
 
 const EMPTY = () => Array.from({ length: 20 }, () => Array(10).fill(0));
@@ -73,4 +77,95 @@ test('Blockfall declares an id, bilingual metadata and a description of the leve
   assert.equal(meta.id, 'blockfall');
   assert.match(meta.description.en, new RegExp(String(LEVEL_COUNT)));
   assert.match(meta.description.zh, /\p{Script=Han}/u);
+});
+
+// ---- Rising floor (districts 21-30)
+
+const ready = (s) => {
+  s.ready = 0;
+  return s;
+};
+/** Hard-drops the falling piece where it spawned, then lets any clear finish. */
+function dropHere(s) {
+  stepBlock(s, 1 / 120, input([], ['Space']));
+  for (let n = 0; n < 60 && s.clearTimer > 0; n++) stepBlock(s, 1 / 120, input());
+  stepBlock(s, 1 / 120, input());
+}
+const cellCount = (s) => s.board.flat().filter(Boolean).length;
+
+test('Blockfall a rising floor pushes up one gapped rubble row after every set number of pieces', () => {
+  const s = ready(createBlockState(3, 21)),
+    rise = LEVELS[20].rise;
+  assert.equal(riseLeft(s), rise.every);
+  for (let n = 1; n < rise.every; n++) {
+    dropHere(s);
+    assert.equal(riseLeft(s), rise.every - n);
+  }
+  const before = s.board.map((r) => r.slice());
+  dropHere(s);
+  assert.equal(s.risen, 1);
+  assert.equal(riseLeft(s), rise.every);
+  const bottom = s.board[19];
+  assert.equal(bottom.filter((v) => v === 9).length, 9);
+  assert.equal(bottom[Number(rise.gaps[0])], 0, 'the gap sits in the listed column');
+  assert.deepEqual(s.board[18], before[19], 'the old floor moved up one row');
+  assert.equal(cellCount(s), s.injected + s.placed - s.removed - s.discarded);
+});
+test('Blockfall rising rows cycle their gap columns and a full top row loses to the roof', () => {
+  const s = ready(createBlockState(1, 26)),
+    { every, gaps } = LEVELS[25].rise;
+  for (let n = 0; n < every * 2; n++) {
+    s.board = EMPTY();
+    s.board[19] = Array(10).fill(0);
+    dropHere(s);
+  }
+  assert.equal(s.risen, 2);
+  const roof = ready(createBlockState(1, 21));
+  roof.riseIn = 1;
+  roof.board[0][0] = 9;
+  roof.board[0][9] = 9;
+  dropHere(roof);
+  assert.equal(roof.phase, 'lost');
+  assert.equal(roof.reason, 'roof');
+  assert.equal(roof.board[0][0], 9, 'nothing was shoved through the roof');
+  assert.ok(gaps.length >= 2);
+});
+test('Blockfall retry restores the rise countdown and older districts never rise', () => {
+  const plain = ready(createBlockState(1, 20));
+  assert.equal(riseLeft(plain), null);
+  for (let n = 0; n < 6; n++) dropHere(plain);
+  assert.equal(plain.risen, 0);
+  const h = harness({ seed: 2 });
+  h.env.progress = { unlocked: () => 22, unlock() {} };
+  const game = createGame(h.env);
+  game.update(1 / 60, input([], ['Space']));
+  for (let n = 0; n < 200; n++) game.update(1 / 60, input());
+  game.update(1 / 60, input([], ['Space']));
+  for (let n = 0; n < 30; n++) game.update(1 / 60, input());
+  const dropped = game.getState();
+  assert.equal(dropped.level, 22);
+  assert.ok(dropped.riseIn < LEVELS[21].rise.every);
+  game.update(1 / 60, input([], ['KeyX']));
+  assert.equal(game.getState().riseIn, LEVELS[21].rise.every);
+  assert.equal(game.getState().risen, 0);
+});
+test('Blockfall an old twenty-district save resumes at 20 and the rise countdown draws', () => {
+  const h = harness();
+  h.env.progress = { unlocked: () => 20, unlock() {} };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 20);
+  assert.equal(g.getState().menu.total, 30);
+  const s = ready(createBlockState(1, 29)),
+    drawn = [],
+    ctx = mockContext();
+  ctx.fillText = (value) => drawn.push(String(value));
+  s.riseIn = 1;
+  s.heaveFx = 0.2;
+  drawGame(ctx, s, h.env);
+  assert.ok(drawn.some((t) => /RISE IN 1/.test(t)));
+  const zh = harness({ lang: 'zh' });
+  const texts = [];
+  ctx.fillText = (value) => texts.push(String(value));
+  drawGame(ctx, s, zh.env);
+  assert.ok(texts.some((t) => /1块后抬升/.test(t)));
 });

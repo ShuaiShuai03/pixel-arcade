@@ -27,15 +27,32 @@ function dropGems(board) {
     for (let y = 6; y >= 0; y--) board[y][x] = column[6 - y] ?? -1;
   }
 }
-/** What the visible board promises for a swap: matches, soil beds, wanted gems and visible chains. */
+const POD = 6;
+/** Pods on the bottom row are picked and the columns above fall; returns how many were picked. */
+function pickPods(board) {
+  let picked = 0;
+  for (let x = 0; x < 7; x++)
+    if (board[6][x] === POD) {
+      board[6][x] = -1;
+      picked++;
+    }
+  if (picked) dropGems(board);
+  return picked;
+}
+/** How far down the pods are: each pod counts its row, and a picked pod counts as row 7. */
+const podDepth = (board, picked) =>
+  picked * 7 + board.flat().reduce((sum, v, i) => sum + (v === POD ? Math.floor(i / 7) : 0), 0);
+/** What the visible board promises for a swap: matches, soil beds, wanted gems, pods and chains. */
 function moveValue(s, move) {
   const board = applySwap(s.board, move.a, move.b).map((row) => row.slice()),
     soil = s.soil.map((row) => row.slice()),
     wanted = s.objective.goals
       .filter((g) => g.kind === 'collect' && g.progress < g.target)
       .map((g) => g.color),
-    wantsSoil = s.objective.goals.some((g) => g.kind === 'soil' && g.progress < g.target);
-  let value = 0;
+    wantsSoil = s.objective.goals.some((g) => g.kind === 'soil' && g.progress < g.target),
+    wantsPods = s.objective.goals.some((g) => g.kind === 'pods' && g.progress < g.target);
+  let value = 0,
+    picked = pickPods(board);
   for (let round = 1; findMatches(board).length; round++) {
     for (const key of findMatches(board)) {
       const [y, x] = key.split(',').map(Number),
@@ -46,7 +63,9 @@ function moveValue(s, move) {
       board[y][x] = -1;
     }
     dropGems(board);
+    for (let n = pickPods(board); n; n = pickPods(board)) picked += n;
   }
+  if (wantsPods) value += 10 * (podDepth(board, picked) - podDepth(s.board, 0));
   return value;
 }
 const bestMove = (s) =>
@@ -121,8 +140,8 @@ function blindKeys(level, kind, seed) {
 const won = (s) => s.mode === 'garden-clear' || s.phase === 'won';
 
 // ---------------------------------------------------------------------------------------------
-test('the garden table has twenty distinct, frozen, consistent gardens with accurate tips', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('the garden table has thirty distinct, frozen, consistent gardens with accurate tips', () => {
+  assert.equal(LEVEL_COUNT, 30);
   assert.ok(Object.isFrozen(LEVELS) && Object.isFrozen(GEM_NAMES));
   const seen = new Set();
   LEVELS.forEach((level, i) => {
@@ -143,7 +162,19 @@ test('the garden table has twenty distinct, frozen, consistent gardens with accu
       assert.ok(goal.target > 0);
       if (goal.kind === 'collect') assert.ok(goal.color < level.kinds);
       if (goal.kind === 'soil') assert.ok(goal.target <= digits.length);
+      if (goal.kind === 'pods') assert.ok(goal.target >= level.pods.length);
     }
+    assert.ok(Object.isFrozen(level.pods));
+    assert.equal(
+      level.goals.some((g) => g.kind === 'pods'),
+      level.pods.length > 0,
+    );
+    for (const [x, y] of level.pods)
+      assert.ok(
+        x >= 0 && x < 7 && y >= 0 && y < 6,
+        `garden ${i + 1} pod starts above the harvest row`,
+      );
+    assert.equal(new Set(level.pods.map(String)).size, level.pods.length);
     assert.equal(
       level.goals.some((g) => g.kind === 'soil'),
       digits.length > 0,
@@ -157,8 +188,8 @@ test('the garden table has twenty distinct, frozen, consistent gardens with accu
     }
     seen.add(JSON.stringify([level.moves, level.kinds, level.beds, level.goals]));
   });
-  assert.equal(seen.size, 20);
-  assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, 20);
+  assert.equal(seen.size, LEVEL_COUNT);
+  assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, LEVEL_COUNT);
 });
 
 test('every garden is cleared by a reaction-limited bot at 30, 60 and 120 Hz', () => {
@@ -205,7 +236,7 @@ test('random legal swaps and the first legal swap win at most 25% of any garden 
 });
 
 test('the bot plays the same moves and scores the same at 30, 60 and 120 Hz', () => {
-  for (const level of [3, 12, 20]) {
+  for (const level of [3, 12, 20, 26, 30]) {
     const runs = [30, 60, 120].map((hz) => playGarden(level, { hz, delay: 0.25 }));
     for (const run of runs.slice(1)) {
       assert.deepEqual(run.plan, runs[0].plan);
@@ -260,7 +291,7 @@ test('clearing the final garden wins once, in both languages, then freezes', () 
     assert.equal(cleared.phase, 'won');
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
-    assert.match(h.ends[0].message, lang === 'en' ? /twenty gardens/ : /二十座花园/);
+    assert.match(h.ends[0].message, lang === 'en' ? /thirty gardens/ : /三十座花园/);
     assert.equal(g.getState().unlocked, LEVEL_COUNT + 1);
     g.update(1 / 60, input([], ['Space']));
     assert.deepEqual(g.getState(), cleared);
@@ -470,4 +501,44 @@ test('finishing the last garden saves progress past it, and the select then show
   assert.equal(drawn.filter((d) => d.text === 'CLEARED').length, LEVEL_COUNT);
   again.update(1 / 60, input([], ['ArrowRight']));
   assert.equal(again.getState().menu.cursor, LEVEL_COUNT);
+});
+
+// ---------------------------------------------------------------------------------------------
+test('seed pods arrive in garden 21, are taught by their tips and grow across gardens 21 to 30', () => {
+  const podLevels = LEVELS.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.pods.length);
+  assert.deepEqual(
+    podLevels.map(({ n }) => n),
+    [21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+  );
+  assert.equal(
+    LEVELS.slice(0, 20).some((l) => l.pods.length),
+    false,
+  );
+  const target = (l) => l.goals.find((g) => g.kind === 'pods').target;
+  assert.deepEqual(
+    [LEVELS[20].goals.length, LEVELS[20].pods.length],
+    [1, 1],
+    'garden 21 asks only for pods, one at a time',
+  );
+  assert.ok(target(LEVELS[20]) <= Math.min(...podLevels.map(({ l }) => target(l))));
+  for (const { l, n } of podLevels) {
+    assert.match(l.tip.en, /pod/i, `garden ${n} tip names pods`);
+    assert.match(l.tip.zh, /种荚/, `garden ${n} zh tip names pods`);
+  }
+  assert.match(LEVELS[20].tip.en, /never match/);
+  assert.match(LEVELS[20].tip.en, /bottom row/);
+  assert.match(LEVELS[25].tip.en, /swap costs a move/);
+  const finale = LEVELS[LEVEL_COUNT - 1];
+  assert.deepEqual(finale.goals.map((g) => g.kind).sort(), ['collect', 'pods', 'soil']);
+  assert.equal(finale.pods.length, Math.max(...podLevels.map(({ l }) => l.pods.length)));
+});
+
+test('the bot walks every pod home: harvests count and pods never match', () => {
+  for (const level of [21, 26, 30]) {
+    const run = playGarden(level, { seed: 3 });
+    assert.ok(run.cleared, `garden ${level}`);
+    const goal = run.s.objective.goals.find((g) => g.kind === 'pods');
+    assert.equal(run.s.harvested, goal.progress);
+    assert.ok(run.s.harvested >= goal.target);
+  }
 });

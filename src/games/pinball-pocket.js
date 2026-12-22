@@ -3,8 +3,8 @@ export const meta = {
   id: 'pinball-pocket',
   name: { en: 'Pinball Pocket', zh: '口袋弹球' },
   description: {
-    en: 'Play three balls on the star table. Time rotating flippers, light bumper banks, shoot the right ramp and clear top targets to build a 5× multiplier.',
-    zh: '挑战三颗弹球。把握挡板时机，点亮碰撞器，射入右侧坡道并击落顶部标靶，将倍率提升至5倍。',
+    en: 'Play three balls on the star table. Time rotating flippers, light bumper banks, shoot the right ramp and clear top targets to build a 5× multiplier. Chain hits for combos, finish the rotating missions to light the ramp jackpot, and earn an extra ball. A short ball save follows each launch.',
+    zh: '挑战三颗弹球。把握挡板时机，点亮碰撞器，射入右侧坡道并击落顶部标靶，将倍率提升至5倍。连续命中形成连击，完成轮换任务点亮坡道大奖，还能赢得额外弹球。每次发射后有短暂的保球时间。',
   },
   genre: 'sports',
   players: '1',
@@ -14,6 +14,24 @@ export const meta = {
     { label: { en: 'Launch ball', zh: '发射弹球' }, keys: 'Space / Enter' },
   ],
 };
+/** Rotating missions: finishing one lights the ramp jackpot. Counts are per mission. */
+export const MISSIONS = Object.freeze([
+  Object.freeze({ kind: 'bumper', need: 6, en: 'Pop 6 bumpers', zh: '撞击碰撞器6次' }),
+  Object.freeze({ kind: 'target', need: 3, en: 'Drop 3 targets', zh: '击落3个标靶' }),
+  Object.freeze({ kind: 'rollover', need: 2, en: 'Light both top lanes', zh: '点亮两条顶部通道' }),
+  Object.freeze({ kind: 'ramp', need: 1, en: 'Shoot the ramp', zh: '射入坡道' }),
+]);
+export const BALL_SAVE_SECONDS = 8;
+export const EXTRA_BALL_SCORE = 30000;
+// Extra balls get harder to earn (30k, 90k, 210k) and a game awards at most three, so high
+// multipliers cannot keep a game going forever.
+export const MAX_EXTRA_BALLS = 3;
+export const nextExtraBall = (earned) =>
+  earned >= MAX_EXTRA_BALLS ? Infinity : EXTRA_BALL_SCORE * (2 ** (earned + 1) - 1);
+const COMBO_WINDOW = 2.5;
+const JACKPOT = 2500;
+export const JACKPOT_SECONDS = 30;
+const SEARCH_SECONDS = 2.5;
 const bumperPositions = [
   [169, 92],
   [311, 92],
@@ -50,7 +68,92 @@ export function createPinballState() {
     ],
     rollovers: [false, false],
     rolloverCool: [0, 0],
+    // Feel and rules added in the expansion: all bounded and JSON-safe.
+    saveTimer: 0,
+    saveUsed: false,
+    saves: 0,
+    combo: 0,
+    comboTimer: 0,
+    bestCombo: 0,
+    mission: 0,
+    missionCount: 0,
+    missionsDone: 0,
+    jackpotLit: false,
+    jackpotTimer: 0,
+    jackpots: 0,
+    extraBalls: 0,
+    stillTime: 0,
+    searchKicks: 0,
+    searchWork: 0,
+    shake: 0,
+    flash: 0,
+    popups: [],
+    sparks: [],
   };
+}
+function popup(s, x, y, text, color = '#f6e3b0') {
+  s.popups.push({ x, y, text, color, life: 0.9 });
+  if (s.popups.length > 6) s.popups.shift();
+}
+function spark(s, x, y, color, random, count = 6) {
+  for (let k = 0; k < count; k++) {
+    const angle = random() * Math.PI * 2,
+      speed = 40 + random() * 90;
+    s.sparks.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      color,
+      life: 0.35,
+    });
+  }
+  if (s.sparks.length > 40) s.sparks.splice(0, s.sparks.length - 40);
+}
+/** A feature hit: chains the combo and advances the current mission. Returns the combo factor. */
+function feature(s, kind, env, x, y) {
+  s.combo = s.comboTimer > 0 ? s.combo + 1 : 1;
+  s.comboTimer = COMBO_WINDOW;
+  s.bestCombo = Math.max(s.bestCombo, s.combo);
+  if (s.combo >= 3 && s.combo % 3 === 0) {
+    const bonus = 250 * s.combo * s.multiplier;
+    award(s, bonus, env);
+    popup(
+      s,
+      x,
+      y - 12,
+      { en: `COMBO x${s.combo} +${bonus}`, zh: `连击 x${s.combo} +${bonus}` },
+      '#f9d880',
+    );
+  }
+  const mission = MISSIONS[s.mission];
+  if (!s.jackpotLit && mission.kind === kind && ++s.missionCount >= mission.need) {
+    s.missionsDone++;
+    s.jackpotLit = true;
+    s.jackpotTimer = JACKPOT_SECONDS;
+    s.missionCount = 0;
+    s.mission = (s.mission + 1) % MISSIONS.length;
+    s.flash = 0.3;
+    popup(
+      s,
+      240,
+      120,
+      { en: 'JACKPOT LIT · SHOOT THE RAMP', zh: '大奖已点亮 · 射入坡道' },
+      '#c9b2ff',
+    );
+    env.sound('win');
+  }
+}
+function award(s, points, env) {
+  const before = s.score;
+  s.score += points;
+  if (before < s.score && s.score >= nextExtraBall(s.extraBalls)) {
+    s.balls++;
+    s.extraBalls++;
+    s.flash = 0.4;
+    popup(s, 240, 150, { en: 'EXTRA BALL!', zh: '额外弹球！' }, '#9ff0c4');
+    env.sound('win');
+  }
 }
 // Unit ball mass. Coordinates point down, so gravity is +230 px/s².
 // Prescribed flipper motors / pop-bumper solenoids are the only energy sources.
@@ -141,8 +244,25 @@ function driveFlipper(f, active, left, dt) {
   } else f.angle = next;
 }
 function drain(s, env) {
-  s.balls--;
   s.trail = [];
+  s.combo = 0;
+  s.comboTimer = 0;
+  if (s.saveTimer > 0) {
+    // Ball save: the lane returns the ball to the plunger without costing a ball.
+    s.saveTimer = 0;
+    s.saveUsed = true;
+    s.saves++;
+    s.ready = true;
+    s.launchLane = false;
+    s.ball = { x: 416, y: 275, vx: 0, vy: 0 };
+    popup(s, 240, 230, { en: 'BALL SAVED', zh: '保球成功' }, '#9fe8ea');
+    env.sound('move');
+    return;
+  }
+  s.balls--;
+  s.saveUsed = false;
+  s.shake = 1;
+  s.flash = 0.35;
   env.sound('lose');
   if (s.balls <= 0) {
     s.phase = 'lost';
@@ -150,8 +270,8 @@ function drain(s, env) {
       won: false,
       score: s.score,
       message: env.t(
-        'Three balls played. Can you beat that score?',
-        '三颗弹球已用完，再来挑战最高分！',
+        'Every ball played. Can you beat that score?',
+        '所有弹球已用完，再来挑战最高分！',
       ),
     });
   } else {
@@ -167,11 +287,30 @@ export function stepPinball(s, dt, i, env) {
   s.rampCool = Math.max(0, s.rampCool - dt);
   s.targetCool = s.targetCool.map((t) => Math.max(0, t - dt));
   s.bonus = Math.max(0, s.bonus - dt);
+  s.comboTimer = Math.max(0, s.comboTimer - dt);
+  // An uncollected jackpot goes dark after a while so the next mission can start.
+  if (s.jackpotLit && !s.ready && (s.jackpotTimer = Math.max(0, s.jackpotTimer - dt)) === 0)
+    s.jackpotLit = false;
+  if (s.comboTimer === 0) s.combo = 0;
+  s.shake = Math.max(0, s.shake - dt * 3);
+  s.flash = Math.max(0, s.flash - dt);
+  for (const p of s.popups) {
+    p.life -= dt;
+    p.y -= 24 * dt;
+  }
+  s.popups = s.popups.filter((p) => p.life > 0);
+  for (const p of s.sparks) {
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+  }
+  s.sparks = s.sparks.filter((p) => p.life > 0);
   s.left = i.held('ArrowLeft', 'KeyA');
   s.right = i.held('ArrowRight', 'KeyD');
+  // A finger on the canvas adds its side's flipper; it never releases a held button.
   if (i.pointer.down) {
-    s.left = i.pointer.x < 240;
-    s.right = i.pointer.x >= 240;
+    if (i.pointer.x < 240) s.left = true;
+    else s.right = true;
   }
   for (const b of s.bumpers) b.cool = Math.max(0, b.cool - dt);
   s.rolloverCool = s.rolloverCool.map((c) => Math.max(0, c - dt));
@@ -179,6 +318,8 @@ export function stepPinball(s, dt, i, env) {
     if (i.pressed('Space', 'Enter') || i.pointer.clicked) {
       s.ready = false;
       s.launchLane = true;
+      s.saveTimer = s.saveUsed ? 0 : BALL_SAVE_SECONDS;
+      s.stillTime = 0;
       const before = (s.ball.vx * s.ball.vx + s.ball.vy * s.ball.vy) / 2;
       s.ball.vy -= 390;
       s.plungerWork += (s.ball.vx * s.ball.vx + s.ball.vy * s.ball.vy) / 2 - before;
@@ -236,10 +377,14 @@ export function stepPinball(s, dt, i, env) {
           s.bumperHits++;
           bumper.cool = 0.13;
           bumper.lit = true;
-          s.score += 100 * s.multiplier;
+          award(s, 100 * s.multiplier, env);
+          s.shake = Math.max(s.shake, 0.25);
+          spark(s, bumper.x + nx * 20, bumper.y + ny * 20, '#ffe9a8', env.random);
+          popup(s, bumper.x, bumper.y - 26, `+${100 * s.multiplier}`);
+          feature(s, 'bumper', env, bumper.x, bumper.y);
           env.sound('coin');
           if (s.bumpers.every((p) => p.lit)) {
-            s.score += 500 * s.multiplier;
+            award(s, 500 * s.multiplier, env);
             s.bonus = 1.5;
             s.bumpers.forEach((p) => (p.lit = false));
             env.sound('win');
@@ -301,7 +446,9 @@ export function stepPinball(s, dt, i, env) {
           s.targetHits++;
           s.targets[k] = true;
           s.targetCool[k] = 0.35;
-          s.score += 75 * s.multiplier;
+          award(s, 75 * s.multiplier, env);
+          spark(s, cx, 41, '#edc46e', env.random, 4);
+          feature(s, 'target', env, cx, 60);
           env.sound('coin');
           if (s.targets.every(Boolean)) {
             s.targets = [false, false, false];
@@ -322,8 +469,23 @@ export function stepPinball(s, dt, i, env) {
     ) {
       s.ramps++;
       s.rampCool = 1.3;
-      s.score += 300 * s.multiplier;
-
+      award(s, 300 * s.multiplier, env);
+      popup(s, 378, 104, `+${300 * s.multiplier}`, '#d8c4ef');
+      if (s.jackpotLit) {
+        s.jackpotLit = false;
+        s.jackpots++;
+        award(s, JACKPOT * s.multiplier, env);
+        s.shake = 0.8;
+        s.flash = 0.5;
+        popup(
+          s,
+          240,
+          140,
+          { en: `JACKPOT +${JACKPOT * s.multiplier}`, zh: `大奖 +${JACKPOT * s.multiplier}` },
+          '#ffd36b',
+        );
+      }
+      feature(s, 'ramp', env, 378, 110);
       s.bonus = 1.5;
       env.sound('coin');
     }
@@ -337,12 +499,13 @@ export function stepPinball(s, dt, i, env) {
         s.rolloverHits++;
         s.rollovers[k] = true;
         s.rolloverCool[k] = 0.5;
-        s.score += 200;
+        award(s, 200, env);
+        feature(s, 'rollover', env, k ? 365 : 115, 70);
         env.sound('coin');
       }
     }
     if (s.rollovers.every(Boolean)) {
-      s.score += 400;
+      award(s, 400, env);
       s.rollovers = [false, false];
       s.bonus = 1.5;
     }
@@ -354,7 +517,29 @@ export function stepPinball(s, dt, i, env) {
   if (!s.ready) {
     s.trail.push({ x: b.x, y: b.y });
     if (s.trail.length > 10) s.trail.shift();
+    if (s.saveTimer > 0 && !s.launchLane) s.saveTimer = Math.max(0, s.saveTimer - dt);
+    ballSearch(s, dt, env);
   }
+}
+// Ball search: a ball that rests away from the flippers (for example in the gap beside the
+// launch lane) gets one powered kick from a playfield solenoid, as real tables do.
+function ballSearch(s, dt, env) {
+  const b = s.ball,
+    cradled = b.y > 225 && b.x > 120 && b.x < 360;
+  if (s.phase !== 'playing' || s.ready || cradled || Math.hypot(b.vx, b.vy) > 12) {
+    s.stillTime = 0;
+    return;
+  }
+  s.stillTime += dt;
+  if (s.stillTime < SEARCH_SECONDS) return;
+  s.stillTime = 0;
+  s.searchKicks++;
+  const before = (b.vx * b.vx + b.vy * b.vy) / 2;
+  b.vx += b.x > 240 ? -110 : 110;
+  b.vy -= 180;
+  s.searchWork += (b.vx * b.vx + b.vy * b.vy) / 2 - before;
+  spark(s, b.x, b.y + 6, '#9fe8ea', env.random, 4);
+  env.sound('hit');
 }
 function line(ctx, ax, ay, bx, by, color, width) {
   ctx.strokeStyle = color;
@@ -364,7 +549,11 @@ function line(ctx, ax, ay, bx, by, color, width) {
   ctx.lineTo(bx, by);
   ctx.stroke();
 }
+const label = (env, value) => (typeof value === 'string' ? value : env.t(value.en, value.zh));
 function drawPinball(ctx, s, env) {
+  const jolt = s.shake > 0 ? Math.round(Math.sin(s.time * 80) * 3 * s.shake) : 0;
+  ctx.save();
+  ctx.translate(0, jolt);
   background(ctx, '#101e32');
   ctx.fillStyle = '#24434d';
   ctx.fillRect(44, 24, 392, 284);
@@ -440,19 +629,53 @@ function drawPinball(ctx, s, env) {
     ctx.fillStyle = k < 5 ? '#385665' : '#73939c';
     ctx.fillRect(s.trail[k].x - 2, s.trail[k].y - 2, 4, 4);
   }
+  for (const p of s.sparks) {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2);
+  }
+  if (s.jackpotLit) {
+    ctx.fillStyle = Math.floor(s.time * 5) % 2 ? '#ffd36b' : '#c9b2ff';
+    for (let x = 372; x < 396; x += 6) ctx.fillRect(x, 108, 4, 4);
+  }
+  if (s.saveTimer > 0 && !s.ready) {
+    ctx.fillStyle = Math.floor(s.time * 4) % 2 ? '#9fe8ea' : '#4c8f96';
+    ctx.fillRect(220, 300, 40, 4);
+  }
   ctx.fillStyle = '#a7c4c8';
   ctx.fillRect(s.ball.x - 6, s.ball.y - 4, 12, 8);
   ctx.fillRect(s.ball.x - 4, s.ball.y - 6, 8, 12);
   ctx.fillStyle = '#f4f0d4';
   ctx.fillRect(s.ball.x - 3, s.ball.y - 4, 5, 4);
+  for (const p of s.popups)
+    text(ctx, label(env, p.text), p.x, Math.round(p.y), p.color, 10, 'center');
+  ctx.restore();
+  if (s.flash > 0) {
+    ctx.fillStyle = `rgba(255, 240, 200, ${Math.min(0.3, s.flash * 0.6).toFixed(3)})`;
+    ctx.fillRect(0, 0, 480, 320);
+  }
   text(ctx, `${s.score.toString().padStart(5, '0')}`, 14, 7, '#f1cf8f', 13);
   text(ctx, `${s.balls} ${env.t('BALLS', '球')}`, 466, 7, '#b6d3c7', 12, 'right');
+  // Mission and combo live in the side gutters, clear of the ball's path.
+  const mission = MISSIONS[s.mission];
+  text(ctx, env.t('MISSION', '任务'), 22, 100, '#9fc3c4', 9, 'center');
+  const goal = s.jackpotLit ? env.t('RAMP!', '坡道！') : `${s.missionCount}/${mission.need}`;
+  text(ctx, goal, 22, 112, s.jackpotLit ? '#ffd36b' : '#eed599', 10, 'center');
+  text(
+    ctx,
+    env.t(mission.en.split(' ')[0].toUpperCase(), mission.zh.slice(0, 2)),
+    22,
+    124,
+    '#7fa7aa',
+    8,
+    'center',
+  );
+  if (s.combo >= 2) text(ctx, `x${s.combo}`, 458, 100, '#f9d880', 12, 'center');
   if (s.ready) {
     ctx.fillStyle = '#101e32';
     ctx.fillRect(115, 187, 250, 30);
     text(ctx, env.t('SPACE / TAP TO LAUNCH', '空格 / 点击发射'), 240, 197, '#f2d8a4', 12, 'center');
   } else if (s.bonus > 0)
-    text(ctx, env.t('STAR BONUS!', '星星奖励！'), 240, 195, '#f9d880', 15, 'center');
+    text(ctx, env.t('STAR BONUS!', '星星奖励！'), 240, 7, '#f9d880', 13, 'center');
 }
 meta.touchControls = [
   { code: 'ArrowLeft', side: 'left', label: { en: 'Left', zh: '左挡板' } },
@@ -468,8 +691,8 @@ export function createGame(env) {
     getState: () => ({
       ...structuredClone(s),
       status: {
-        en: `${s.balls} balls · ×${s.multiplier} · ${s.ramps} ramps · Drop targets raise multiplier`,
-        zh: `${s.balls}颗球 · ×${s.multiplier} · ${s.ramps}次坡道 · 击落标靶提升倍率`,
+        en: `${s.balls} balls · ×${s.multiplier} · ${s.ramps} ramps · ${s.jackpotLit ? 'Jackpot lit: shoot the ramp' : `Mission: ${MISSIONS[s.mission].en} (${s.missionCount}/${MISSIONS[s.mission].need})`}`,
+        zh: `${s.balls}颗球 · ×${s.multiplier} · ${s.ramps}次坡道 · ${s.jackpotLit ? '大奖已点亮：射入坡道' : `任务：${MISSIONS[s.mission].zh}（${s.missionCount}/${MISSIONS[s.mission].need}）`}`,
       },
     }),
   };

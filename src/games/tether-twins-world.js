@@ -28,6 +28,14 @@ export function segHitsRect(a, b, r, g = 0) {
   return true;
 }
 
+// One-way flaps: a robot may pass a flap tile only in the arrow's direction; the cable slips under it.
+export const FLAP_DIRS = Object.freeze({
+  '>': Object.freeze({ dx: 1, dy: 0 }),
+  '<': Object.freeze({ dx: -1, dy: 0 }),
+  v: Object.freeze({ dx: 0, dy: 1 }),
+  '^': Object.freeze({ dx: 0, dy: -1 }),
+});
+
 // --- Pulse strips: groups 0 ('p') and 1 ('q') flash on a shared cycle, group 1 shifted ---
 
 const phaseOf = (pulse, group, clock) => (clock + (group ? pulse.shift : 0)) % pulse.period;
@@ -56,6 +64,7 @@ export function worldOf(index) {
   const walls = [],
     hazards = [],
     pegs = [],
+    flaps = [],
     gates = {};
   for (let r = 0; r < ROWS; r++)
     for (let c = 0; c < COLS; c++) {
@@ -65,6 +74,7 @@ export function worldOf(index) {
       else if (ch === 'p' || ch === 'q')
         hazards.push({ ...tileRect(c, r), group: ch === 'q' ? 1 : 0 });
       else if (ch === 'A' || ch === 'B' || ch === 'C') (gates[ch] ||= []).push(tileRect(c, r));
+      else if (FLAP_DIRS[ch]) flaps.push({ ...tileRect(c, r), ...FLAP_DIRS[ch] });
     }
   // A peg is a convex wall corner the cable can wrap.
   for (let j = 1; j < ROWS; j++)
@@ -106,6 +116,7 @@ export function worldOf(index) {
     walls,
     hazards,
     pegs,
+    flaps,
     gates,
     posts,
     relayFirst: room.posts.length,

@@ -77,9 +77,9 @@ test('metadata is complete, bilingual and the touch layout covers every action',
   for (const c of meta.touchControls) assert.ok(c.label.en && /[一-鿿]/.test(c.label.zh));
 });
 
-test('there are 24 authored gardens with consistent data', () => {
-  assert.equal(GARDEN_COUNT, 24);
-  assert.equal(LEVELS.length, 24);
+test('there are 34 authored gardens with consistent data', () => {
+  assert.equal(GARDEN_COUNT, 34);
+  assert.equal(LEVELS.length, 34);
   for (const [i, d] of LEVELS.entries()) {
     assert.ok(d.name.en && d.name.zh && d.tip[0] && d.tip[1], `garden ${i + 1} text`);
     assert.ok(d.tip[0].length <= 46 && d.tip[1].length <= 26, `tip ${i + 1} fits the band`);
@@ -95,10 +95,12 @@ test('there are 24 authored gardens with consistent data', () => {
     const minOpen = i >= 18 ? 3 : 4;
     for (const b of d.beds)
       if (b[3]) assert.ok(b[3][0] >= minOpen && b[3][0] >= RULES.plantTime + 1.5);
-    // every lane is reachable from the start through the gates, so every bed and seed is
+    // every lane is reachable from the start through the gates (and the gates vines grow), so
+    // every bed and seed is
+    const vines = d.beds.filter((b) => b[4]).map((b) => [b[4] > 0 ? b[0] : b[0] - 1]);
     const seen = new Set([d.start[0]]);
     for (let pass = 0; pass < 4; pass++)
-      for (const [lo] of d.gates)
+      for (const [lo] of [...d.gates, ...vines])
         if (seen.has(lo) || seen.has(lo + 1)) {
           seen.add(lo);
           seen.add(lo + 1);
@@ -132,7 +134,7 @@ test('the first gardens teach one idea at a time, then combine, then master', ()
   assert.ok(
     g[23].beds.some((b) => b[3]) && g[23].gates.some((x) => x[2]) && g[23].debris.length >= 3,
   );
-  assert.equal(new Set(g.map((d) => d.name.en)).size, 24);
+  assert.equal(new Set(g.map((d) => d.name.en)).size, GARDEN_COUNT);
 });
 
 // ---------------------------------------------------------------- loop
@@ -542,9 +544,9 @@ test('a later start offers continue and a select menu; the world waits behind it
   again.update(1 / 60, input([], ['ArrowDown']));
   assert.equal(again.getState().menu.sel, 24);
   again.update(1 / 60, input([], ['ArrowUp']));
-  assert.equal(again.getState().menu.sel, 16);
+  assert.equal(again.getState().menu.sel, 15, 'up moves a whole row of nine back');
   again.update(1 / 60, input([], ['Enter']));
-  assert.equal(again.getState().garden, 16);
+  assert.equal(again.getState().garden, 15);
 });
 
 test('progress: clearing a garden unlocks the next and never lowers or exceeds the range', () => {
@@ -557,16 +559,20 @@ test('progress: clearing a garden unlocks the next and never lowers or exceeds t
   run(s, RULES.plantTime + 0.3, ['Space']);
   assert.deepEqual(log, [2]);
   assert.equal(value(), 3, 'unlock never lowers progress');
-  const last = progressEnv(24);
+  const last = progressEnv(GARDEN_COUNT);
   const t = newState(last.h.env);
   t.menu = null;
-  t.level = 23;
+  t.level = GARDEN_COUNT - 1;
   t.beds = [{ id: 0, lane: 0, a: 0, color: 0, cycle: null, planted: false, prog: 0 }];
   t.P = { ...t.P, lane: 0, a: 0, carry: [{ id: 0, color: 0 }], inv: 0 };
   t.debris = [];
   t.gates = [];
   run(t, RULES.plantTime + 0.3, ['Space']);
-  assert.deepEqual(last.log, [24]);
+  assert.deepEqual(
+    last.log,
+    [GARDEN_COUNT + 1],
+    'a finished campaign is stored one past the catalog',
+  );
   run(t, 2, []);
   assert.equal(t.phase, 'won');
   assert.match(snapshotOf(t).status.en, /All gardens restored/);
@@ -833,9 +839,10 @@ test('F6: progress.unlocked() is floored and validated', () => {
     assert.equal(menu(bad), null, String(bad));
   assert.deepEqual(menu(2.9), { sel: 2, unlocked: 2 });
   assert.deepEqual(menu('4'), { sel: 4, unlocked: 4 });
-  assert.deepEqual(menu(99), { sel: 24, unlocked: 24 });
-  assert.deepEqual(menu(1e9), { sel: 24, unlocked: 24 });
-  assert.deepEqual(menu(Infinity), { sel: 24, unlocked: 24 }, 'Infinity clamps like 1e9');
+  assert.deepEqual(menu(99), { sel: 34, unlocked: 34 });
+  assert.deepEqual(menu(1e9), { sel: 34, unlocked: 34 });
+  assert.deepEqual(menu(Infinity), { sel: 34, unlocked: 34 }, 'Infinity clamps like 1e9');
+  assert.deepEqual(menu(24), { sel: 24, unlocked: 24 }, 'an old finished save opens garden 24');
 });
 
 test('a progress store that throws never stops the game', () => {
@@ -904,9 +911,9 @@ test('A and D, W and S work like the arrows', () => {
 test('the status is bilingual and names the garden, the key prompt and the hull', () => {
   const g = createGame(harness({ lang: 'zh' }).env);
   const st = g.getState().status;
-  assert.match(st.en, /^Garden 1\/24 First Orbit · .*(Hold|Press|Orbit).* · Hull 3$/);
-  assert.match(st.zh, /^花园 1\/24 初次绕行 · .*方向键.* · 船体 3$/);
-  assert.equal(g.getState().gardens, 24);
+  assert.match(st.en, /^Garden 1\/34 First Orbit · .*(Hold|Press|Orbit).* · Hull 3$/);
+  assert.match(st.zh, /^花园 1\/34 初次绕行 · .*方向键.* · 船体 3$/);
+  assert.equal(g.getState().gardens, 34);
   assert.deepEqual(g.getState().hud, { top: [0, 26], bottom: [290, 320] });
 });
 
@@ -1210,7 +1217,7 @@ test('the mastery gardens carry more and faster rocks than the combination garde
   const speeds = (ds) => ds.flatMap((d) => d.debris.map((r) => Math.abs(r[2])));
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const combination = speeds(LEVELS.slice(8, 18));
-  const mastery = LEVELS.slice(18);
+  const mastery = LEVELS.slice(18, 24);
   assert.ok(mean(speeds(mastery)) >= mean(combination) + 6, 'mastery rocks are clearly faster');
   for (const d of mastery)
     assert.ok(d.debris.length >= 3, `${d.name.en} has ${d.debris.length} rocks`);
@@ -1308,13 +1315,13 @@ test('locked menu tiles show a padlock, not a dimmed number', () => {
   const numbers = log.text.map((t) => t.str);
   for (const open of ['1', '2', '3']) assert.ok(numbers.includes(open), `open tile ${open}`);
   for (const locked of ['4', '5', '24']) assert.ok(!numbers.includes(locked), `locked ${locked}`);
-  // Tile 4 sits at x 198-230, y 60-92: its padlock is drawn there in the lock colour.
+  // Tile 4 sits at x 178-210, y 44-76: its padlock is drawn there in the lock colour.
   const lock = log.boxes.filter(
-    (b) => b.fill === '#8d9ac4' && b.x >= 198 && b.x < 230 && b.y >= 60 && b.y < 92,
+    (b) => b.fill === '#8d9ac4' && b.x >= 178 && b.x < 210 && b.y >= 44 && b.y < 76,
   );
   assert.ok(lock.length >= 4, 'shackle posts, top bar and body');
   const noLockOnOpen = log.boxes.filter(
-    (b) => b.fill === '#8d9ac4' && b.x >= 60 && b.x < 92 && b.y >= 60 && b.y < 92,
+    (b) => b.fill === '#8d9ac4' && b.x >= 40 && b.x < 72 && b.y >= 44 && b.y < 76,
   );
   assert.equal(noLockOnOpen.length, 0, 'tile 1 is open');
 });
@@ -1356,4 +1363,120 @@ test('a transfer pressed in the last moments of the clear screen is kept for the
   assert.equal(s.queued, 0);
   advance(s, 1 / 60, input());
   assert.equal(s.P.lane, 1, 'the press is not repeated');
+});
+
+// ---------------------------------------------------------------- vines (gardens 25-34)
+
+test('planting a vine bed grows a fixed gate right there, and the ship can take it at once', () => {
+  const s = lab({ lane: 0, a: deg(240), beds: [[0, 240, 2]] });
+  s.beds[0].vine = 1;
+  s.beds.push({ id: 1, lane: 1, a: deg(60), color: 0, cycle: null, planted: false, prog: 0 });
+  s.P.carry = [{ id: 0, color: 2 }];
+  assert.equal(s.gates.length, 0);
+  run(s, 0.2, [], ['ArrowUp']);
+  assert.equal(s.P.lane, 0, 'no gate before the vine grows');
+  run(s, RULES.plantTime + 0.1, ['Space']);
+  assert.equal(s.beds[0].planted, true);
+  assert.deepEqual(
+    s.gates.map((g) => [g.lanes, Math.round((g.a * 180) / Math.PI), g.spin, g.vine]),
+    [[[0, 1], 240, 0, true]],
+  );
+  assert.match(s.msg.en, /vine grew a gate: press Up/);
+  assert.match(s.msg.zh, /藤蔓长出了门：按上方向键/);
+  assert.equal(snapshotOf(s).gates[0].vine, true);
+  run(s, 0.05, [], ['ArrowUp']);
+  assert.equal(s.P.lane, 1, 'through the new gate');
+  run(s, 0.05, [], ['ArrowDown']);
+  assert.equal(s.P.lane, 0, 'and back: a vine gate works both ways');
+  // An inward vine joins its lane to the one inside it.
+  const t = lab({ lane: 2, a: 0, beds: [[2, 0, 1]] });
+  t.beds[0].vine = -1;
+  t.beds.push({ id: 1, lane: 0, a: 1, color: 0, cycle: null, planted: false, prog: 0 });
+  t.P.carry = [{ id: 0, color: 1 }];
+  run(t, RULES.plantTime + 0.1, ['Space']);
+  assert.deepEqual(t.gates[0].lanes, [1, 2]);
+  run(t, 0.05, [], ['ArrowDown']);
+  assert.equal(t.P.lane, 1);
+});
+
+test('vine gardens never strand you: the hold can always take a seed that can be planted', () => {
+  // Walk every vine garden in the order vines can grow: at each step the seeds you can reach but
+  // not yet plant never fill the hold, and some reachable seed or carried colour can be planted.
+  for (const [i, d] of LEVELS.entries()) {
+    const vines = d.beds.filter((b) => b[4]);
+    if (!vines.length) continue;
+    const grown = new Set();
+    const left = [...d.seeds];
+    for (let step = 0; step <= vines.length; step++) {
+      const gates = [
+        ...d.gates.map(([lo]) => lo),
+        ...[...grown].map((b) => (b[4] > 0 ? b[0] : b[0] - 1)),
+      ];
+      const lanes = new Set([d.start[0]]);
+      for (let pass = 0; pass < 4; pass++)
+        for (const lo of gates) if (lanes.has(lo) || lanes.has(lo + 1)) lanes.add(lo).add(lo + 1);
+      const reachableBed = (color) =>
+        d.beds.some((b) => b[2] === color && lanes.has(b[0]) && !grown.has(b));
+      const seeds = left.filter(([l]) => lanes.has(l));
+      const stuck = seeds.filter(([, , c]) => !reachableBed(c)).length;
+      assert.ok(stuck < d.cap, `garden ${i + 1} step ${step}: ${stuck} unplantable seeds`);
+      const next = vines.find((b) => !grown.has(b) && lanes.has(b[0]));
+      if (!next) break;
+      const seed = seeds.find(([, , c]) => c === next[2]);
+      assert.ok(seed, `garden ${i + 1}: a seed for the vine`);
+      left.splice(left.indexOf(seed), 1);
+      grown.add(next);
+    }
+    assert.equal(grown.size, vines.length, `garden ${i + 1}: every vine can grow`);
+  }
+});
+
+test('gardens 25-34 introduce vines gently, remix them and end on a finale with everything', () => {
+  const g = LEVELS;
+  const vineCount = (d) => d.beds.filter((b) => b[4]).length;
+  assert.ok(g.slice(0, 24).every((d) => vineCount(d) === 0));
+  assert.ok(g.slice(24).every((d) => vineCount(d) >= 1));
+  const first = g[24];
+  assert.ok(
+    first.lanes === 2 && first.gates.length === 0 && first.debris.length === 0 && first.cap === 1,
+    'the first vine garden has nothing else in it',
+  );
+  assert.ok(
+    g[25].beds.some((b) => b[4] < 0),
+    'then a vine that grows inward',
+  );
+  assert.ok(
+    g[26].beds.some((b) => b[4] && b[3]),
+    'then a vine bed that blooms',
+  );
+  assert.ok(vineCount(g[28]) === 3, 'a ladder of three vines');
+  const finale = g[33];
+  assert.ok(finale.cap === 2 && finale.debris.length >= 4);
+  assert.ok(
+    finale.gates.some((x) => x[2]),
+    'a drifting gate',
+  );
+  assert.ok(finale.beds.some((b) => b[3] && b[4]) && finale.beds.some((b) => b[3] && !b[4]));
+  assert.equal(vineCount(finale), 2);
+  // Without its vines a vine garden cannot be finished: some bed lies on a lane no gate reaches.
+  for (const d of g.slice(24)) {
+    const lanes = new Set([d.start[0]]);
+    for (let pass = 0; pass < 4; pass++)
+      for (const [lo] of d.gates) if (lanes.has(lo) || lanes.has(lo + 1)) lanes.add(lo).add(lo + 1);
+    assert.ok(
+      d.beds.some(([l]) => !lanes.has(l)),
+      `${d.name.en} can be finished without vines`,
+    );
+  }
+});
+
+test('the hint plants the vine before fetching a seed whose bed lies beyond it', () => {
+  const { h } = progressEnv(30);
+  const game = createGame(h.env);
+  game.update(1 / 60, input([], ['Space']));
+  const st = game.getState();
+  assert.equal(st.garden, 30);
+  // Seeds for Later: the ruby seed beside the start has its bed beyond the sapphire vine, so the
+  // hint heads through the gate for the sapphire seed instead of picking the ruby one up.
+  assert.deepEqual([st.player.lane, st.hint.kind, st.hint.to], [0, 'transfer', 1]);
 });

@@ -2,8 +2,8 @@
 import { background, clamp, drawPixelText as text } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './vine-warden-levels.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 86, h: 38, gapX: 8, gapY: 6, x: 9, y: 30 };
+export const MENU_COLUMNS = 6;
+const CELL = { w: 72, h: 32, gapX: 6, gapY: 4, x: 9, y: 30 };
 const TIERS = Object.freeze({
   teach: Object.freeze({ en: 'TEACH', zh: '教学', color: '#9fd88a' }),
   combo: Object.freeze({ en: 'COMBO', zh: '组合', color: '#ffd24a' }),
@@ -58,14 +58,14 @@ export function drawMenu(ctx, env, menu) {
     ctx.fillRect(q.x - 2, q.y - 2, q.w + 4, q.h + 4);
     ctx.fillStyle = open ? '#1c3a28' : '#101c14';
     ctx.fillRect(q.x, q.y, q.w, q.h);
-    text(ctx, String(n), q.x + q.w / 2, q.y + 3, open ? '#ffe36a' : '#6a7e70', 14, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 2, open ? '#ffe36a' : '#6a7e70', 14, 'center');
     const label =
       n < menu.unlocked ? env.t('CLEARED', '已通关') : open ? '' : env.t('LOCKED', '未解锁');
     text(
       ctx,
       label || env.t(tier.en, tier.zh),
       q.x + q.w / 2,
-      q.y + 21,
+      q.y + 17,
       open ? tier.color : '#8a9a90',
       14,
       'center',

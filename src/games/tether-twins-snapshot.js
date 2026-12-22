@@ -84,6 +84,7 @@ export function snapshotOf(s) {
       latched: !!(p.gate && s.latched[p.gate]),
     })),
     hazards: w.hazards.map((h) => hazardView(w, h, s.clock)),
+    flaps: w.flaps.map((f) => ({ x: f.x, y: f.y, w: f.w, h: f.h, dx: f.dx, dy: f.dy })),
     solids: solidsOf(s, w).map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h })),
     pads: w.pads.map((p) => ({ ...p })),
     hint:

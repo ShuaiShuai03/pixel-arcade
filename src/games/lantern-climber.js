@@ -3,7 +3,14 @@ import {
   LIGHT_DRAIN,
   LEDGE_COUNT,
   BEACONS,
+  CHAIN_MAX,
+  CHAIN_WINDOW,
+  EMBER_LIGHT,
+  EMBER_RADIUS,
+  EMBER_SCORE,
+  LIFE_BONUS,
   createLayout,
+  medalFor,
   stepHint,
 } from './lantern-climber-layout.js';
 import { drawClimb, revealed } from './lantern-climber-draw.js';
@@ -14,8 +21,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Light the three summit beacons. Jump between revealed stone ledges; four steep steps need a rail: hold Grip beside it and press Up to climb. Climbing drains Grip, which recovers only while resting on a ledge, and the lamp burns faster higher up. X refills it at a brazier. Falling or an empty lamp costs a life. On touch, hold Grip with one thumb and Climb with the other.',
-    zh: '点亮三座峰顶信标。在提灯照亮的石台间跳跃；四处陡坎必须靠扶轨：在轨旁按住抓握，再按上攀爬。攀爬消耗体力，只有在石台静止休息才能恢复，越往上灯油耗得越快，X可在火盆旁补油。坠落或灯油耗尽会失去一次生命。触屏时一指按住抓握，另一指按上爬/下爬。',
+    en: 'Light the three summit beacons. Jump between revealed stone ledges; four steep steps need a rail: hold Grip beside it and press Up to climb. Climbing drains Grip, which recovers only while resting on a ledge, and the lamp burns faster higher up. X refills it at a brazier. Falling or an empty lamp costs a life. Lighting ledges in quick succession builds an ascent chain worth up to ×4; embers floating above some ledges refill the lamp and keep the chain alive if you hop up for them. Reach the top fast for a gold, silver or bronze lantern. On touch, hold Grip with one thumb and Climb with the other.',
+    zh: '点亮三座峰顶信标。在提灯照亮的石台间跳跃；四处陡坎必须靠扶轨：在轨旁按住抓握，再按上攀爬。攀爬消耗体力，只有在石台静止休息才能恢复，越往上灯油耗得越快，X可在火盆旁补油。坠落或灯油耗尽会失去一次生命。快速连续点亮石台可累积连攀倍数（最高×4）；部分石台上方飘着火种，跳起接住可补灯油并延续连攀。越快登顶，越能拿到金、银、铜灯。触屏时一指按住抓握，另一指按上爬/下爬。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'A D / Left Right' },
@@ -56,7 +63,7 @@ const EPS = 1e-8,
   RAIL_REACH = 16,
   CLIMB_SPEED = 48;
 export function createClimbState(random = null) {
-  const { ledges, rails } = createLayout(random);
+  const { ledges, rails, embers } = createLayout(random);
   return {
     phase: 'playing',
     score: 0,
@@ -79,8 +86,15 @@ export function createClimbState(random = null) {
     lastCause: '',
     feedback: null,
     lastImpulse: null,
+    chain: 0,
+    chainTimer: 0,
+    bestChain: 0,
+    embersTaken: 0,
+    medal: null,
+    bonus: 0,
     ledges,
     rails,
+    embers,
     player: {
       x: 120,
       y: 260,
@@ -217,6 +231,8 @@ function lose(s, cause) {
   s.lives--;
   s.lastCause = cause;
   s.feedback = { type: cause, life: 0.7 };
+  s.chain = 0;
+  s.chainTimer = 0;
   s.jumpBuffer = 0;
   s.coyote = 0;
   s.edge = null;
@@ -257,14 +273,20 @@ function land(s, l) {
   s.edge = l.id;
   if (!l.lit) {
     l.lit = true;
-    s.score += 100;
-    s.feedback = { type: 'lantern', life: 0.4 };
+    s.chain = s.chainTimer > 0 ? Math.min(CHAIN_MAX, s.chain + 1) : 1;
+    s.chainTimer = CHAIN_WINDOW;
+    s.bestChain = Math.max(s.bestChain, s.chain);
+    s.score += 100 * s.chain;
+    s.feedback = { type: 'lantern', life: 0.4, chain: s.chain };
   }
   if (l.shrine && l.id > s.checkpoint) s.checkpoint = l.id;
   s.at = l.id;
   s.level = Math.min(3, 1 + Math.floor(l.id / 6));
   if (l.id === LEDGE_COUNT - 1 && BEACONS.every((n) => s.ledges[n].lit)) {
     s.phase = 'won';
+    s.medal = medalFor(s.time);
+    s.bonus = (s.medal?.bonus ?? 0) + s.lives * LIFE_BONUS;
+    s.score += s.bonus;
     s.feedback = { type: 'summit', life: 1 };
   }
 }
@@ -396,8 +418,28 @@ function advance(s, t, command) {
   s.jumpBuffer = Math.max(0, s.jumpBuffer - t);
   s.coyote = Math.max(0, s.coyote - t);
   s.grabCooldown = Math.max(0, s.grabCooldown - t);
+  s.chainTimer = Math.max(0, s.chainTimer - t);
+  if (s.chainTimer === 0) s.chain = 0;
   if (s.feedback) s.feedback.life = Math.max(0, s.feedback.life - t);
   s.camera += (Math.min(0, p.y - 180) - s.camera) * Math.min(1, 9 * t);
+}
+// An ember is caught when the climber's box touches its glow; it never returns.
+function catchEmbers(s) {
+  const p = s.player;
+  if (s.respawn > 0) return;
+  for (const e of s.embers) {
+    if (e.taken) continue;
+    const dx = e.x - clamp(e.x, p.x, p.x + p.w),
+      dy = e.y - clamp(e.y, p.y, p.y + p.h);
+    if (dx * dx + dy * dy > EMBER_RADIUS * EMBER_RADIUS) continue;
+    e.taken = true;
+    s.embersTaken++;
+    s.light = Math.min(100, s.light + EMBER_LIGHT);
+    s.score += EMBER_SCORE;
+    // An ember keeps a live chain going; it cannot revive one that has already lapsed.
+    if (s.chainTimer > 0) s.chainTimer = CHAIN_WINDOW;
+    s.feedback = { type: 'ember', life: 0.5 };
+  }
 }
 function tick(s, h, command) {
   for (const l of s.ledges) l.ax = l.moving ? -(l.x - l.home) * l.k : 0;
@@ -498,6 +540,7 @@ export function stepClimb(s, dt, input) {
   while (remaining > EPS && s.phase === 'playing') {
     const h = Math.min(STEP, remaining);
     tick(s, h, command);
+    catchEmbers(s);
     remaining -= h;
   }
 }
@@ -523,7 +566,15 @@ export function createGame(env) {
           won,
           score: s.score,
           message: won
-            ? env.t('Three summit beacons shine through the night!', '三座峰顶信标照亮了夜空！')
+            ? s.medal
+              ? env.t(
+                  `Three summit beacons shine! ${s.medal.name.en} in ${s.time.toFixed(1)} s.`,
+                  `三座峰顶信标点亮！${s.time.toFixed(1)}秒，获得${s.medal.name.zh}。`,
+                )
+              : env.t(
+                  `Three summit beacons shine through the night! ${s.time.toFixed(1)} s.`,
+                  `三座峰顶信标照亮了夜空！用时${s.time.toFixed(1)}秒。`,
+                )
             : env.t(
                 'The watch is over. Rest for grip and refill at braziers.',
                 '守灯之旅结束；停稳恢复体力，并在火盆补充灯油。',
@@ -543,6 +594,7 @@ export function createGame(env) {
       atBrazier: Boolean(support(s)?.shrine),
       canRelight: Boolean(support(s)?.shrine && resting(s)),
       beacons: BEACONS.filter((n) => s.ledges[n].lit).length,
+      pace: medalFor(s.time)?.id ?? null,
       status: {
         en: `Summit ${s.level}/3 · Grip ${Math.ceil(s.stamina)} · Lamp ${Math.ceil(s.light)} · ${s.player.grip !== null ? 'GRIPPING' : resting(s) ? 'RESTING' : 'CLIMBING'} · ${stepHint(s).en}`,
         zh: `峰塔${s.level}/3 · 体力${Math.ceil(s.stamina)} · 灯油${Math.ceil(s.light)} · ${s.player.grip !== null ? '抓握中' : resting(s) ? '休息中' : '攀登中'} · ${stepHint(s).zh}`,

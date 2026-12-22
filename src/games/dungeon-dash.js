@@ -13,8 +13,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Clear twenty chambers, from a quiet hall to the Vault Warden. Hold the sword button to sweep, read enemy windups and spike warnings, pull levers, lift the key and reach the exit. Pick a cleared chamber from the select screen.',
-    zh: '清理二十座密室，从安静的大厅一直到宝库守卫长。按住攻击键挥剑，观察敌人蓄力和尖刺警告，拉动拉杆，取得钥匙并抵达出口。可在选择界面重玩已通关的密室。',
+    en: 'Clear thirty chambers, from a quiet hall to the Powder Vault. Hold the sword button to sweep, read enemy windups and spike warnings, pull levers, lift the key and reach the exit. Strike a powder keg and step back: its blast breaks cracked walls and foes, and hurts you too. Pick a cleared chamber from the select screen.',
+    zh: '清理三十座密室，从安静的大厅一直到火药宝库。按住攻击键挥剑，观察敌人蓄力和尖刺警告，拉动拉杆，取得钥匙并抵达出口。用剑点燃火药桶后快退开：爆炸能炸开裂墙和敌人，也会伤到你。可在选择界面重玩已通关的密室。',
   },
   keys: [
     { label: { en: 'Move / face', zh: '移动 / 朝向' }, keys: 'WASD / Arrows' },

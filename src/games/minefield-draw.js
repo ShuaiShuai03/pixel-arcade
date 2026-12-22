@@ -1,6 +1,6 @@
 // Rendering for the field, its HUD, the notice bar, and the field-select menu.
 import { background, drawPixelText as text } from '../shared/utils.js';
-import { neighbors } from './minefield-field.js';
+import { clueCells } from './minefield-field.js';
 import { cellName } from './minefield-solver.js';
 import { LEVEL_COUNT, LEVELS, levelOf } from './minefield-levels.js';
 import { MENU_COLUMNS, menuCell } from './minefield-menu.js';
@@ -17,7 +17,14 @@ const NUMBER_COLORS = Object.freeze([
   '#d6bbcd',
   '#edf0df',
 ]);
-const TERRAIN_COLORS = Object.freeze(['#203c34', '#303d44', '#283d4e', '#33362f']);
+const TERRAIN_COLORS = Object.freeze([
+  '#203c34',
+  '#303d44',
+  '#283d4e',
+  '#33362f',
+  '#2c3048',
+  '#3a3140',
+]);
 const SECTOR_COLORS = Object.freeze(['#d2c8a1', '#a9cdc2', '#b7c6e1', '#dcb7b0']);
 const LINE_WIDTH = 460;
 const NOTICE_LINES = 2;
@@ -45,6 +52,15 @@ export const noticeFits = (message, lang) => {
   return lines.length <= NOTICE_LINES && lines.every((v) => textWidth(v) <= LINE_WIDTH);
 };
 
+/** A cross sensor wears a plus: centred while covered or blank, in the corner beside its number. */
+function crossMark(ctx, x, y, c, corner, open) {
+  const cx = corner ? x + 4 : x + c / 2,
+    cy = corner ? y + 4 : y + c / 2,
+    arm = corner ? 2 : 5;
+  ctx.fillStyle = open ? '#e6c56f' : '#5b5a3c';
+  ctx.fillRect(cx - arm, cy - 1, arm * 2, 2);
+  ctx.fillRect(cx - 1, cy - arm, 2, arm * 2);
+}
 function drawTile(ctx, s, i) {
   const l = s.layout,
     c = l.cell,
@@ -77,10 +93,11 @@ function drawTile(ctx, s, i) {
     ctx.fillRect(x + c / 2 - 1, y + c / 2 - 1, 2, 2);
   } else if (clue)
     text(ctx, String(clue), x + c / 2, y + (c - 20) / 2, NUMBER_COLORS[clue], 18, 'center');
-  else {
+  else if (!s.cross[i]) {
     ctx.fillStyle = '#759389';
     ctx.fillRect(x + c / 2 - 1, y + c / 2 - 1, 2, 2);
   }
+  if (s.cross[i]) crossMark(ctx, x, y, c, open && clue > 0, open);
   if (s.flags[i]) {
     ctx.fillStyle = s.verified[i] ? '#8ddfca' : '#754a43';
     ctx.fillRect(x + Math.floor(c / 2) - 4, y + 6, 2, c - 11);
@@ -178,7 +195,8 @@ function drawNotice(ctx, s, env) {
 export function drawField(ctx, s, env) {
   background(ctx, TERRAIN_COLORS[Math.floor((s.level - 1) / 5)]);
   const l = s.layout,
-    adjacent = s.inspect >= 0 ? new Set(neighbors(s.inspect, s.width, s.height)) : new Set(),
+    adjacent =
+      s.inspect >= 0 ? new Set(clueCells(s.inspect, s.width, s.height, s.cross)) : new Set(),
     proof = new Set(s.hint?.cells ?? []);
   ctx.strokeStyle = '#ffffff05';
   ctx.lineWidth = 1;
@@ -239,7 +257,7 @@ export function drawMenu(ctx, env, menu) {
       ctx,
       String(n),
       q.x + q.w / 2,
-      q.y + 12,
+      q.y + 9,
       locked ? '#5d7370' : here ? '#182d30' : '#e2dec1',
       16,
       'center',
@@ -251,7 +269,7 @@ export function drawMenu(ctx, env, menu) {
     }
   }
   const level = LEVELS[menu.cursor - 1];
-  text(ctx, env.t(level.name.en, level.name.zh), 240, 232, '#f1dda4', 14, 'center');
+  text(ctx, env.t(level.name.en, level.name.zh), 240, 233, '#f1dda4', 14, 'center');
   text(
     ctx,
     env.t(
@@ -273,7 +291,7 @@ export function drawMenu(ctx, env, menu) {
       ctx,
       env.t('Locked fields open as you clear them', '通关后解锁更多勘探地'),
       240,
-      218,
+      220,
       '#8aa09a',
       9,
       'center',

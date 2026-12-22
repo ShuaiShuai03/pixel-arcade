@@ -23,7 +23,7 @@ const TOP = RULES.top;
 const HZ = [30, 60, 120];
 const FAST = [0.15, 0.35];
 const SLOW = [0.4, 0.6];
-const WALKABLE = '.><^vJ';
+const WALKABLE = '.><^vJD';
 const ARROW = { right: 'ArrowRight', left: 'ArrowLeft', down: 'ArrowDown', up: 'ArrowUp' };
 const WASD = { right: 'KeyD', left: 'KeyA', down: 'KeyS', up: 'KeyW' };
 const KEYSETS = {
@@ -38,6 +38,8 @@ const CODE = {
   pull: 'act',
   reroute: 'route',
   preset: 'route',
+  sauce: 'route',
+  plain: 'route',
 };
 
 const tc = (c) => c * TILE + TILE / 2;
@@ -138,7 +140,7 @@ function follower({ cooldown = 1.3 } = {}) {
 // In co-op the chefs split the work: one feeds and steers, the other chops and cooks.
 const onlyFor = (keys, pick) => (s, t, who) =>
   s.menu || keys.includes(s.prompt.key) ? pick(s, t, who) : { wait: 0.1 };
-const FEEDER = ['drop', 'preset', 'reroute'];
+const FEEDER = ['drop', 'preset', 'reroute', 'sauce', 'plain'];
 const COOK = ['chop', 'clear', 'stay', 'cook', 'pull'];
 
 // Plays one shift (1-based) from the select screen until it is cleared (the next shift is shown),
@@ -244,7 +246,7 @@ const rate = (level, hz, delayRange, seeds, extra = {}) => {
 // ---------------------------------------------------------------------------------------------
 // One scripted legal solution per shift, played through public input only. Tokens:
 //   drop@c,r  walk to the crate at tile (c,r), wait until it has reloaded, press Space
-//   flip@c,r  walk to the junction and press X
+//   flip@c,r  walk to the junction or sauce pump and press X
 //   chop@c,r  wait for a dish on the board, press Space, stay until it has been chopped
 //   pull@c,r  wait until the dish on the stove is ready (green), press Space
 //   wait@s    stand still for s seconds
@@ -272,6 +274,16 @@ const SOLUTIONS = [
   'drop@3,2 flip@9,4 drop@2,4 chop@9,2 flip@9,4 drop@3,2 flip@9,4 flip@9,4 flip@12,4 drop@3,6 drop@3,6 drop@3,6 pull@12,6 pull@12,6 flip@12,4 flip@9,4 pull@12,6 drop@2,4 drop@2,4 drop@2,4 chop@9,2 chop@9,2 flip@9,4 chop@9,2 drop@3,2 drop@3,2 flip@12,4 drop@3,6 pull@12,6', // 20 Feast
   'flip@12,4 flip@9,4 drop@2,4 chop@9,2 pull@12,6 drop@2,4 chop@9,2 flip@9,4 pull@12,6 flip@12,4 drop@3,2 flip@12,4 drop@3,6 flip@9,4 pull@12,6 drop@2,4 drop@2,4 chop@9,2 chop@9,2 pull@12,6 flip@12,4 flip@9,4 pull@12,6 drop@3,2', // 21 Master Fish
   'flip@12,4 flip@9,4 drop@2,4 chop@9,2 flip@9,4 drop@3,6 pull@12,6 flip@12,4 flip@9,4 pull@12,6 drop@3,2 chop@9,2 flip@9,4 flip@12,4 drop@3,6 flip@9,4 pull@12,6 drop@2,4 drop@2,4 chop@9,2 flip@9,4 chop@9,2 pull@12,6 flip@12,4 flip@9,4 pull@12,6 drop@3,2 drop@3,2 chop@9,2 chop@9,2 flip@9,4 flip@12,4 drop@3,6 pull@12,6', // 22 Grand Service
+  'flip@8,4 drop@3,4 drop@3,4 drop@3,4', // 23 Secret Sauce
+  'flip@8,4 drop@3,4 flip@8,4 drop@3,4 flip@8,4 drop@3,4 flip@8,4 drop@3,4 drop@3,4', // 24 Plain or Saucy
+  'flip@11,4 drop@3,4 chop@8,4 drop@3,4 chop@8,4 flip@11,4 drop@3,4 chop@8,4 drop@3,4 chop@8,4 flip@11,4 drop@3,4 chop@8,4', // 25 Dressed Salad
+  'flip@11,3 drop@3,6 pull@8,3 flip@11,3 drop@3,6 pull@8,3 flip@11,3 drop@3,6 pull@8,3 drop@3,6 pull@8,3', // 26 Glazed Patty
+  'flip@14,4 drop@3,2 flip@9,4 flip@14,4 drop@3,6 flip@9,4 pull@9,6 drop@3,2 flip@9,4 flip@14,4 drop@3,6 flip@9,4 pull@9,6 drop@3,2', // 27 Pump and Fork
+  'flip@12,4 drop@3,2 flip@12,4 drop@3,6 flip@12,4 drop@3,6 flip@12,4 drop@3,2 flip@12,4 drop@3,2 drop@3,6', // 28 Sauce Express
+  'flip@10,2 drop@3,2 chop@8,2 drop@3,6 pull@8,6 flip@10,6 drop@3,6 pull@8,6 flip@10,2 drop@3,2 chop@8,2 flip@10,2 drop@3,2 chop@8,2 drop@3,6 pull@8,6', // 29 Two Pumps
+  'flip@14,4 flip@9,4 drop@3,6 chop@9,2 flip@9,4 flip@14,4 drop@3,2 flip@9,4 drop@3,6 chop@9,2 flip@9,4 flip@14,4 drop@3,2 drop@3,2 flip@9,4 drop@3,6 chop@9,2', // 30 Sauce Bar
+  'flip@14,4 flip@9,4 drop@3,6 pull@9,6 flip@9,4 flip@14,4 drop@3,2 flip@9,4 flip@9,4 flip@14,4 drop@3,2 drop@3,2 flip@9,4 flip@14,4 drop@3,6 pull@9,6 flip@14,4 drop@3,6 pull@9,6', // 31 Saucy Rush
+  'flip@15,4 drop@3,2 flip@9,4 flip@15,4 drop@2,4 chop@9,2 flip@9,4 flip@12,4 flip@15,4 drop@3,6 flip@12,4 pull@12,6 flip@9,4 drop@2,4 chop@9,2 flip@9,4 flip@12,4 drop@3,6 flip@12,4 pull@12,6 flip@15,4 drop@3,2 flip@15,4 drop@3,2 flip@9,4 drop@2,4 chop@9,2 flip@9,4', // 32 Chef's Table
 ];
 
 function scriptRunner(level, hz = 60, store = null) {
@@ -554,6 +566,16 @@ const FIRST_IDEA = [
   ['chop', 'pull'],
   ['chop', 'pull'],
   ['chop', 'pull'],
+  ['sauce'],
+  ['sauce', 'plain'],
+  ['chop', 'sauce'],
+  ['pull', 'sauce'],
+  ['preset', 'sauce'],
+  ['sauce', 'plain'],
+  ['sauce', 'plain'],
+  ['chop', 'sauce'],
+  ['pull', 'sauce'],
+  ['chop', 'pull', 'sauce'],
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -574,7 +596,7 @@ test('quality: every shift has a scripted legal solution that clears it cleanly 
     assert.equal(r.cleared.stats.rejects, 0, `${def.name.en}: no refusals`);
     assert.equal(r.cleared.stats.burnt, 0);
     assert.equal(r.cleared.stats.expired, 0);
-    assert.deepEqual(r.log.calls, last ? [] : [i + 2], 'unlock(n+1) on clear');
+    assert.deepEqual(r.log.calls, [i + 2], 'unlock(n+1) on clear, one past the end after the last');
     assert.equal(r.h.ends.length, last ? 1 : 0);
   });
 });
@@ -598,7 +620,7 @@ test('quality: a progress store that throws never stops the kitchen, on opening 
 
 test('quality: scripted solutions hold at 30 and 120 Hz too', () => {
   for (const hz of [30, 120]) {
-    for (const i of [0, 5, 13, 16, 21]) {
+    for (const i of [0, 5, 13, 16, 21, 23, 28, 31]) {
       const r = runScript(i + 1, hz);
       assert.equal(r.cleared.stats.rejects, 0, `${SHIFTS[i].name.en} at ${hz} Hz`);
       assert.ok(r.final.shift > i + 1 || r.final.phase === 'won');
@@ -672,9 +694,9 @@ test('quality: a prompt-and-drawn-state policy at 0.15-0.35 s wins at least 27 o
   });
 });
 
-test('quality: the same policy wins at least 27 of 30 at 30 and 120 Hz on five shifts', () => {
+test('quality: the same policy wins at least 27 of 30 at 30 and 120 Hz on eight shifts', () => {
   for (const hz of [30, 120])
-    for (const i of [0, 5, 13, 16, 21]) {
+    for (const i of [0, 5, 13, 16, 21, 22, 26, 31]) {
       const r = rate(i + 1, hz, FAST, 30);
       assert.ok(r.won >= 27, `${SHIFTS[i].name.en} at ${hz} Hz: ${r.won}/30`);
     }
@@ -682,26 +704,29 @@ test('quality: the same policy wins at least 27 of 30 at 30 and 120 Hz on five s
 
 // Shifts 16-22 are the mastery tier: they are built to punish slow reading and lost time, so the
 // slower and casual players are only promised a fair chance there, not the usual near-certainty.
+// Shifts 23-32 teach the sauce pump from scratch and ramp up again.
 const MASTERY_FROM = 15; // index of the first mastery shift
-const slowFloor = (i) => (i < MASTERY_FROM ? 24 : 12);
+const PUMPS_FROM = 22; // index of the first sauce-pump shift
+const slowFloor = (i) => (i < MASTERY_FROM ? 24 : i < PUMPS_FROM ? 12 : 21);
 
-test('quality: a slower 0.4-0.6 s policy with jitter wins at least 24 of 30 before the mastery tier and 12 of 30 within it, at 60 Hz', () => {
+test('quality: a slower 0.4-0.6 s policy with jitter wins at least 24 of 30 before the mastery tier, 12 of 30 within it and 21 of 30 on the pump shifts, at 60 Hz', () => {
   SHIFTS.forEach((def, i) => {
     const r = rate(i + 1, 60, SLOW, 30);
     assert.ok(r.won >= slowFloor(i), `${def.name.en}: ${r.won}/30`);
   });
 });
 
-test('quality: the slower policy also keeps those floors at 30 and 120 Hz on five shifts', () => {
+test('quality: the slower policy also keeps those floors at 30 and 120 Hz on eight shifts', () => {
   for (const hz of [30, 120])
-    for (const i of [0, 5, 13, 16, 21]) {
+    for (const i of [0, 5, 13, 16, 21, 22, 26, 31]) {
       const r = rate(i + 1, hz, SLOW, 30);
       assert.ok(r.won >= slowFloor(i), `${SHIFTS[i].name.en} at ${hz} Hz: ${r.won}/30`);
     }
 });
 
-test('quality: a casual player (0.5-0.8 s, now and then distracted) wins at least 24 of 30 before the mastery tier and keeps a chance on its first three shifts', () => {
-  SHIFTS.slice(0, MASTERY_FROM + 3).forEach((def, i) => {
+test('quality: a casual player (0.5-0.8 s, now and then distracted) wins at least 24 of 30 before the mastery tier, keeps a chance on its first three shifts and wins 20 of 30 on the pump shifts', () => {
+  SHIFTS.forEach((def, i) => {
+    if (i >= MASTERY_FROM + 3 && i < PUMPS_FROM) return;
     let won = 0;
     for (let seed = 1; seed <= 30; seed++) {
       const inner = follower({ cooldown: 1.5 });
@@ -709,7 +734,10 @@ test('quality: a casual player (0.5-0.8 s, now and then distracted) wins at leas
       const casual = (s, t, who) => (rnd() < 0.06 ? { wait: 0.6 + rnd() * 0.8 } : inner(s, t, who));
       if (play({ level: i + 1, seed, delayRange: [0.5, 0.8], pickers: [casual] }).cleared) won++;
     }
-    assert.ok(won >= (i < MASTERY_FROM ? 24 : 10), `${def.name.en}: ${won}/30`);
+    assert.ok(
+      won >= (i < MASTERY_FROM ? 24 : i < PUMPS_FROM ? 10 : 20),
+      `${def.name.en}: ${won}/30`,
+    );
   });
 });
 
@@ -733,7 +761,9 @@ test('quality: following the prompts never costs a refusal, a burnt dish or a lo
   ];
   SHIFTS.forEach((def, i) => {
     // Mastery shifts are tuned so that slow reading does cost something; fast readers stay clean.
-    for (const [name, delayRange, rates, seeds] of i < MASTERY_FROM ? bands : bands.slice(0, 1))
+    // On the pump shifts slow readers stay clean too.
+    const tier = i < MASTERY_FROM ? bands : bands.slice(0, i < PUMPS_FROM ? 1 : 2);
+    for (const [name, delayRange, rates, seeds] of tier)
       for (const hz of rates)
         for (let seed = 1; seed <= seeds; seed++) {
           let worst = null;
@@ -776,6 +806,24 @@ test('quality: X is central: a follower that never presses it fails every shift 
   assert.deepEqual(SHIFTS[9].junctions, ['v>']);
 });
 
+test('quality: the sauce pump matters: a follower that never presses X fails every pump shift', () => {
+  const withPumps = SHIFTS.map((def, i) => [def, i + 1]).filter(([def]) => def.pumps.length);
+  assert.deepEqual(
+    withPumps.map(([, level]) => level),
+    Array.from({ length: SHIFTS.length - PUMPS_FROM }, (_, k) => PUMPS_FROM + k + 1),
+  );
+  for (const [def, level] of withPumps)
+    for (let seed = 1; seed <= 3; seed++) {
+      const inner = follower();
+      const noX = (s, t, who) => {
+        const c = inner(s, t, who);
+        return c.press === 'route' ? { wait: 0.2 } : c;
+      };
+      const r = play({ level, seed, delayRange: FAST, pickers: [noX], maxSeconds: 300 });
+      assert.equal(r.cleared, false, `${def.name.en}: seed ${seed} cleared without X`);
+    }
+});
+
 test('quality: the drawn prompt line names keys, holds for 0.5 s, rarely flips back and teaches each idea', () => {
   let changes = 0;
   let flips = 0;
@@ -789,6 +837,10 @@ test('quality: the drawn prompt line names keys, holds for 0.5 s, rarely flips b
     [16, 7, 'en'],
     [19, 8, 'zh'],
     [21, 9, 'en'],
+    [22, 10, 'en'],
+    [24, 11, 'zh'],
+    [28, 12, 'en'],
+    [31, 13, 'zh'],
   ]) {
     const lines = [];
     const keys = new Set();
@@ -867,7 +919,7 @@ test('quality: each shift opens with its tip in the status line, in both languag
 
 test('quality: the shift select shows no text over a cell or another text, in English and Chinese', () => {
   for (const lang of ['en', 'zh'])
-    for (const unlocked of [2, 9, 22])
+    for (const unlocked of [2, 9, 22, 32])
       for (const cursor of [1, Math.min(7, unlocked), unlocked]) {
         const h = harness({ lang });
         h.env.progress = { unlocked: () => unlocked, unlock() {} };
@@ -916,7 +968,7 @@ test('quality: the shift select shows no text over a cell or another text, in En
 
 test('quality: HUD bands do not overlap, text is 14-16 px, and chefs, stations and dishes are 16 px or more', () => {
   for (const lang of ['en', 'zh'])
-    for (const level of [1, 6, 14, 22]) {
+    for (const level of [1, 6, 14, 22, 29]) {
       const rec = recorder();
       let frames = 0;
       const r = play({
@@ -992,7 +1044,8 @@ test('quality: the whole campaign played in order unlocks each shift once and en
   assert.ok(r.h.ends[0].score > 0 && r.h.ends[0].message.length > 0);
   assert.deepEqual(
     r.log.calls,
-    Array.from({ length: SHIFTS.length - 1 }, (_, i) => i + 2),
+    Array.from({ length: SHIFTS.length }, (_, i) => i + 2),
+    'each clear unlocks the next; the last stores one past the end',
   );
   assert.equal(
     r.h.sounds.filter((n) => n === 'win').length,
@@ -1114,7 +1167,7 @@ test('quality: co-op: each chef can clear a shift alone with their own keys, and
     const r = alone(who);
     assert.ok(r.cleared, `chef ${who + 1} alone`);
   }
-  for (const level of [6, 14, 22]) {
+  for (const level of [6, 14, 22, 32]) {
     const r = play({
       level,
       mode: 2,
@@ -1128,7 +1181,13 @@ test('quality: co-op: each chef can clear a shift alone with their own keys, and
 });
 
 test('quality: the final-shift win and the failure message are explicit and bilingual', () => {
-  const r = play({ level: 22, seed: 1, delayRange: FAST, stopAtClear: false, lang: 'zh' });
+  const r = play({
+    level: SHIFTS.length,
+    seed: 1,
+    delayRange: FAST,
+    stopAtClear: false,
+    lang: 'zh',
+  });
   assert.equal(r.final.phase, 'won');
   assert.match(r.h.ends[0].message, /[一-鿿]/);
   const lost = harness({ lang: 'zh' });
@@ -1148,6 +1207,7 @@ test('quality: every kind of ingredient is used and the campaign introduces each
     'board, stove, junction in order',
   );
   assert.ok(first('X') > first('J'), 'the bin comes after junctions');
+  assert.ok(first('D') === PUMPS_FROM + 1, 'the sauce pump opens the last ten shifts');
   assert.ok(
     SHIFTS.some((d) => d.tickets.some((t) => t.parts.length === 3)),
     'three-part tickets exist',

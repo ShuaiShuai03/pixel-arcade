@@ -145,11 +145,11 @@ test('a slow player (0.4-0.6 s with jitter) clears every room in at least 24 of 
   console.log(`per-room wins, slow reactions: ${report.join(' ')}`);
 });
 
-test('the whole 22-room campaign is won in at least 27 of 30 runs at each frame rate', () => {
+test('the whole 32-room campaign is won in at least 27 of 30 runs at each frame rate', () => {
   for (const hz of HZS) {
     let wins = 0;
     for (let seed = 1; seed <= 30; seed++) {
-      const r = humanRun(seed, hz, { campaign: true, seconds: 1500 });
+      const r = humanRun(seed, hz, { campaign: true, seconds: 2400 });
       if (r.s.phase === 'won') {
         wins++;
         assert.equal(r.ends.length, 1);
@@ -164,7 +164,7 @@ test('the whole 22-room campaign is won in at least 27 of 30 runs at each frame 
 test('the slow player also finishes the campaign in at least 24 of 30 runs at 60 Hz', () => {
   let wins = 0;
   for (let seed = 1; seed <= 30; seed++)
-    if (humanRun(seed, 60, { campaign: true, seconds: 2000, delay: SLOW }).s.phase === 'won')
+    if (humanRun(seed, 60, { campaign: true, seconds: 3200, delay: SLOW }).s.phase === 'won')
       wins++;
   console.log(`slow campaign wins at 60 Hz: ${wins}/30`);
   assert.ok(wins >= 24, `only ${wins}/30 slow campaigns won`);
@@ -173,7 +173,7 @@ test('the slow player also finishes the campaign in at least 24 of 30 runs at 60
 test('perturbed input (dropped keys, slips, irregular frame times) still clears representative rooms', () => {
   const cases = [{ drop: 0.1 }, { drop: 0.25 }, { slip: 0.003 }, { jitterDt: true }];
   for (const c of cases)
-    for (const level of [1, 4, 5, 9, 13, 21, 22]) {
+    for (const level of [1, 4, 5, 9, 13, 21, 22, 23, 29, 32]) {
       let wins = 0;
       for (const hz of HZS)
         for (let seed = 1; seed <= 4; seed++)
@@ -187,7 +187,7 @@ test('prompts name keys, are held at least half a second, rarely flip back and n
   let flips = 0;
   let minHold = Infinity;
   for (const hz of HZS)
-    for (const level of [1, 4, 6, 9, 13, 19, 21, 22]) {
+    for (const level of [1, 4, 6, 9, 13, 19, 21, 22, 24, 29, 32]) {
       let last = null;
       let before = null;
       let changedAt = 0;
@@ -289,8 +289,9 @@ test('timed doors give humane windows and pair doors stay open long enough to cr
   for (let level = 1; level <= ROOM_COUNT; level++) {
     const { g } = begin(level, 1);
     for (const d of g.getState().doors) {
-      // Rooms 15-22 size their windows to the walk (see the mastery test); the rest are generous.
-      if (level >= 15) continue;
+      // Rooms 15-22 and 30-32 size their windows to the walk (see the mastery tests); the rest
+      // are generous.
+      if ((level >= 15 && level <= 22) || level >= 30) continue;
       if (d.needs.length > 1) assert.ok(d.hold >= 8, `pair door ${d.id} in room ${level}`);
       if (d.hold) assert.ok(d.hold >= 6, `timed door ${d.id} in room ${level}`);
     }

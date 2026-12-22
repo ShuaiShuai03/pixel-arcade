@@ -2,7 +2,7 @@ import { clamp } from '../shared/utils.js';
 import { approach, enemyFire, fireWarnings, moveFormation, round } from './orbit-invaders-ai.js';
 import { drawInvaders } from './orbit-invaders-draw.js';
 import { MENU_COLUMNS, menuTarget } from './orbit-invaders-menu.js';
-import { projectilePhase } from './orbit-invaders-physics.js';
+import { projectShields, projectilePhase } from './orbit-invaders-physics.js';
 import { LEVELS, LEVEL_COUNT, endMessage, levelOf, makeFleet } from './orbit-invaders-waves.js';
 
 export { LEVELS, LEVEL_COUNT, makeFleet };
@@ -20,8 +20,8 @@ export const meta = {
     { code: 'ShiftLeft', side: 'right', label: { en: 'Guard plate', zh: '护板' } },
   ],
   description: {
-    en: `Defend ${LEVEL_COUNT} lunar encounters. Bunkers stop both sides: fire through gaps or cut a slot. Shoot down incoming rounds; Shift deploys a 0.9-second guard plate for up to three normal hits, with a 5-second activation cooldown. Your gun pauses while guarding; heat cools automatically. Progress is saved, so you can pick any cleared encounter.`,
-    zh: `守住${LEVEL_COUNT}场月面战斗。掩体会挡住双方炮弹：利用空隙或打出射孔。可射落来弹；Shift展开护板0.9秒，最多挡住三发普通弹，每次启动后冷却5秒。护板展开时暂停开火，炮管会自动冷却。进度会保存，可选择任何已通关的战斗。`,
+    en: `Defend ${LEVEL_COUNT} lunar encounters. Bunkers stop both sides: fire through gaps or cut a slot. Shoot down incoming rounds. From encounter 21, shield projectors screen the ships beside and above them: rounds that hit a screened ship are wasted, so break the projector first. Shift deploys a 0.9-second guard plate for up to three normal hits, with a 5-second activation cooldown. Your gun pauses while guarding; heat cools automatically. Progress is saved, so you can pick any cleared encounter.`,
+    zh: `守住${LEVEL_COUNT}场月面战斗。掩体会挡住双方炮弹：利用空隙或打出射孔。可射落来弹。从第21场起，护盾发射器会保护它两侧和上方的舰船：打在受保护舰船上的炮弹无效，先击毁发射器。Shift展开护板0.9秒，最多挡住三发普通弹，每次启动后冷却5秒。护板展开时暂停开火，炮管会自动冷却。进度会保存，可选择任何已通关的战斗。`,
   },
   keys: [
     {
@@ -96,6 +96,7 @@ function loadLevel(s) {
   s.ufoTimer = 12;
   s.ufoPasses = 1;
   s.warnings = [];
+  projectShields(s);
 }
 /** A fresh run that starts in `level` with the full launch loadout. */
 export function createInvaderState(level = 1) {
@@ -158,6 +159,8 @@ function normalize(s) {
     e.homeY ??= e.y;
     e.flash ??= 0;
     e.maxHp ??= e.hp;
+    e.shielded ??= false;
+    e.shieldHit ??= 0;
   }
   for (const b of s.shields)
     if (!b.blocks) b.blocks = [{ x: b.x, y: b.y, w: b.w, h: b.h, hp: b.hp }];
@@ -249,12 +252,14 @@ function tick(s, dt, input, random) {
     e.startX = e.x;
     e.startY = e.y;
     e.flash = Math.max(0, e.flash - dt);
+    e.shieldHit = Math.max(0, e.shieldHit - dt);
   }
   moveFormation(s, dt);
   for (const e of s.enemies) {
     e.motionVx = (e.x - e.startX) / dt;
     e.motionVy = (e.y - e.startY) / dt;
   }
+  projectShields(s);
   if (
     (input.held('Space', 'KeyZ') || input.pointer.down) &&
     s.fireCooldown <= 0 &&

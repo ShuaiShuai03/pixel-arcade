@@ -30,8 +30,8 @@ export function menuLayout(count) {
   const cols = R.menuCols;
   return {
     cols,
-    cell: 48,
-    x: Math.round((480 - cols * 48) / 2),
+    cell: 40,
+    x: Math.round((480 - cols * 40) / 2),
     y: 76,
     rows: Math.ceil(count / cols),
   };
@@ -50,6 +50,8 @@ const PALETTE = {
   panel: '#07130f',
   screw: '#2d3b36',
 };
+// Each gear has its own cog colour, so linked tiles read as a set at a glance.
+export const GEAR_COLOR = { a: '#c792ea', b: '#5eead4', c: '#f4a261', d: '#f1f5f9' };
 const VOLT_COLOR = { 3: '#4cc9f0', 5: '#8be36b', 9: '#ff9f1c', 12: '#f78fe0' };
 const voltColor = (v) => VOLT_COLOR[v] || '#ffffff';
 
@@ -124,6 +126,7 @@ function drawTile(ctx, s, i, x, y, size, time) {
     ctx.fillStyle = trackColor(an, b, an.net.find(2 * i), flash);
     ctx.fillRect(x + size / 2 - width / 2, y + size / 2 - width / 2, width, width);
   }
+  if (cell.gear) drawCog(ctx, x + 3, y + 3, GEAR_COLOR[cell.gear]);
   if (cell.locked || (!canTurn(cell) && cell.type !== 'empty')) {
     ctx.fillStyle = PALETTE.screw;
     for (const [sx, sy] of [
@@ -134,6 +137,23 @@ function drawTile(ctx, s, i, x, y, size, time) {
     ])
       ctx.fillRect(x + sx, y + sy, 3, 3);
   }
+}
+
+// A 9-px cog: a hub with four teeth and a hole, in the gear's colour.
+function drawCog(ctx, x, y, color) {
+  ctx.fillStyle = '#06110d';
+  ctx.fillRect(x - 1, y - 1, 11, 11);
+  ctx.fillStyle = color;
+  ctx.fillRect(x + 2, y + 2, 5, 5);
+  for (const [tx, ty, tw, th] of [
+    [3, 0, 3, 2],
+    [3, 7, 3, 2],
+    [0, 3, 2, 3],
+    [7, 3, 2, 3],
+  ])
+    ctx.fillRect(x + tx, y + ty, tw, th);
+  ctx.fillStyle = '#06110d';
+  ctx.fillRect(x + 4, y + 4, 1, 1);
 }
 
 function drawTerminal(ctx, s, i, x, y, size, time, flash) {
@@ -221,6 +241,16 @@ function drawCursor(ctx, s, lay, time, advice) {
   }
   const cx = lay.x + s.cursor.c * lay.tile;
   const cy = lay.y + s.cursor.r * lay.tile;
+  // The tiles that turn with the one under the cursor get a frame in their gear's colour.
+  const here = s.cursor.r * s.board.cols + s.cursor.c;
+  const gear = s.board.cells[here].gear;
+  if (gear)
+    for (const j of s.board.links[here]) {
+      if (j === here) continue;
+      const x = lay.x + (j % s.board.cols) * lay.tile;
+      const y = lay.y + Math.floor(j / s.board.cols) * lay.tile;
+      drawFrame(ctx, x + 1, y + 1, lay.tile - 2, GEAR_COLOR[gear]);
+    }
   ctx.fillStyle = '#ffffff';
   const k = 8;
   for (const [ax, ay, sx, sy] of [
@@ -334,12 +364,12 @@ function drawMenu(ctx, s, env) {
       ctx,
       String(n),
       x + lay.cell / 2,
-      y + (open ? 15 : 8),
+      y + (open ? 13 : 5),
       selected ? '#06110d' : open ? PALETTE.ink : '#6f8a80',
       14,
       'center',
     );
-    if (!open) drawPadlock(ctx, x + lay.cell / 2, y + 25);
+    if (!open) drawPadlock(ctx, x + lay.cell / 2, y + 21);
   }
   text(
     ctx,

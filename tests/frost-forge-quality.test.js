@@ -4,6 +4,7 @@ import {
   RULES,
   STAGES,
   PADS,
+  BRITTLE,
   PROMPTS,
   createGame,
   newState,
@@ -202,26 +203,40 @@ function smart(s) {
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const sameTile = (o, q) => tileOf(o.x, o.y).c === q.c && tileOf(o.x, o.y).r === q.r;
-function padFor(s, c) {
+// Glass (c.brittle) only goes onto a pad within RULES.shock of it; when no such pad reaches the
+// window, a safe pad that moves it the right way is a step.
+const safeFor = (c, q) => !c.brittle || Math.abs(q.temp - c.temp) <= RULES.shock;
+function padsFor(s, c, free = true) {
   const k = win(s, c);
   const mid = (k.lo + k.hi) / 2;
-  const list = s.pads.filter(
+  const open = (q) =>
+    !free || !s.comps.some((o) => o !== c && !o.held && !o.done && sameTile(o, q));
+  const reach = s.pads.filter(
     (q) =>
-      (c.temp < k.lo ? q.temp >= k.lo : c.temp > k.hi ? q.temp <= k.hi : false) &&
-      !s.comps.some((o) => o !== c && !o.held && !o.done && sameTile(o, q)),
+      (c.temp < k.lo ? q.temp >= k.lo : c.temp > k.hi ? q.temp <= k.hi : false) && safeFor(c, q),
   );
+  const step = c.brittle
+    ? s.pads.filter(
+        (q) =>
+          safeFor(c, q) && (c.temp < k.lo ? q.temp > c.temp : c.temp > k.hi && q.temp < c.temp),
+      )
+    : [];
+  const list = (reach.length ? reach : step).filter(open);
   list.sort(
     (a, b) =>
       Math.abs(a.temp - mid) - Math.abs(b.temp - mid) || dist(a, s.player) - dist(b, s.player),
   );
-  return list[0];
+  return { list, step: !reach.length };
 }
+const padFor = (s, c) => padsFor(s, c).list[0];
 function onGood(s, c) {
   const t = tileOf(c.x, c.y);
   const pad = s.pads.find((q) => q.c === t.c && q.r === t.r);
   if (!pad) return false;
   const k = win(s, c);
-  return c.temp < k.lo ? pad.temp >= k.lo : c.temp > k.hi ? pad.temp <= k.hi : true;
+  if (c.temp < k.lo ? pad.temp >= k.lo : c.temp > k.hi ? pad.temp <= k.hi : true) return true;
+  const steps = padsFor(s, c, false);
+  return steps.step && steps.list.some((q) => q.c === pad.c && q.r === pad.r);
 }
 
 function crude(s) {
@@ -337,7 +352,7 @@ function play({
 // A prompt-literal human: it acts on the prompt key and the part the prompt names, goes to the pad
 // the prompt names (the nearest free one), drops only when the prompt says the gloves hurt, and
 // reads temperatures and pad labels off the screen. X is pressed only when the prompt says so.
-const PART_NAME = /Gear|Valve|Coil|Piston/;
+const PART_NAME = /Gear|Valve|Coil|Piston|Lens/;
 const PAD_WORD = { furnace: 'F', chiller: 'C', 'warm plate': 'W' };
 const bareSpot = (s) =>
   s.tiles
@@ -381,7 +396,7 @@ function literal(s) {
     const k = s.sockets.find((q) => q.kind === held.kind);
     return goThen(s, { x: k.x - TILE, y: k.y, tol: 8 });
   }
-  if (held && (key === 'floorHot' || key === 'floorCold' || key === 'padBusy')) {
+  if (held && ['floorHot', 'floorCold', 'padBusy', 'glassFloor'].includes(key)) {
     const spot = bareSpot(s);
     return goThen(s, { x: spot.x, y: spot.y, tol: 6 });
   }
@@ -423,6 +438,16 @@ const SOLUTIONS = [
   'valve@C coil@W gear@F gear! piston@F valve! coil! piston!', // 20 Snap Freeze: the gear passes through its window
   'gear@F valve@C coil@W gear! piston@F valve! coil! piston!', // 21 Glacier
   'gear^ piston^ valve@C coil@W gear@F gear! piston@F piston! valve! coil!', // 22 Master Forge: thaw first, then gear and piston pass through
+  'lens@W lens@F lens!', // 23 Glass Lens: the warm plate is the step to the furnace
+  'lens@W valve@C lens@F valve! lens!', // 24 Glass Step
+  'lens@W gear@F gear! lens@F lens!', // 25 Glass on Ice: the furnace takes turns
+  'lens^ lens@W valve@C lens@F valve! lens!', // 26 Frozen Lens
+  'lens@W valve@C lens@F coil@W valve! lens! coil!', // 27 Shared Plate: the coil waits for the lens
+  'lens@W gear@F gear! lens@F lens!', // 28 Glass Pass: the furnace runs past the lens window
+  'lens@W valve@C gear@F gear! lens@F valve! lens!', // 29 Glass Chain
+  'lens^ lens@W valve@C piston@F piston! lens@F valve! lens! coil@W coil!', // 30 Glass Hall
+  'lens@W valve@C gear@F lens@F gear! valve! lens! coil@W coil!', // 31 Glass Juggler (two furnaces)
+  'lens^ gear^ lens@W valve@C gear@F gear! lens@F lens! valve! coil@W coil!', // 32 Glass Forge
 ];
 
 function runScript(workshop, hz = 60, wrapProgress = (progress) => progress) {
@@ -464,6 +489,13 @@ function runScript(workshop, hz = 60, wrapProgress = (progress) => progress) {
       for (let n = 0; n < 200 && state().player.tool === 'torch'; n++) wait(0.1);
       assert.equal(state().sockets.find((q) => q.kind === kind).ice, 0, `${token}: thawed`);
       continue;
+    }
+    if (op[0] === '@' && comp(kind).brittle) {
+      // glass waits on its step pad until the next pad is safe for it (with a margin for the walk)
+      const near = (c) =>
+        state().pads.some((p) => p.ch === op[1] && Math.abs(p.temp - c.temp) <= RULES.shock - 4);
+      for (let n = 0; n < 600 && !near(comp(kind)); n++) wait(0.1);
+      assert.ok(near(comp(kind)), `${token}: safe for the pad`);
     }
     const before = comp(kind);
     goTo({ x: before.x, y: before.y, tol: 14 });
@@ -544,8 +576,12 @@ test('quality: every workshop has a scripted legal solution that clears it witho
     assert.equal(s.hp, RULES.hpMax);
     assert.equal(s.stats.installs, st.sockets.length);
     assert.equal(s.stats.tools, st.sockets.filter((k) => k.ice > 0).length, 'X only to thaw');
-    assert.equal(r.stub.log.unlocked, Math.min(STAGES.length, i + 2), 'the next one is unlocked');
-    assert.deepEqual(r.stub.log.calls, last ? [] : [i + 2]);
+    assert.equal(
+      r.stub.log.unlocked,
+      i + 2,
+      'the next one is unlocked (one past the catalog at the end)',
+    );
+    assert.deepEqual(r.stub.log.calls, [i + 2]);
     assert.equal(r.h.ends.length, last ? 1 : 0);
   });
 });
@@ -580,7 +616,11 @@ test('quality: a prompt-literal human with 0.4-0.6 s reactions clears the teachi
       const seeds = sampled ? 30 : 6;
       const r = rate(i + 1, hz, SLOW, seeds);
       assert.equal(r.lowest, RULES.hpMax, 'the prompts keep the hands safe');
-      if (i < 17) {
+      if (i >= 22 && i < 29) {
+        // the glass workshops 23-29 teach and combine: every slow reader clears them in time
+        assert.ok(r.won === seeds, `${st.name.en} ${hz} Hz: ${r.won}/${seeds}`);
+        assert.ok(r.slowest / budgetOf(st) <= 0.85, `${st.name.en}: ${r.slowest / budgetOf(st)}`);
+      } else if (i < 17) {
         assert.ok(r.won >= (sampled ? 24 : 6), `${st.name.en} ${hz} Hz: ${r.won}/${seeds}`);
         ratios.push([i, r.slowest / budgetOf(st)]);
       } else {
@@ -619,6 +659,19 @@ test('quality: a visible-information policy that also conditions parts with the 
       assert.equal(r.won, 2, `${st.name.en} ${hz} Hz`);
     }
   });
+});
+
+test('quality: glass is a real rule: a policy that treats the lens like metal fails the lens workshops', () => {
+  // The same visible-information policy, blind to the glass rule: it carries the lens straight to
+  // the furnace, where Space will not place it. (Torching the lens in hand past the crack limit is
+  // a legal shortcut in every glass workshop, the same one metal parts have; this policy only
+  // torches what its metal rules ask for, so it clears 28 and 30 that way and no others.)
+  const blind = (s) => smart({ ...s, comps: s.comps.map((c) => ({ ...c, brittle: false })) });
+  for (const n of [23, 24, 25, 26, 27, 29, 31, 32])
+    for (const hz of HZ) {
+      const r = play({ hz, seed: 1, delayRange: FAST, pick: blind, workshop: n, maxSeconds: 260 });
+      assert.equal(r.cleared, false, `${STAGES[n - 1].name.en} ${hz} Hz`);
+    }
 });
 
 test('quality: grabbing and installing without heating or cooling cannot clear any workshop', () => {
@@ -668,7 +721,7 @@ test('quality: X is a real verb: a prompt follower that never presses it fails e
   } finally {
     useTool = true;
   }
-  assert.deepEqual(frozen, [5, 8, 14, 16, 17, 20, 21, 22]);
+  assert.deepEqual(frozen, [5, 8, 14, 16, 17, 20, 21, 22, 26, 30, 32]);
   const r = play({ hz: 60, seed: 1, delayRange: SLOW, pick: literal, workshop: 5 });
   assert.equal(r.cleared, true);
   assert.equal(r.final.stats.tools, 1, 'one press lit the torch; it shut itself off');
@@ -689,8 +742,8 @@ test('quality: the whole campaign, played in order, unlocks every workshop and e
   assert.equal(r.h.ends[0].won, true);
   assert.deepEqual(
     r.stub.log.calls,
-    Array.from({ length: STAGES.length - 1 }, (_, i) => i + 2),
-    'each clear unlocks exactly the next workshop',
+    Array.from({ length: STAGES.length }, (_, i) => i + 2),
+    'each clear unlocks exactly the next workshop, and the finale stores one past the catalog',
   );
   assert.equal(s.hp, RULES.hpMax);
   assert.equal(
@@ -1042,8 +1095,10 @@ test('quality: taking a part the moment the prompt says so and walking at once s
         loadStage(s, index);
         s.sockets.forEach((q) => (q.ice = 0)); // this test is about carrying, not thawing
         const comp = s.comps[part];
+        // Glass has already stepped up on the warm plate, so its pad is the final one.
+        comp.T = BRITTLE[comp.kind] ? PADS.W.temp : 12;
         const pad = snapshot(s).pads.find((p) => p.ch === bestPad(s, comp).ch);
-        Object.assign(comp, { x: pad.x, y: pad.y, T: 12 });
+        Object.assign(comp, { x: pad.x, y: pad.y });
         Object.assign(s.player, { x: pad.x, y: pad.y + (pad.r === 1 ? 24 : -24) });
         const idle = input([]);
         for (let i = 0; i < 120 * 60 && !snapshot(s).comps[part].takeReady; i++)

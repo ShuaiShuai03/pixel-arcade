@@ -47,8 +47,20 @@ export function drawCourier(ctx, s, env, menu = null) {
     for (let y = 64; y < 276; y += 24) ctx.fillRect(x + 14, y, 2, 2);
   }
   for (const z of r.zones) {
-    ctx.fillStyle = z.g >= 200 ? '#263c46' : z.g < 120 ? '#173e48' : '#1b3943';
+    ctx.fillStyle =
+      z.g === 0 ? '#0f2731' : z.g >= 200 ? '#263c46' : z.g < 120 ? '#173e48' : '#1b3943';
     ctx.fillRect(z.from, 52, z.to - z.from, 224);
+    if (z.g === 0) {
+      // Still air: no field arrows, only slow drifting motes.
+      ctx.fillStyle = '#4f6f78';
+      for (let n = 0; n < 10; n++) {
+        const x =
+            z.from + 8 + ((n * 37 + Math.floor(s.time * 6)) % Math.max(1, z.to - z.from - 16)),
+          y = 70 + ((n * 53) % 190);
+        ctx.fillRect(x, y, 2, 2);
+      }
+      continue;
+    }
     for (let x = z.from + 26; x < z.to - 8; x += 48)
       for (let y = 106; y <= 230; y += 62) {
         ctx.fillStyle = '#43626a';
@@ -226,12 +238,12 @@ function drawMenu(ctx, env, menu) {
     ctx.strokeStyle = n === menu.cursor ? '#f3ddad' : '#3b5356';
     ctx.lineWidth = n === menu.cursor ? 3 : 1;
     ctx.strokeRect(c.x, c.y, c.w, c.h);
-    text(ctx, String(n), c.x + c.w / 2, c.y + 6, open ? '#e8d6a8' : '#68807f', 18, 'center');
+    text(ctx, String(n), c.x + c.w / 2, c.y + 2, open ? '#e8d6a8' : '#68807f', 16, 'center');
     text(
       ctx,
       open ? 'OK' : env.t('LOCK', '锁定'),
       c.x + c.w / 2,
-      c.y + 28,
+      c.y + 19,
       open ? '#9fc3a6' : '#68807f',
       14,
       'center',

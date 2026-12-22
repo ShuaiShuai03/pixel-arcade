@@ -1,5 +1,5 @@
 // Data-driven survey fields: size, mines, terrain, and the special rules each one adds.
-export const LEVEL_COUNT = 20;
+export const LEVEL_COUNT = 30;
 const CELL_MAX = 28;
 const CELL_MIN = 22;
 const BOARD_MAX = { w: 336, h: 224 };
@@ -29,6 +29,7 @@ const def = (name, zh, w, h, mines, terrain, rules, teach) =>
     hints: rules.hints ?? 0,
     flagLimit: rules.flagLimit ?? 0,
     probes: rules.probes ?? 0,
+    cross: rules.cross ?? 0,
     teach: Object.freeze({ en: teach[0], zh: teach[1] }),
   });
 
@@ -113,6 +114,73 @@ export const LEVELS = Object.freeze([
     'The summit: every rule at once. Clear it to finish the survey.',
     '山顶：所有规则同时出现。清除它即完成勘探。',
   ]),
+  def('Cross Camp', '十字营地', 9, 7, 10, 'open', { probes: 2, cross: 5 }, [
+    'A + tile counts mines up to 2 tiles straight out: left, right, up and down.',
+    '带+的格只数上下左右各2格内的雷。',
+  ]),
+  def('Cross Roads', '十字路口', 10, 8, 13, 'open', { probes: 2, cross: 4 }, [
+    'Cross sensors skip their diagonals, so a mine on a diagonal never counts.',
+    '十字探头不看斜角，斜角上的雷不计入。',
+  ]),
+  def('Cross Quarry', '十字采石场', 10, 8, 14, 'corners', { probes: 2, hints: 2, cross: 4 }, [
+    'Rubble in a cross counts for nothing, like any other clue.',
+    '十字范围内的废石同样不计数。',
+  ]),
+  def('Cross Strips', '十字条带', 11, 8, 15, 'open', { probes: 1, sectors: 2, cross: 3 }, [
+    'Compare cross clues with ordinary ones: their overlap is often the proof.',
+    '把十字线索与普通线索对照，重叠处往往就是证明。',
+  ]),
+  def('Cross Pillars', '十字立柱', 12, 9, 18, 'pillars', { probes: 1, cross: 4 }, [
+    'A cross reaches over a pillar to the tile beyond it.',
+    '十字探头能越过立柱看到后面那一格。',
+  ]),
+  def(
+    'Cross Ration',
+    '十字配给',
+    12,
+    9,
+    19,
+    'open',
+    { probes: 1, hints: 2, flagLimit: 8, cross: 3 },
+    ['C chords a cross clue across its whole cross.', 'C会按十字范围展开十字线索。'],
+  ),
+  def('Cross Moat', '十字壕沟', 12, 9, 18, 'moat', { probes: 1, hints: 2, cross: 3 }, [
+    'A cross can read across the moat. Use it to cross the fords.',
+    '十字探头能隔着壕沟读数，借它通过渡口。',
+  ]),
+  def(
+    'Cross Ridge',
+    '十字山脊',
+    13,
+    9,
+    21,
+    'diagonal',
+    { probes: 0, sectors: 3, hints: 2, cross: 3 },
+    [
+      'No probes, a rift and crosses. I shows exactly what a clue counts.',
+      '没有探针，有裂谷和十字。I会显示线索统计的范围。',
+    ],
+  ),
+  def(
+    'Cross Gate',
+    '十字闸门',
+    13,
+    9,
+    21,
+    'gate',
+    { probes: 0, hints: 3, flagLimit: 9, cross: 3 },
+    ['Crosses crowd the gate. Read each clue by its shape.', '十字格挤满闸门，按形状读每条线索。'],
+  ),
+  def(
+    'Cross Summit',
+    '十字山顶',
+    14,
+    10,
+    26,
+    'open',
+    { probes: 0, sectors: 3, hints: 3, flagLimit: 12, cross: 3 },
+    ['The summit again: crosses, sectors and rationed flags.', '再登山顶：十字、分区与旗帜配给。'],
+  ),
 ]);
 
 export const levelOf = (n) => LEVELS[Math.min(LEVEL_COUNT, Math.max(1, Math.floor(n))) - 1];
@@ -133,6 +201,10 @@ export function ruleLine(level) {
     en.push(`${level.sectors} sector totals shown.`);
     zh.push(`显示${level.sectors}个分区雷数。`);
   }
+  if (level.cross) {
+    en.push('+ tiles are cross sensors.');
+    zh.push('+格是十字探头。');
+  }
   return { en: en.join(' '), zh: zh.join('') };
 }
 
@@ -151,6 +223,10 @@ export function planOf(n) {
     terrain = TERRAINS[level.terrain],
     mask = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) mask.push(!terrain(x, y, w, h));
+  // Cross sensors sit on a fixed lattice, so a player sees them before anything is opened.
+  const cross = mask.map(
+    (v, i) => v && level.cross > 0 && ((i % w) + 2 * Math.floor(i / w)) % level.cross === 0,
+  );
   const cell = Math.min(CELL_MAX, Math.floor(BOARD_MAX.w / w), Math.floor(BOARD_MAX.h / h));
   const band = Math.ceil(w / (level.sectors || 1)),
     regions = [];
@@ -164,6 +240,7 @@ export function planOf(n) {
     w,
     h,
     mask,
+    cross,
     count: level.mines,
     regions,
     hints: level.hints,

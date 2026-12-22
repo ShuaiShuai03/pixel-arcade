@@ -27,6 +27,7 @@ const COLORS = {
   shield: '#d8ecff',
   gold: '#ffd76a',
   slam: '#b04cff',
+  ward: '#5dff8f',
 };
 const SENTINEL = [
   '..hhhh..',
@@ -371,8 +372,46 @@ function drawIntro(ctx, w, env) {
   );
 }
 
+// Ward crystals: a green beam to every foe they ward, a green frame around that foe, and the
+// crystal itself with an X to say how to break it.
+function drawWards(ctx, w) {
+  if (!w.wards?.length) return;
+  ctx.strokeStyle = 'rgba(93,255,143,0.45)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash?.([4, 4]);
+  for (const k of w.wards)
+    for (const id of k.foes) {
+      const f = w.foes.find((e) => e.id === id && e.hp > 0);
+      if (!f) continue;
+      ctx.beginPath();
+      ctx.moveTo(k.x, k.y);
+      ctx.lineTo(f.x, f.y);
+      ctx.stroke();
+    }
+  ctx.setLineDash?.([]);
+  for (const f of w.foes)
+    if (f.hp > 0 && w.wards.some((k) => k.foes.includes(f.id))) {
+      ctx.strokeStyle = COLORS.ward;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(f.x - f.hw - 4, f.y - f.hh - 4, f.hw * 2 + 8, f.hh * 2 + 8);
+    }
+  for (const k of w.wards) {
+    ctx.fillStyle = '#1d5a33';
+    ctx.fillRect(k.x - k.hw - 2, k.y + k.hh - 3, k.hw * 2 + 4, 5);
+    ctx.fillStyle = COLORS.ward;
+    for (let row = 0; row < k.hh * 2; row++) {
+      const half = Math.round(k.hw * (1 - Math.abs(row - k.hh) / k.hh));
+      ctx.fillRect(k.x - half, k.y - k.hh + row, half * 2 + 1, 1);
+    }
+    ctx.fillStyle = '#d8ffe6';
+    ctx.fillRect(k.x - 1, k.y - k.hh + 3, 2, 5);
+    text(ctx, 'X', k.x, k.y - k.hh - 16, COLORS.ward, 14, 'center');
+  }
+}
+
 export function drawWorld(ctx, w, env) {
   drawFloor(ctx);
+  drawWards(ctx, w);
   for (const c of w.crawlers) {
     if (c.portal > 0) {
       ctx.fillStyle = 'rgba(176,76,255,0.55)';
@@ -435,7 +474,7 @@ export function drawMenu(ctx, env, menu) {
     text(ctx, locked ? `${n} --` : `${n}`, cx, q.y + 3, locked ? '#667' : '#fff', 14, 'center');
     if (!locked) {
       const tag = lv.guardian ? env.t('BOSS', '首领') : env.t(...TIER_LABELS[lv.tier]);
-      text(ctx, tag, cx, q.y + 21, lv.guardian ? COLORS.lance : COLORS.shield, 14, 'center');
+      text(ctx, tag, cx, q.y + 18, lv.guardian ? COLORS.lance : COLORS.shield, 14, 'center');
     }
   }
   const lv = levelOf(menu.cursor);

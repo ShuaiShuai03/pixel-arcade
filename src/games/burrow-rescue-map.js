@@ -22,6 +22,8 @@ export const RULES = Object.freeze({
   lowAir: 30,
   lives: 3,
   minerScore: 1000,
+  blastTicks: 300,
+  blastReach: 1,
 });
 export const { tile: TILE, cols: COLS, rows: ROWS, top: TOP, step: STEP } = RULES;
 export const FIELD_BOTTOM = TOP + ROWS * TILE;
@@ -132,4 +134,15 @@ export function waitingBy(s, reach) {
 
 export const followers = (s) =>
   s.miners.filter((m) => m.state === 'following').sort((a, b) => a.order - b.order);
+// A lit charge throws rock this far (in tiles, any direction): stand two tiles away.
+export const inBlast = (b, t) =>
+  Math.max(Math.abs(t.c - b.c), Math.abs(t.r - b.r)) <= RULES.blastReach;
+export const playerInBlast = (s, b) => inBlast(b, s.player) || inBlast(b, s.player.from);
+// Rock that a charge may be set in: never the bedrock floor.
+export const blastable = (s, c, r) =>
+  inGrid(c, r) &&
+  r > 0 &&
+  r < ROWS - 1 &&
+  s.grid[r][c] === 'R' &&
+  !s.blasts.some((b) => b.c === c && b.r === r);
 export const drainRate = (s) => levelOf(s).drain + RULES.followDrain * followers(s).length;

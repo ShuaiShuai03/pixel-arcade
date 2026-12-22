@@ -1,4 +1,5 @@
-// The twenty chambers: teaching 1-6, combination 7-14, mastery 15-20. Pure data, frozen.
+// The thirty chambers: teaching 1-6, combination 7-14, mastery 15-20, then still air 21-30:
+// bands with no field (g 0) where the courier drifts on its momentum. Pure data, frozen.
 const TOP = 64,
   BOTTOM = 264,
   CEILING_EDGE = 52,
@@ -24,6 +25,8 @@ const pad = (x, side) => ({ x, y: side > 0 ? BOTTOM : TOP, side });
 const uniform = (g) => [{ from: FIELD_LEFT, to: FIELD_RIGHT, g }];
 const bands = (...cuts) =>
   cuts.map(([to, g], i) => ({ from: i ? cuts[i - 1][0] : FIELD_LEFT, to, g }));
+/** Field bands with a still-air band (no field) from `from` to `to`. */
+const still = (from, to, g = 180) => bands([from, g], [to, 0], [FIELD_RIGHT, g]);
 const room = (name, tip, rest) => ({
   name,
   tip,
@@ -226,6 +229,122 @@ export const COURIER_ROOMS = deepFreeze([
       mass: 0.8,
       source: pad(64, -1),
       destination: pad(430, -1),
+    },
+  ),
+  room(
+    ['Still Air', '静止气流'],
+    [
+      'The middle band is still air: no field, so you drift',
+      '中间是静止气流：没有动力场，只能靠惯性漂移',
+    ],
+    { zones: still(180, 300), source: pad(64, 1), destination: pad(416, -1) },
+  ),
+  room(
+    ['Drift Over', '漂越立柱'],
+    ['Rise before the still air, then drift over the post', '进入静止气流前先升高，再漂过立柱'],
+    {
+      walls: [post(228, 110)],
+      zones: still(176, 300),
+      source: pad(64, 1),
+      destination: pad(416, 1),
+    },
+  ),
+  room(
+    ['Quiet Window', '静气窗口'],
+    ['Line up with the window before the still air', '进入静止气流前先对准窗口'],
+    {
+      walls: windowWall(240, 120, 196),
+      zones: still(170, 310),
+      source: pad(64, -1),
+      destination: pad(416, 1),
+    },
+  ),
+  room(
+    ['Rising Drift', '上升漂流'],
+    [
+      'Enter low and climbing: still air keeps your slope',
+      '低位带着上升速度进入：静止气流会保持斜率',
+    ],
+    {
+      walls: [hang(124, 120), post(320, 120)],
+      zones: still(120, 360),
+      source: pad(64, 1),
+      destination: pad(416, 1),
+    },
+  ),
+  room(
+    ['Still Glass', '静气玻璃'],
+    ['Glass in still air: drift gently through the window', '玻璃包裹在静止气流中：轻柔漂过窗口'],
+    {
+      walls: windowWall(240, 110, 186),
+      zones: still(196, 300, 150),
+      integrity: 2,
+      safeSpeed: 90,
+      source: pad(64, 1),
+      destination: pad(416, -1),
+    },
+  ),
+  room(
+    ['Heavy Drift', '沉重漂流'],
+    [
+      'Heavy parcel, still air: drift under the hanging wall',
+      '沉重包裹进入静止气流：漂过悬挂隔板下方',
+    ],
+    {
+      walls: [post(140, 100), hang(256, 120)],
+      zones: still(200, 320, 160),
+      mass: 1.2,
+      source: pad(64, 1),
+      destination: pad(416, 1),
+    },
+  ),
+  room(
+    ['Twin Still Air', '双重静气'],
+    ['Two still bands: set your height before each one', '两段静止气流：进入前分别调整高度'],
+    {
+      walls: [post(176, 110), hang(296, 110)],
+      zones: bands([150, 180], [230, 0], [270, 180], [350, 0], [FIELD_RIGHT, 180]),
+      integrity: 2,
+      safeSpeed: 100,
+      source: pad(64, 1),
+      destination: pad(416, 1),
+    },
+  ),
+  room(
+    ['Still Steps', '静气阶梯'],
+    ['Two still bands, two windows: climb between them', '两段静止气流、两个窗口：在两段之间爬升'],
+    {
+      walls: [...windowWall(176, 150, 226), ...windowWall(300, 86, 162)],
+      zones: bands([130, 170], [230, 0], [262, 170], [350, 0], [FIELD_RIGHT, 170]),
+      integrity: 2,
+      safeSpeed: 100,
+      source: pad(64, 1),
+      destination: pad(420, -1),
+    },
+  ),
+  room(
+    ['Still One Hit', '静气一击'],
+    ['One hit, still air: drift under the hanging wall', '一击即碎：在静止气流中漂过悬挂隔板'],
+    {
+      walls: [post(110, 120), hang(210, 110), post(330, 110)],
+      zones: still(170, 270, 170),
+      integrity: 1,
+      safeSpeed: 100,
+      source: pad(64, 1),
+      destination: pad(420, 1),
+    },
+  ),
+  room(
+    ['Still Air Master', '静气大师'],
+    ['Walls, a still-air window, strong fields and glass', '隔板、静气窗口、强弱场区与易碎玻璃'],
+    {
+      walls: [hang(100, 120), ...windowWall(214, 100, 176), post(330, 110)],
+      zones: bands([170, 140], [280, 0], [370, 220], [FIELD_RIGHT, 110]),
+      integrity: 2,
+      safeSpeed: 100,
+      mass: 0.8,
+      source: pad(64, -1),
+      destination: pad(426, 1),
     },
   ),
 ]);

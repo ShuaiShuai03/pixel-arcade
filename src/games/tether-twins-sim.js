@@ -77,13 +77,24 @@ function readCommand(input, s) {
   return { dirs, reel };
 }
 
+// A flap stops a robot that moves against its arrow, unless the robot is already partly inside it
+// (so a robot can always back out of a flap it started to pass).
+const againstFlaps = (robot, axis, d, flaps) => {
+  if (!flaps.length) return flaps;
+  const here = robotRect(robot);
+  const sign = Math.sign(d);
+  return flaps.filter((f) => (axis === 'x' ? f.dx : f.dy) === -sign && !overlap(here, f, -1e-6));
+};
+
 // Corner assist: a robot that clips a wall corner by a few pixels is eased around it.
 const CORNER = 4;
-function slide(robot, dx, dy, solids, other) {
-  const blockers = other ? [...solids, other] : solids;
+function slide(robot, dx, dy, solids, other, flaps = []) {
+  const base = other ? [...solids, other] : solids;
   for (const axis of ['x', 'y']) {
     const d = axis === 'x' ? dx : dy;
     if (!d) continue;
+    const shut = againstFlaps(robot, axis, d, flaps);
+    const blockers = shut.length ? [...base, ...shut] : base;
     const side = axis === 'x' ? 'y' : 'x';
     const size = axis === 'x' ? 'w' : 'h';
     const sideSize = axis === 'x' ? 'h' : 'w';
@@ -139,7 +150,7 @@ function pullIn(s, w, solids) {
     const dirs = [unit(pts[0], pts[1]), unit(pts[pts.length - 1], pts[pts.length - 2])];
     s.robots.forEach((r, i) => {
       const o = s.robots[1 - i];
-      slide(r, (-dirs[i].x * excess) / 2, (-dirs[i].y * excess) / 2, solids, robotRect(o));
+      slide(r, (-dirs[i].x * excess) / 2, (-dirs[i].y * excess) / 2, solids, robotRect(o), w.flaps);
     });
   }
 }
@@ -170,7 +181,7 @@ function moveRobots(s, w, cmd) {
   // Robots resolve one after the other against the partner's current position; the order alternates.
   for (const i of s.ticks % 2 ? [1, 0] : [0, 1]) {
     const r = s.robots[i];
-    slide(r, r.vx * STEP, r.vy * STEP, solids, robotRect(s.robots[1 - i]));
+    slide(r, r.vx * STEP, r.vy * STEP, solids, robotRect(s.robots[1 - i]), w.flaps);
   }
   // Wrap points belong to fixed walls and posts, so a gate's state never decides a wrap.
   updateCable(s, w, before, solidsOf(s, w, false));

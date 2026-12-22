@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, meta } from '../src/games/ember-knights.js';
-import { RULES, STAGE_COUNT, attackSpec } from '../src/games/ember-knights-stages.js';
+import { RULES, STAGES, STAGE_COUNT, attackSpec } from '../src/games/ember-knights-stages.js';
+import { GRATE, drawGrates, grateStates } from '../src/games/ember-knights-grates.js';
 import { SHARED_SOUNDS, voiceProblems } from '../src/shared/audio.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
@@ -217,6 +218,9 @@ test('identity: a clean hit or being parried snuffs every ember; a block keeps t
   assert.ok(hit.g.getState().fighters[0].health < 100);
   assert.equal(hit.g.getState().fighters[0].embers, 0);
   assert.ok(soundsSince(hit.h, mark).includes('snuff'));
+  assert.equal(hit.g.getState().kindle.snuffed, true, 'the loss is announced');
+  step(hit.g, RULES.snuffNotice);
+  assert.equal(hit.g.getState().kindle.snuffed, false, 'and the notice fades');
 
   const blocked = duel();
   bank(blocked.g, 2);
@@ -225,6 +229,7 @@ test('identity: a clean hit or being parried snuffs every ember; a block keeps t
   assert.equal(blocked.g.getState().fighters[0].health, 100);
   assert.equal(blocked.g.getState().fighters[0].embers, 2, 'a held guard protects the embers');
   assert.ok(!blocked.h.sounds.includes('snuff'));
+  assert.equal(blocked.g.getState().kindle.snuffed, false);
 
   const parried = duel();
   bank(parried.g, 2);
@@ -448,7 +453,7 @@ test('identity: embers reset on a new round and on a new instance', () => {
     fresh.fighters.map((f) => f.embers),
     [0, 0],
   );
-  assert.deepEqual(fresh.kindle, { cap: 3, hint: false, strikes: 0, crushes: 0 });
+  assert.deepEqual(fresh.kindle, { cap: 3, hint: false, snuffed: false, strikes: 0, crushes: 0 });
 });
 
 test('identity: a plain heavy thrown with embers banked is the old heavy, and they stay banked', () => {
@@ -516,7 +521,7 @@ test('identity: parry, kindle and crush play out identically at 30, 60 and 120 H
   };
   const base = run(120);
   assert.equal(base.s.parries, 1);
-  assert.deepEqual(base.s.kindle, { cap: 3, hint: false, strikes: 1, crushes: 1 });
+  assert.deepEqual(base.s.kindle, { cap: 3, hint: false, snuffed: false, strikes: 1, crushes: 1 });
   assert.equal(base.s.fighters[1].health, 100 - kindledDamage(1));
   for (const hz of [30, 60]) {
     const { s, sounds } = run(hz);
@@ -554,6 +559,191 @@ test('identity: every cue of the voice is emitted by a reachable event', () => {
       Object.hasOwn(meta.audio.cues, name) || Object.hasOwn(SHARED_SOUNDS, name),
       `${name} is a declared sound`,
     );
+});
+
+const TRIAL = STAGES.findIndex((stage) => stage.grates.length) + 1;
+const TRIALS = STAGES.map((stage, i) => (stage.grates.length ? i + 1 : 0)).filter(Boolean);
+function openStage(stage, options = {}) {
+  const h = harness(options);
+  h.env.progress = { unlocked: () => stage, unlock() {} };
+  const g = createGame(h.env);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().stage, stage);
+  return { g, h };
+}
+const parryTap = (s) => {
+  const swing = s.fighters[1].attack;
+  return swing && swing.phase === 'windup' && swing.startup - swing.age < 0.1 ? ['KeyS'] : null;
+};
+const walkTo = (f, x) => (Math.abs(f.x - x) > 3 ? [f.x < x ? 'KeyD' : 'KeyA'] : []);
+function standOnGrate(g, h, act = () => null) {
+  const x = g.getState().grates[0].x;
+  for (let n = 0; n < HZ * 30; n++) {
+    const before = g.getState(),
+      tap = parryTap(before),
+      mark = h.sounds.length;
+    g.update(1 / HZ, act(before) ?? input(tap ?? walkTo(before.fighters[0], x), tap ?? []));
+    const after = g.getState();
+    if (after.fighters[0].burns > before.fighters[0].burns)
+      return { before, after, sounds: h.sounds.slice(mark) };
+  }
+  return assert.fail('the flare never caught the player');
+}
+
+test('identity: the ember trials exist and their champions never bank embers', () => {
+  assert.equal(STAGE_COUNT, 30);
+  assert.deepEqual(TRIALS, [21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
+  for (const stage of TRIALS) {
+    const s = openStage(stage).g.getState();
+    assert.ok(s.grates.length >= 1, `stage ${stage} has grates`);
+    assert.deepEqual(
+      s.fighters.map((f) => [f.kindles, f.embers]),
+      [
+        [true, 0],
+        [false, 0],
+      ],
+    );
+    assert.deepEqual(s.kindle, { cap: 3, hint: false, snuffed: false, strikes: 0, crushes: 0 });
+  }
+});
+
+test('identity: a grate flare snuffs banked embers like a clean hit; without embers it is the old burn', () => {
+  const { g, h } = openStage(TRIAL),
+    { before, after, sounds } = standOnGrate(g, h);
+  assert.ok(before.fighters[0].embers >= 1, 'the player parried on the way and held embers');
+  assert.equal(before.fighters[0].health, 100, 'no blade touched the player before the flare');
+  assert.equal(after.fighters[0].embers, 0, 'the fire put every ember out');
+  assert.equal(after.fighters[0].health, 100 - GRATE.damage);
+  assert.deepEqual(sounds, ['snuff']);
+  assert.equal(after.kindle.snuffed, true);
+  assert.equal(after.kindle.hint, false, 'nothing left to spend, so the prompt leaves');
+  assert.equal(after.kindle.strikes, 0);
+  kindle(g);
+  assert.equal(g.getState().kindle.strikes, 0, 'no ember, no kindled strike');
+
+  const plain = openStage(TRIAL),
+    x = plain.g.getState().grates[0].x;
+  let mark = 0,
+    burned = null;
+  for (let n = 0; n < HZ * 12 && !burned; n++) {
+    const f = plain.g.getState().fighters[0];
+    mark = plain.h.sounds.length;
+    plain.g.update(1 / HZ, input(Math.abs(f.x - x) > 3 ? walkTo(f, x) : ['KeyS']));
+    if (plain.g.getState().fighters[0].burns) burned = plain.g.getState();
+  }
+  assert.ok(burned, 'a guarding player on the grate is burned');
+  assert.equal(burned.parries, 0);
+  assert.ok(plain.h.sounds.slice(mark).includes('hit'));
+  assert.ok(!plain.h.sounds.includes('snuff'));
+  assert.equal(burned.kindle.snuffed, false);
+});
+
+test('identity: a flare that catches a kindled windup cancels it and the embers stay spent', () => {
+  const { g, h } = openStage(TRIAL),
+    x = g.getState().grates[0].x;
+  const { before, after } = standOnGrate(g, h, (s) => {
+    const [a] = s.fighters,
+      grate = s.grates[0],
+      ready = a.embers > 0 && !a.attack && a.stun === 0 && a.grounded && Math.abs(a.x - x) <= 3;
+    return ready && !parryTap(s) && grate.phase === 'warn' && grate.left < 0.3
+      ? input(['KeyS', 'KeyK'], ['KeyK'])
+      : null;
+  });
+  assert.ok(before.fighters[0].attack?.kindled >= 1, 'the kindled swing was winding up');
+  assert.equal(before.fighters[0].attack.phase, 'windup');
+  assert.equal(after.fighters[0].attack, null, 'the flare cancelled it');
+  assert.equal(after.fighters[0].embers, 0);
+  assert.equal(after.kindle.strikes, 1);
+  assert.equal(after.kindle.crushes, 0);
+  assert.equal(after.fighters[1].health, before.fighters[1].health, 'the champion was not touched');
+  assert.equal(after.kindle.snuffed, false, 'spent embers are not snuffed embers');
+});
+
+for (const stage of TRIALS)
+  test(`identity: a parry banks an ember and the kindled strike lands on ember trial ${stage}`, () => {
+    const { g, h } = openStage(stage);
+    let thrown = null;
+    for (let n = 0; n < HZ * 30 && !thrown; n++) {
+      const s = g.getState(),
+        [a, b] = s.fighters,
+        tap = parryTap(s),
+        gap = Math.abs(a.x - b.x),
+        open = !tap && a.embers > 0 && b.stun > 0.5;
+      assert.equal(s.phase, 'playing');
+      if (open && gap < 50 && !a.attack && a.stun === 0 && a.grounded) {
+        g.update(1 / HZ, input(['KeyS', 'KeyK'], ['KeyK']));
+        thrown = { health: b.health, embers: a.embers };
+      } else g.update(1 / HZ, input(tap ?? (open ? [b.x > a.x ? 'KeyD' : 'KeyA'] : []), tap ?? []));
+    }
+    assert.ok(thrown, 'a parry opened the champion up');
+    assert.ok(h.sounds.includes('ember1'));
+    let s = g.getState();
+    assert.equal(s.fighters[0].attack?.kindled, thrown.embers);
+    assert.equal(s.fighters[0].attack.damage, kindledDamage(thrown.embers));
+    assert.equal(s.fighters[0].embers, 0);
+    assert.equal(s.kindle.strikes, 1);
+    assert.equal(h.sounds.at(-1), 'kindle');
+    for (let n = 0; n < HZ && !h.sounds.includes('sear'); n++) g.update(1 / HZ, input());
+    s = g.getState();
+    assert.ok(h.sounds.includes('sear'), 'the stunned champion is seared');
+    assert.equal(s.fighters[1].health, thrown.health - kindledDamage(thrown.embers));
+  });
+
+test('identity: a kindled strike crushes the guard of a trial champion', () => {
+  const stage = STAGES.findIndex((row) => row.id === 'ash-shieldman') + 1,
+    { g, h } = openStage(stage);
+  let crushed = null;
+  for (let n = 0; n < HZ * 40 && !crushed; n++) {
+    const s = g.getState(),
+      [a, b] = s.fighters,
+      tap = parryTap(s),
+      calm = b.stun === 0 && !b.attack && b.guardBreak === 0,
+      ready = a.embers > 0 && !a.attack && a.stun === 0 && a.grounded;
+    assert.equal(s.phase, 'playing');
+    if (!tap && ready && calm && Math.abs(a.x - b.x) < 46)
+      g.update(1 / HZ, input(['KeyS', 'KeyK'], ['KeyK']));
+    else g.update(1 / HZ, input(tap ?? [], tap ?? []));
+    if (g.getState().kindle.crushes) crushed = { before: s, after: g.getState() };
+  }
+  assert.ok(crushed, 'the shieldman raised its guard against a kindled strike');
+  const swing = crushed.before.fighters[0].attack;
+  assert.ok(swing.kindled >= 1);
+  assert.equal(crushed.before.fighters[1].blocking, true);
+  assert.equal(crushed.after.fighters[1].health, crushed.before.fighters[1].health - swing.damage);
+  assert.ok(crushed.after.fighters[1].guardBreak > 0);
+  assert.equal(crushed.after.fighters[0].stun, 0, 'no block recoil');
+  assert.equal(h.sounds.at(-1), 'crush');
+});
+
+test('identity: parry, kindle and fire grates play out identically at 30, 60 and 120 Hz', () => {
+  const stage = STAGES.findIndex((row) => row.id === 'cinder-fencer') + 1,
+    recorded = [],
+    first = openStage(stage),
+    x = first.g.getState().grates[0].x;
+  for (let n = 0; n < 30 * 14; n++) {
+    const s = first.g.getState(),
+      [a, b] = s.fighters,
+      tap = parryTap(s),
+      open = !tap && a.embers > 0 && b.stun > 0.5 && !a.attack && a.stun === 0 && a.grounded;
+    if (s.phase !== 'playing' || s.roundPause > 0) break;
+    const frame =
+      open && Math.abs(a.x - b.x) < 50
+        ? [['KeyS', 'KeyK'], ['KeyK']]
+        : [tap ?? (s.kindle.strikes ? walkTo(a, x) : []), tap ?? []];
+    recorded.push(frame);
+    first.g.update(1 / 30, input(...frame));
+  }
+  const base = first.g.getState();
+  assert.ok(base.parries >= 1 && base.kindle.strikes >= 1, 'the recording parried and kindled');
+  assert.ok(base.fighters[0].burns >= 1, 'and stood in a flare');
+  assert.ok(first.h.sounds.includes('sear'));
+  for (const hz of [60, 120]) {
+    const { g, h } = openStage(stage);
+    for (const [held, pressed] of recorded)
+      for (let n = 0; n < hz / 30; n++) g.update(1 / hz, input(held, n === 0 ? pressed : []));
+    assert.deepEqual(h.sounds, first.h.sounds, `${hz} Hz sounds`);
+    assert.deepEqual(g.getState(), base, `${hz} Hz state`);
+  }
 });
 
 function textCanvas() {
@@ -629,6 +819,83 @@ for (const lang of ['en', 'zh'])
     assertFits(select.drawn, `${lang} select`);
   });
 
+function paletteCanvas() {
+  const { ctx, drawn } = textCanvas(),
+    colours = new Set();
+  const target = new Proxy(ctx, {
+    set(inner, key, value) {
+      if (key === 'fillStyle' && typeof value === 'string')
+        colours.add(value.slice(0, 7).toLowerCase());
+      inner[key] = value;
+      return true;
+    },
+  });
+  return { ctx: target, drawn, colours };
+}
+
+for (const lang of ['en', 'zh'])
+  test(`identity: grates, flames and the snuffed notice draw in the ember-lit look (${lang})`, () => {
+    const { g, h } = openStage(TRIAL, { lang }),
+      palettes = { calm: new Set(), warn: new Set(), burn: new Set() },
+      texts = [];
+    standOnGrate(g, h, (s) => {
+      const canvas = paletteCanvas();
+      g.draw(canvas.ctx);
+      assert.deepEqual(g.getState(), s, 'drawing changes nothing');
+      for (const colour of canvas.colours) palettes[s.grates[0].phase].add(colour);
+      texts.push(...canvas.drawn);
+      return null;
+    });
+    const burning = paletteCanvas();
+    g.draw(burning.ctx);
+    assert.equal(g.getState().grates[0].phase, 'burn');
+    texts.push(...burning.drawn);
+    for (const colour of burning.colours) palettes.burn.add(colour);
+    for (const phase of ['calm', 'warn', 'burn']) {
+      assert.ok(palettes[phase].has('#070504'), `${phase}: the grate sits in a dark iron pit`);
+      for (const old of ['#1a1416', '#4a3a36', '#e8572c', '#ffcf6a'])
+        assert.ok(!palettes[phase].has(old), `${phase}: ${old} is the old grate`);
+    }
+    assert.ok(palettes.calm.has('#8a7f78'), 'a calm grate has a cold iron rim');
+    assert.ok(!palettes.calm.has('#ff3b2f') && !palettes.calm.has('#ff5a2a'));
+    assert.ok(palettes.warn.has('#ff3b2f') && palettes.warn.has('#ff5a2a'), 'the glow is red-hot');
+    assert.ok(!palettes.warn.has('#8a7f78'));
+    assert.ok(burning.colours.has('#d8412f') && burning.colours.has('#fff1c7'), 'flames');
+    const has = (pattern) => texts.some((d) => pattern.test(d.text));
+    assert.ok(has(lang === 'en' ? /FIRE GRATES/ : /火栅/), 'the stage tag names the hazard');
+    assert.ok(has(lang === 'en' ? /^EMBERS$/ : /^余烬$/));
+    assert.ok(
+      burning.drawn.some((d) =>
+        (lang === 'en' ? /^EMBERS SNUFFED · .*BURNED/ : /^余烬熄灭 · .*火烧/).test(d.text),
+      ),
+      'the bottom line says where the embers went',
+    );
+    assertFits(texts, lang);
+    for (const { text } of texts)
+      if (lang === 'en') assert.ok(!CJK.test(text), `English screen shows "${text}"`);
+      else assert.ok(!/[A-Za-z]{3,}/.test(text), `Chinese screen shows "${text}"`);
+  });
+
+test('identity: every grate phase reports its length and a bare grate still draws', () => {
+  const stage = STAGES[STAGE_COUNT - 1],
+    period = stage.vent.calm + stage.vent.warn + stage.vent.burn;
+  for (let t = 0; t < period * 2; t += 0.05)
+    for (const grate of grateStates(stage, t)) {
+      assert.equal(grate.span, stage.vent[grate.phase]);
+      assert.ok(grate.left > 0 && grate.left <= grate.span + 1e-9);
+    }
+  const { ctx } = textCanvas();
+  drawGrates(
+    ctx,
+    [
+      { x: 100, phase: 'calm' },
+      { x: 200, phase: 'warn' },
+      { x: 300, phase: 'burn' },
+    ],
+    1.23,
+  );
+});
+
 test('identity: the opening frame already shows the ember-lit hall, not the old navy one', () => {
   const colours = new Set(),
     ctx = mockContext();
@@ -646,6 +913,10 @@ test('identity: the opening frame already shows the ember-lit hall, not the old 
   for (const ember of ['#120d0b', '#ff8a3a', '#ffd27a']) assert.ok(colours.has(ember), ember);
 });
 
+function duelFrom(options) {
+  const h = harness(options);
+  return { g: createGame(h.env), h };
+}
 function kindleBot(s, n) {
   const [a, b] = s.fighters,
     swing = b.attack,
@@ -656,14 +927,15 @@ function kindleBot(s, n) {
     return n % 2 ? input(['KeyS', 'KeyK'], ['KeyK']) : input(['KeyS']);
   return input(dist > 40 ? [b.x > a.x ? 'KeyD' : 'KeyA'] : []);
 }
-for (const [mode, seed] of [
+for (const [mode, seed, stage = 1] of [
   [2, 5],
   [2, 23],
   [1, 7],
+  [1, 13, 25],
+  [1, 31, 30],
 ])
-  test(`identity: a long seeded run that uses the strike stays finite and bounded (mode ${mode}, seed ${seed})`, () => {
-    const h = harness({ mode, seed }),
-      g = createGame(h.env),
+  test(`identity: a long seeded run that uses the strike stays finite and bounded (mode ${mode}, seed ${seed}, stage ${stage})`, () => {
+    const { g, h } = stage > 1 ? openStage(stage, { seed }) : duelFrom({ mode, seed }),
       random = seeded(seed + 500),
       rival = ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'Comma', 'Period'];
     let held = [],
@@ -689,6 +961,8 @@ for (const [mode, seed] of [
         if (f.attack) assert.ok(f.attack.kindled >= 0 && f.attack.kindled <= RULES.emberCap);
       }
       assert.ok(now.particles <= 100);
+      assert.equal(now.grates.length, mode === 1 ? STAGES[now.stage - 1].grates.length : 0);
+      for (const grate of now.grates) assert.ok(Number.isFinite(grate.left) && grate.left > 0);
       assert.ok(now.kindle.strikes >= strikes && now.kindle.crushes <= now.kindle.strikes);
       assert.ok(Number.isFinite(now.score) && now.score >= 0);
       strikes = now.kindle.strikes;

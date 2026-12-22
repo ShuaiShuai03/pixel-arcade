@@ -18,8 +18,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Win 20 duels in a stone courtyard. A rival that raises its weapon paints a red danger shape on the floor and cannot change it: step out of the shape or press X to dash through it. After every attack the rival is open for a moment, and only then does Space strike hurt it (one clean hit per opening), so wait for the yellow OPEN mark, close in and cut. Magenta !! shapes are heavy and cost 3 HP. Dash is a short burst that cannot be hit for a fraction of a second and uses one of three charges that refill slowly. Progress is saved: pick any cleared level.',
-    zh: '在石砌庭院中连胜20场决斗。对手举起武器时，地面会出现红色危险区域，且无法再改变：走出区域，或按X闪身穿过。每次攻击之后对手都会露出破绽，只有此时空格出招才能伤到它（每次破绽只能击中一次），所以请等黄色“破绽”标记出现，再贴近砍出。洋红色!!区域是重击，扣3点生命。闪身是短促冲刺，短暂内无法被击中，消耗三个会缓慢恢复的冲刺次数之一。进度会保存，可选择任何已通关的关卡。',
+    en: 'Win 30 duels in stone courtyards. A rival that raises its weapon paints a red danger shape on the floor and cannot change it: step out of the shape or press X to dash through it. After every attack the rival is open for a moment, and only then does Space strike hurt it (one clean hit per opening), so wait for the yellow OPEN mark, close in and cut. Magenta !! shapes are heavy and cost 3 HP. Dash is a short burst that cannot be hit for a fraction of a second and uses one of up to three charges that refill slowly. In the pillar halls, stone pillars block every attack shape and every step, so hide behind one; some halls give fewer dash charges (the Dash bar at the top shows how many). Progress is saved: pick any cleared level.',
+    zh: '在石砌庭院中连胜30场决斗。对手举起武器时，地面会出现红色危险区域，且无法再改变：走出区域，或按X闪身穿过。每次攻击之后对手都会露出破绽，只有此时空格出招才能伤到它（每次破绽只能击中一次），所以请等黄色“破绽”标记出现，再贴近砍出。洋红色!!区域是重击，扣3点生命。闪身是短促冲刺，短暂内无法被击中，消耗一次会缓慢恢复的冲刺次数（最多三次）。在石柱大厅里，石柱会挡住所有攻击区域和移动，可躲在柱后；有些大厅的冲刺次数更少（看顶部的闪身格）。进度会保存，可选择任何已通关的关卡。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'WASD / Arrows' },
@@ -28,7 +28,10 @@ export const meta = {
       keys: 'Space',
     },
     {
-      label: { en: 'Dash (brief invulnerability, 3 charges)', zh: '闪身（短暂无敌，3 次）' },
+      label: {
+        en: 'Dash (brief invulnerability, limited charges)',
+        zh: '闪身（短暂无敌，次数有限）',
+      },
       keys: 'X',
     },
     {
@@ -49,7 +52,7 @@ export const meta = {
 function readUnlocked(progress) {
   try {
     const n = Math.floor(Number(progress.unlocked()));
-    return Number.isFinite(n) ? clamp(n, 1, LEVEL_COUNT) : 1;
+    return Number.isFinite(n) ? clamp(n, 1, LEVEL_COUNT + 1) : 1;
   } catch {
     return 1;
   }
@@ -84,13 +87,13 @@ const END_TEXT = {
 
 export function createGame(env) {
   let unlocked = env.progress ? readUnlocked(env.progress) : 1;
-  let menu = unlocked > 1 ? { cursor: unlocked } : null;
+  let menu = unlocked > 1 ? { cursor: Math.min(unlocked, LEVEL_COUNT) } : null;
   let w = createWorld(env.random, 1);
   let ended = false;
   let lastLevel = 1;
 
   function menuStep(input) {
-    const target = menuTarget(input, menu.cursor, unlocked);
+    const target = menuTarget(input, menu.cursor, Math.min(unlocked, LEVEL_COUNT));
     menu = { cursor: target.cursor };
     if (target.denied) env.sound('hit');
     else if (target.moved) env.sound('move');
@@ -103,6 +106,11 @@ export function createGame(env) {
     ended = true;
     const won = w.phase === 'won',
       [en, zh] = END_TEXT[w.phase];
+    if (won && unlocked <= LEVEL_COUNT) {
+      // A finished campaign stores one past the last level, so a later expansion opens its first new level.
+      unlocked = LEVEL_COUNT + 1;
+      if (env.progress) saveUnlocked(env.progress, unlocked);
+    }
     env.sound(won ? 'win' : 'lose');
     env.end({ won, score: w.score, message: env.t(en, zh) });
   }
@@ -120,15 +128,22 @@ export function createGame(env) {
       if (w.phase !== 'playing') finish();
     },
     draw(ctx) {
-      if (menu) drawMenu(ctx, env, { cursor: menu.cursor, unlocked });
+      if (menu)
+        drawMenu(ctx, env, { cursor: menu.cursor, unlocked: Math.min(unlocked, LEVEL_COUNT) });
       else drawWorld(ctx, w, env);
     },
     getState() {
       return {
         ...snapshot(w),
-        unlocked,
+        unlocked: Math.min(unlocked, LEVEL_COUNT),
+        completed: unlocked > LEVEL_COUNT,
         menu: menu
-          ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
+          ? {
+              cursor: menu.cursor,
+              unlocked: Math.min(unlocked, LEVEL_COUNT),
+              total: LEVEL_COUNT,
+              columns: MENU_COLUMNS,
+            }
           : null,
       };
     },

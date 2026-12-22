@@ -1,5 +1,5 @@
 import { background, drawPixelText as text, pixelSprite } from '../shared/utils.js';
-import { HEART, drawCourtyard, drawFighter } from './dash-duelist-art.js';
+import { HEART, drawCourtyard, drawFighter, drawStonePillar } from './dash-duelist-art.js';
 import { PLAY_BOTTOM, PLAY_TOP, angleTo } from './dash-duelist-geometry.js';
 import { LEVEL_COUNT, RIVAL_NAMES, levelOf } from './dash-duelist-levels.js';
 import { menuCell } from './dash-duelist-menu.js';
@@ -7,6 +7,7 @@ import {
   FX_SECONDS,
   PLAYER,
   chargeCount,
+  dashSlots,
   promptFor,
   strikeActive,
   tipVisible,
@@ -119,6 +120,41 @@ function drawTelegraph(ctx, r) {
   }
 }
 
+// Inside a danger shape, the floor a pillar shelters from the rival is drawn dark: safe ground.
+function drawShelter(ctx, a, pillars) {
+  if (!pillars.length) return;
+  ctx.save();
+  pathShape(ctx, a);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(12,16,28,0.82)';
+  for (const q of pillars) {
+    const corners = [
+      [q.x - q.hw, q.y - q.hh],
+      [q.x + q.hw, q.y - q.hh],
+      [q.x + q.hw, q.y + q.hh],
+      [q.x - q.hw, q.y + q.hh],
+    ];
+    const toward = Math.atan2(q.y - a.oy, q.x - a.ox),
+      rel = ([x, y]) =>
+        Math.atan2(
+          Math.sin(Math.atan2(y - a.oy, x - a.ox) - toward),
+          Math.cos(Math.atan2(y - a.oy, x - a.ox) - toward),
+        );
+    const sorted = corners.map((c) => [rel(c), c]).sort((m, n) => m[0] - n[0]),
+      lo = sorted[0][1],
+      hi = sorted[3][1],
+      far = (c) => {
+        const ang = Math.atan2(c[1] - a.oy, c[0] - a.ox);
+        return [c[0] + Math.cos(ang) * 600, c[1] + Math.sin(ang) * 600];
+      };
+    ctx.beginPath();
+    [lo, hi, far(hi), far(lo)].forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function drawStrike(ctx, p) {
   const s = p.strike;
   if (!s) return;
@@ -206,11 +242,15 @@ function drawHud(ctx, w, env) {
   ctx.fillRect(0, 0, 480, PLAY_TOP);
   ctx.fillRect(0, PLAY_BOTTOM, 480, 320 - PLAY_BOTTOM);
   const name = RIVAL_NAMES[cfg.id];
-  text(ctx, `${w.level}/${LEVEL_COUNT} ${env.t(name.en, name.zh)}`, 6, 7, '#ffb36b', 14);
-  const rivalHp = w.r ? w.r.hp : 0;
+  const label = `${w.level}/${LEVEL_COUNT} ${env.t(name.en, name.zh)}`;
+  text(ctx, label, 6, 7, '#ffb36b', 14);
+  // the rival's HP pips start after the label and end before "You"
+  const rivalHp = w.r ? w.r.hp : 0,
+    pipX = Math.max(88, 12 + textWidth(label, 14)),
+    pipStep = Math.min(10, (178 - pipX) / cfg.hp);
   for (let i = 0; i < cfg.hp; i++) {
     ctx.fillStyle = i < rivalHp ? '#ff9a3c' : '#3a2a2a';
-    ctx.fillRect(88 + i * 10, 8, 8, 13);
+    ctx.fillRect(Math.round(pipX + i * pipStep), 8, Math.max(4, Math.floor(pipStep) - 2), 13);
   }
   text(ctx, env.t('You', '你'), 184, 7, '#ff9aaa', 14);
   for (let i = 0; i < P.maxHp; i++)
@@ -219,7 +259,7 @@ function drawHud(ctx, w, env) {
   const full = chargeCount(p),
     frac = p.charges - Math.floor(p.charges + 1e-9);
   text(ctx, env.t('Dash', '闪身'), 300, 7, '#9fe9e0', 14);
-  for (let i = 0; i < P.maxCharges; i++) {
+  for (let i = 0; i < dashSlots(w); i++) {
     const x = 346 + i * 24;
     ctx.fillStyle = '#18323a';
     ctx.fillRect(x, 8, 20, 13);
@@ -247,7 +287,11 @@ export function drawWorld(ctx, w, env) {
   ctx.clip();
   if (w.msg) text(ctx, env.t(w.msg.en, w.msg.zh), 240, PLAY_TOP + 2, '#fff', 14, 'center');
   else if (tipVisible(w)) drawTip(ctx, w, env);
-  if (r && r.atk && (r.state === 'windup' || r.state === 'active')) drawTelegraph(ctx, r);
+  if (r && r.atk && (r.state === 'windup' || r.state === 'active')) {
+    drawTelegraph(ctx, r);
+    drawShelter(ctx, r.atk, w.pillars);
+  }
+  for (const q of w.pillars) drawStonePillar(ctx, q);
   if (r) drawRival(ctx, r, p, t, env);
   else if (w.defeated) {
     ctx.globalAlpha = 0.5;

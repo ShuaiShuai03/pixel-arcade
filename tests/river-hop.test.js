@@ -7,7 +7,9 @@ import {
   riverLanes,
   meta,
 } from '../src/games/river-hop.js';
-import { LEVELS } from '../src/games/river-hop-levels.js';
+import { LEVELS, LEVEL_COUNT, STONE_HOLD, STONE_UNDER } from '../src/games/river-hop-levels.js';
+import { riverCue } from '../src/games/river-hop-text.js';
+import { drawRiver } from '../src/games/river-hop-draw.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 const ROW = 28,
   TOP = 34,
@@ -486,4 +488,113 @@ test('river: detailed lessons stay in the host status and short canvas cues stay
       if (c.value === LEVELS[0].tip[lang] || /WAIT FOR A GAP|等车道空隙/.test(c.value))
         assert.ok(c.y < 34);
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Stepping stones (crossings 21-30).
+// ---------------------------------------------------------------------------------------------
+const stoneLane = (s) => s.lanes.find((l) => l.kind === 'stones');
+function onStone(level = 21, x = 96) {
+  const s = createRiverState(level);
+  clearRoad(s);
+  const lane = stoneLane(s);
+  place(s, lane.row, x);
+  return { s, lane };
+}
+test('river: a stepping stone sinks after the same weighted time at 30, 60 and 120 Hz', () => {
+  for (const hz of [30, 60, 120]) {
+    const { s, lane } = onStone(),
+      stone = lane.objects[0];
+    run(s, STONE_HOLD - 0.05, [], [], hz);
+    assert.equal(s.lives, 4, `${hz} Hz: still afloat just before the limit`);
+    assert.ok(stone.load > STONE_HOLD - 0.1 && stone.under === 0);
+    run(s, 0.1, [], [], hz);
+    assert.equal(s.lives, 3, `${hz} Hz: the frog goes under with its stone`);
+    assert.equal(s.lastCause, 'sunk');
+    assert.match(riverCue(s).en, /STONE SANK/);
+    assert.match(riverCue(s).zh, /石头沉了/);
+    const elapsed = (Math.round((STONE_HOLD - 0.05) * hz) + Math.round(0.1 * hz)) / hz;
+    assert.ok(
+      Math.abs(stone.under - (STONE_UNDER - (elapsed - STONE_HOLD))) < 1e-6,
+      `${hz} Hz: it sank exactly at the limit (under ${stone.under})`,
+    );
+    assert.equal(stone.load, 0);
+  }
+});
+test('river: a sunken stone carries nobody until it resurfaces, then carries again', () => {
+  const { s, lane } = onStone(),
+    stone = lane.objects[0];
+  stone.under = 1;
+  run(s, 1 / 120);
+  assert.equal(s.lives, 3, 'standing where a stone has sunk is a splash');
+  assert.equal(s.lastCause, 'water');
+  run(s, 1.2);
+  assert.equal(stone.under, 0);
+  assert.equal(stone.load, 0);
+  place(s, lane.row, 96);
+  run(s, 0.5);
+  assert.equal(s.lives, 3, 'the resurfaced stone holds the next frog');
+  assert.ok(stone.load > 0.45);
+});
+test('river: shuffling along a wide stone keeps its clock running, and leaving it resets it', () => {
+  const { s, lane } = onStone(25, 72),
+    stone = lane.objects[0];
+  assert.ok(stone.w >= 90);
+  for (let n = 0; n < 8 && s.lives === 4; n++)
+    run(s, 0.45, [], [n % 2 ? 'ArrowLeft' : 'ArrowRight']);
+  assert.equal(s.lives, 3, 'sideways hops do not stop a stone from sinking');
+  assert.equal(s.lastCause, 'sunk');
+  const { s: away, lane: l2 } = onStone(25, 72);
+  run(away, 0.8);
+  assert.ok(l2.objects[0].load > 0.7);
+  l2.objects[0].load = 0.8;
+  away.lanes.find((l) => l.row === 2).objects = [{ id: 'deck', x: 0, w: 480 }];
+  away.lanes.find((l) => l.row === 2).speed = 0;
+  run(away, 0.5, [], ['ArrowUp']);
+  assert.equal(away.lives, 4);
+  assert.equal(away.frog.row, 2);
+  assert.equal(l2.objects[0].load, 0, 'the stone bobs back up once the frog settles elsewhere');
+});
+test('river: stones hold still, keep real gaps and stay JSON-safe in the snapshot', () => {
+  for (let n = 21; n <= LEVEL_COUNT; n++) {
+    const lane = riverLanes(n).find((l) => l.kind === 'stones');
+    assert.ok(lane, `crossing ${n} has stepping stones`);
+    assert.equal(lane.speed, 0);
+    assert.ok(lane.objects.every((o) => o.x >= 0 && o.x + o.w <= 480 && o.w >= 44));
+  }
+  const g = createGame(harness().env),
+    state = JSON.parse(JSON.stringify(g.getState()));
+  assert.deepEqual(state, g.getState());
+});
+test('river: an old save from the twenty-crossing table opens the select with every new crossing listed', () => {
+  assert.equal(LEVEL_COUNT, 30);
+  const h = harness();
+  h.env.progress = { unlocked: () => 20, unlock() {} };
+  const g = createGame(h.env);
+  assert.equal(g.getState().menu.cursor, 20);
+  assert.equal(g.getState().menu.total, 30);
+  g.update(1 / 60, input([], ['Space']));
+  assert.equal(g.getState().level, 20);
+  const done = harness();
+  done.env.progress = { unlocked: () => 30, unlock() {} };
+  assert.equal(createGame(done.env).getState().menu.cursor, 30);
+});
+test('river: stone loading, sinking and resurfacing all draw without errors', () => {
+  const { s, lane } = onStone();
+  const h = harness();
+  let drawn = 0;
+  for (const [load, under] of [
+    [0, 0],
+    [0.5, 0],
+    [1.2, 0],
+    [0, 2],
+    [0, 0.1],
+  ]) {
+    Object.assign(lane.objects[1], { load, under });
+    const ctx = mockContext();
+    ctx.fillRect = () => drawn++;
+    assert.doesNotThrow(() => drawRiver(ctx, s, h.env, null));
+    run(s, 1 / 60);
+  }
+  assert.ok(drawn > 0);
 });

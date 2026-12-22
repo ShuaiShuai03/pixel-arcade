@@ -38,6 +38,8 @@ import {
   PATH_SLOPE,
   TERRAIN_MARGIN,
   DIVE_CLEARANCE,
+  SINK_MARGIN,
+  AVOID_HEADING,
 } from './glider-ridge-world.js';
 import { COURSES } from './glider-ridge-levels.js';
 // Everything the player is shown about the next target: its line, the altitude needed to
@@ -54,6 +56,30 @@ const sinkLossTo = (c, from, to) =>
         : sum,
     0,
   );
+// The first sink cell that the straight line to the target crosses, and the side to pass it on:
+// the shorter way round, or the target's side (else the glider's) when both are as short.
+export function sinkAhead(s, c, target) {
+  for (const k of c.sinks) {
+    const from = Math.max(s.x, k.x - k.rx),
+      to = Math.min(target.x, k.x + k.rx);
+    if (to <= from) continue;
+    let blocked = false;
+    for (let i = 0; i <= 8 && !blocked; i++) {
+      const x = from + ((to - from) * i) / 8,
+        u = (x - k.x) / k.rx,
+        half = k.rz * Math.sqrt(Math.max(0, 1 - u * u)) + SINK_MARGIN,
+        z = s.z + ((target.z - s.z) * (x - s.x)) / Math.max(1, target.x - s.x);
+      blocked = Math.abs(z - k.z) < half;
+    }
+    if (!blocked) continue;
+    const aim = (side) => k.z + side * (k.rz + SINK_MARGIN),
+      cost = (side) => Math.abs(aim(side) - s.z) + Math.abs(target.z - aim(side)),
+      prefer = Math.sign(target.z - k.z) || Math.sign(s.z - k.z) || 1,
+      side = cost(-prefer) < cost(prefer) - 1 ? -prefer : prefer;
+    return { x: k.x, z: aim(side), side };
+  }
+  return null;
+}
 export function guidance(s, c) {
   const next = c.gates[s.gate],
     zone = c.zone,
@@ -75,7 +101,8 @@ export function guidance(s, c) {
           high: terrainAt(c, zone.x0 + 5, 0) + 45,
         },
     dist = target.x - s.x,
-    ahead = Math.max(0, dist);
+    ahead = Math.max(0, dist),
+    avoid = sinkAhead(s, c, target);
   let sinkLoss = 0;
   for (const r of c.ridges) {
     if (r.w < 0)
@@ -115,7 +142,8 @@ export function guidance(s, c) {
     z: target.z,
     hw: target.hw,
     distance: dist,
-    lateral: target.z - s.z,
+    lateral: (avoid ? avoid.z : target.z) - s.z,
+    avoid,
     window: { low: target.low, high: target.high },
     need: Math.ceil(
       Math.max(lower + ahead / PLAN_GLIDE + sinkLoss, crest + TERRAIN_MARGIN) + CLIMB_MARGIN,
@@ -216,12 +244,17 @@ const descendOk = (s, cues, c) =>
     : s.h - terrainAt(c, s.x, s.z) > DESCEND_MIN_AGL;
 // Steering prompts start beyond a wide band and stay until the nose is nearly right (no flip-flop).
 const steerLatch = (s, cues, current) => {
-  const error = clamp(cues.lateral / 200, -0.3, 0.3) - s.heading;
+  // A detour round a sink cell asks for a firmer bank, so the glider clears the cell in time.
+  const turn = cues.avoid ? AVOID_HEADING : 0.3,
+    error = clamp(cues.lateral / (cues.avoid ? 120 : 200), -turn, turn) - s.heading;
   if (current === 'steerL') return error > STEER_END ? 'steerL' : null;
   if (current === 'steerR') return error < -STEER_END ? 'steerR' : null;
   return error > STEER_BAND ? 'steerL' : error < -STEER_BAND ? 'steerR' : null;
 };
 const steerOf = (s, cues) => steerLatch(s, cues, null);
+// A steer that goes around a sink cell says so, so the detour never reads as a wrong cue.
+const steerId = (hint, cues) =>
+  cues.avoid ? (hint.steer === 'steerL' ? 'sinkL' : 'sinkR') : hint.steer;
 function hintId(s, cues, c, hint) {
   if (s.stalled) return 'stall';
   if (s.stallWarn) return 'warn';
@@ -239,13 +272,13 @@ function hintId(s, cues, c, hint) {
   if (hint.flare) return 'flare';
   if (cues.kind === 'pad' && hint.fast) return 'fast';
   if (cues.kind === 'pad' && (s.x < c.zone.x0 - 30 || s.x > c.zone.x1))
-    return hint.steer ?? 'padGlide';
+    return hint.steer ? steerId(hint, cues) : 'padGlide';
   if (hint.circle) {
     if (hint.turn) return 'turn';
     if (hint.circle === 'climb') return 'climb';
     return cues.kind === 'pad' ? 'descendPad' : 'descend';
   }
-  if (hint.steer) return hint.steer;
+  if (hint.steer) return steerId(hint, cues);
   if (cues.kind === 'pad') return 'padLow';
   if (cues.cue === 'low') return cues.lift ? 'toLift' : 'find';
   return 'gate';
@@ -322,6 +355,8 @@ export function prompt(s, g, c, env) {
     descendPad: t('Above the path: hold Left to circle', '高于下滑线：按住左键盘旋'),
     steerL: t('Steer Left to hold the line', '向左修正航线'),
     steerR: t('Steer Right to hold the line', '向右修正航线'),
+    sinkL: t('SINK ahead: Steer Left around it', '前方下沉气流：向左绕开'),
+    sinkR: t('SINK ahead: Steer Right around it', '前方下沉气流：向右绕开'),
     fast: t('Too fast: hold Up', '太快：按住上键'),
     padLow: t('Glide lower, flare near ground', '再降低，近地再拉平'),
     toLift: t('Fly to LIFT, then hold Left', '飞到升力处再按住左键'),

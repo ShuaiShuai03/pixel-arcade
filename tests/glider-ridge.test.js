@@ -359,7 +359,7 @@ test('glider: three failed attempts lose, call end once and freeze the run', () 
 });
 
 test('glider: every course is authored fairly and has a launch, gates and a flat pad', () => {
-  assert.equal(COURSES.length, 20);
+  assert.equal(COURSES.length, 30);
   for (const c of COURSES) {
     assert.ok(c.name.en && c.name.zh && c.brief.en && c.brief.zh);
     assert.ok(c.terrain.every((p, i) => i === 0 || p[0] > c.terrain[i - 1][0]));
@@ -495,8 +495,8 @@ test('glider: WASD mirrors the arrows and opposing steering cancels', () => {
 test('glider: getState().status is a bilingual host status string with progress and objective', () => {
   const state = createGame(harness().env).getState();
   assert.equal(typeof state.status.en, 'string');
-  assert.match(state.status.en, /Course 1\/20 · Gate 1\/3 · Attempts 3 · /);
-  assert.match(state.status.zh, /赛道 1\/20 · 检查门 1\/3 · 机会 3 · .*\p{Script=Han}/u);
+  assert.match(state.status.en, /Course 1\/30 · Gate 1\/3 · Attempts 3 · /);
+  assert.match(state.status.zh, /赛道 1\/30 · 检查门 1\/3 · 机会 3 · .*\p{Script=Han}/u);
   const stalled = describe(fresh(0, { time: 10, stalled: true }));
   assert.match(stalled.status.en, /STALL/);
   assert.equal(typeof stalled.glider.airspeed, 'number');

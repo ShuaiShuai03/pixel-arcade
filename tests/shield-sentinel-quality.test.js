@@ -33,6 +33,8 @@ const clampTo = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const laneHalf = (dx, dy) =>
   Math.abs(dy) * 8 + Math.abs(dx) * 12 + 3 * (Math.abs(dx) + Math.abs(dy));
 const SHOT_SPEED_GUESS = 160;
+const WARD_MARGIN = 0.6; // seconds of warning the player keeps in hand while walking to a crystal
+const WARD_REACH = 30;
 
 function laneDodge(s) {
   const p = s.sentinel;
@@ -99,7 +101,7 @@ function nearestThreat(s) {
   return threats.sort((a, b) => a.eta - b.eta)[0] ?? null;
 }
 
-function decide(s, { delay = 0, lead = Infinity } = {}) {
+function decide(s, { delay = 0, lead = Infinity, wards = true } = {}) {
   const p = s.sentinel;
   const dodge = laneDodge(s) ?? slamEscape(s);
   if (dodge) return { held: dodge, pressed: [] };
@@ -110,6 +112,17 @@ function decide(s, { delay = 0, lead = Infinity } = {}) {
     .sort((a, b) => a.d - b.d)[0];
   if (near) return { held: dirKeys(Math.atan2(near.c.y - p.y, near.c.x - p.x)), pressed: ['KeyX'] };
   const threat = nearestThreat(s);
+  // Ward crystals: walk to the nearest one while no shot is close, then face it and bash.
+  const crystal = wards
+    ? (s.wards ?? [])
+        .map((k) => ({ k, d: Math.hypot(k.x - p.x, k.y - p.y) }))
+        .sort((a, b) => a.d - b.d)[0]
+    : null;
+  if (crystal && (!threat || threat.eta > delay + WARD_MARGIN)) {
+    const keys = dirKeys(Math.atan2(crystal.k.y - p.y, crystal.k.x - p.x));
+    const ready = s.sentinel.bashCooldown <= 0 && s.sentinel.energy >= s.sentinel.bashCost;
+    return { held: keys, pressed: crystal.d < WARD_REACH && ready ? ['KeyX'] : [] };
+  }
   if (threat && threat.eta <= delay + lead)
     return { held: [...dirKeys(Math.atan2(threat.y - p.y, threat.x - p.x)), 'Space'], pressed: [] };
   return { held: [], pressed: [] };
@@ -227,8 +240,8 @@ const BLIND_PERIODS = [0.5, 1.4];
 // ---------------------------------------------------------------------------------------------
 // Level data
 // ---------------------------------------------------------------------------------------------
-test('quality: there are 20 data-driven levels on a teaching, combination and mastery curve', () => {
-  assert.equal(LEVEL_COUNT, 20);
+test('quality: there are 30 data-driven levels on a teaching, combination and mastery curve', () => {
+  assert.equal(LEVEL_COUNT, 30);
   assert.equal(LEVELS.length, LEVEL_COUNT);
   assert.deepEqual([...new Set(LEVELS.map((l) => l.tier))], ['teach', 'combo', 'master']);
   assert.ok(LEVELS.filter((l) => l.tier === 'teach').length >= 6);
@@ -239,7 +252,21 @@ test('quality: there are 20 data-driven levels on a teaching, combination and ma
   assert.equal(levelOf(999), LEVELS[LEVEL_COUNT - 1]);
   assert.equal(levelOf('x'), LEVELS[0]);
   assert.equal(levelNumber(7.9), 7);
-  assert.equal(LEVELS.filter((l) => l.guardian).length, 5);
+  assert.equal(LEVELS.filter((l) => l.guardian).length, 7);
+  // Wards: none before level 21, one crystal first, then two, then wards with every other threat;
+  // the mastery ward levels are faster and the finale wards the last Guardian with three.
+  const wards = (n) => LEVELS[n - 1].wards;
+  assert.ok(LEVELS.slice(0, 20).every((l) => l.wards.length === 0));
+  assert.ok(LEVELS.slice(20).every((l) => l.wards.length > 0));
+  assert.equal(wards(21).length, 1);
+  assert.ok(LEVELS.slice(20, 25).every((l) => l.tier === 'teach' && l.orbSpeed <= 150));
+  assert.ok(LEVELS.slice(25).every((l) => l.tier === 'master' && l.orbSpeed >= 185));
+  assert.ok(LEVELS[29].guardian && wards(30).length === 3);
+  for (const l of LEVELS.slice(20))
+    for (const [x, y, foes] of l.wards) {
+      assert.ok(x >= 52 && x <= 428 && y >= 90 && y <= 256, `${l.name.en}: crystal on the floor`);
+      assert.ok(foes.length && foes.every((i) => l.foes[i]), `${l.name.en}: crystal wards a foe`);
+    }
   const speed = (l) => l.orbSpeed;
   const mean = (tier, f) => {
     const rows = LEVELS.filter((l) => l.tier === tier);
@@ -297,6 +324,7 @@ test('quality: tips only name what the level really contains, and the first appe
     lance: [/lance|red lane/i, (l) => kinds(l).has('lance')],
     slam: [/slam/i, (l) => kinds(l).has('slam')],
     boss: [/warden|guardian/i, (l) => l.guardian],
+    ward: [/\bward\b|crystal/i, (l) => l.wards.length > 0],
   };
   for (const [name, [pattern, has]] of Object.entries(words)) {
     let first = null;
@@ -454,7 +482,7 @@ test('quality: the level select lists the saved progress, starts the chosen leve
     [7.9, 7],
     [-4, 1],
     [0, 1],
-    [1e9, 20],
+    [1e9, LEVEL_COUNT],
     ['9', 9],
     [NaN, 1],
     [undefined, 1],
@@ -467,7 +495,10 @@ test('quality: the level select lists the saved progress, starts the chosen leve
     assert.equal(s.unlocked, expected, String(raw));
     assert.equal(s.menu === null, expected === 1, String(raw));
     if (s.menu)
-      assert.deepEqual([s.menu.cursor, s.menu.total, s.menu.columns], [expected, 20, MENU_COLUMNS]);
+      assert.deepEqual(
+        [s.menu.cursor, s.menu.total, s.menu.columns],
+        [expected, LEVEL_COUNT, MENU_COLUMNS],
+      );
   }
   const h = harness();
   h.env.progress = {
@@ -486,7 +517,7 @@ test('quality: the level select lists the saved progress, starts the chosen leve
   g.update(1 / 60, press('ArrowLeft'));
   assert.equal(g.getState().menu.cursor, 11);
   g.update(1 / 60, press('ArrowUp'));
-  assert.equal(g.getState().menu.cursor, 6);
+  assert.equal(g.getState().menu.cursor, 11 - MENU_COLUMNS);
   g.update(1 / 60, press('KeyD'));
   g.update(1 / 60, press('ArrowDown'));
   assert.equal(g.getState().menu.cursor, 12, 'the cursor cannot pass the unlocked level');
@@ -553,6 +584,73 @@ test('quality: clearing a level unlocks the next, survives a throwing store and 
     r.update(1 / 60, input(a.held, a.pressed));
   }
   assert.equal(r.getState().level, 2, 'a throwing store does not stop play');
+});
+
+test('quality: an old save at level 20 opens it and leads into the first ward level', () => {
+  const saved = [];
+  const h = harness({ seed: 2 });
+  h.env.progress = { unlocked: () => 20, unlock: (n) => saved.push(n) };
+  const g = createGame(h.env);
+  assert.deepEqual([g.getState().menu.cursor, g.getState().unlocked], [20, 20]);
+  g.update(1 / 60, press('Space'));
+  const history = [];
+  for (let f = 0; f < 60 * 120 && g.getState().level === 20; f++) {
+    history.push(g.getState());
+    if (history.length > 16) history.shift();
+    const a = decide(history[0], { delay: 0.25 });
+    g.update(1 / 60, input(a.held, a.pressed));
+  }
+  const s = g.getState();
+  assert.equal(s.level, 21);
+  assert.deepEqual(saved, [21]);
+  assert.equal(s.wards.length, 1, 'level 21 brings the first ward crystal');
+});
+
+test('quality: winning the last level records the finished campaign, which reopens on level 30', () => {
+  const saved = [];
+  let unlocked = LEVEL_COUNT;
+  const h = harness({ seed: 3 });
+  h.env.progress = { unlocked: () => unlocked, unlock: (n) => (saved.push(n), (unlocked = n)) };
+  const g = createGame(h.env);
+  g.update(1 / 60, press('Space'));
+  const history = [];
+  for (let f = 0; f < 60 * 150 && !h.ends.length; f++) {
+    history.push(g.getState());
+    if (history.length > 16) history.shift();
+    const a = decide(history[0], { delay: 0.25 });
+    g.update(1 / 60, input(a.held, a.pressed));
+  }
+  assert.equal(h.ends[0]?.won, true);
+  assert.deepEqual(saved, [LEVEL_COUNT + 1]);
+  assert.deepEqual([g.getState().unlocked, g.getState().completed], [LEVEL_COUNT, true]);
+  const next = harness();
+  next.env.progress = { unlocked: () => unlocked, unlock() {} };
+  const back = createGame(next.env);
+  const b = back.getState();
+  assert.deepEqual([b.menu.cursor, b.menu.unlocked, b.completed], [LEVEL_COUNT, LEVEL_COUNT, true]);
+  back.update(1 / 60, press('ArrowRight'));
+  assert.equal(back.getState().menu.cursor, LEVEL_COUNT);
+});
+
+test('quality: a player who never goes for the crystals cannot clear a ward level', () => {
+  for (const level of [21, 25, 27, 30]) {
+    const { g } = openLevel(level);
+    const history = [];
+    for (let f = 0; f < 60 * 120; f++) {
+      const s = g.getState();
+      if (s.phase !== 'playing' || s.level > level) break;
+      history.push(s);
+      if (history.length > 16) history.shift();
+      const a = decide(history[0], { delay: 0.25, wards: false });
+      g.update(1 / 60, input(a.held, a.pressed));
+    }
+    const s = g.getState();
+    assert.ok(s.level === level && s.phase !== 'won', `level ${level}`);
+    assert.ok(
+      s.foes.some((f) => f.hp > 0 && f.warded),
+      `level ${level}: a warded foe stands`,
+    );
+  }
 });
 
 test('quality: a shield key still held from the level select does not raise the shield until released', () => {

@@ -8,6 +8,7 @@ import {
   createGame,
   solveRoom,
   traceBeam,
+  MENU,
 } from '../src/games/mirror-lab.js';
 import { harness, input, seeded } from './harness.js';
 
@@ -696,7 +697,7 @@ test('the informed random turner (random real switch, walk, turn, look for a sec
   t.diagnostic(`informed random turner, rooms 6-${ROOM_COUNT}, wins of ${PROBE}: ${row.join(' ')}`);
 });
 
-test('the beam-aware hill climber beats at most half the rooms and none of rooms 16 to 22', (t) => {
+test('the beam-aware hill climber beats at most half the rooms and none from room 16 on', (t) => {
   const beaten = [];
   const rates = [];
   ROOMS.forEach((room, i) => {
@@ -716,7 +717,7 @@ test('the beam-aware hill climber beats at most half the rooms and none of rooms
 test('touch targets stay large on a 390 px wide phone and every action has a touch route', () => {
   const scale = 390 / 480;
   assert.ok(RULES.cell * scale >= 28, `cells are ${RULES.cell * scale}px on a phone`);
-  assert.ok(64 * scale >= 44 && 44 * scale >= 34, 'menu tiles');
+  assert.ok(MENU.w * scale >= 44 && MENU.h * scale >= 34, 'menu tiles');
   const codes = meta.touchControls.map((c) => c.code);
   for (const code of [
     'ArrowLeft',

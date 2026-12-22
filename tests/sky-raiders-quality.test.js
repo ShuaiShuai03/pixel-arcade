@@ -103,6 +103,11 @@ function pilotInput(state, { charges = true } = {}) {
           if (d < 22) cost += 600;
           if (d < 65) cost += (65 - d) * 0.7;
         }
+        for (const m of state.mines ?? []) {
+          const d = Math.hypot(x - m.x - m.vx * seconds, y - m.y - m.vy * seconds);
+          if (d < 26) cost += 500;
+          else if (d < 40) cost += (40 - d) * 4;
+        }
         for (const { rect, urgent } of zones)
           if (
             x > rect.x - 18 &&
@@ -142,7 +147,7 @@ function delayedView(history, delay, now, hz) {
   const index = Math.max(0, history.length - 1 - Math.round(delay * hz)),
     view = structuredClone(history[index]),
     age = (history.length - 1 - index) / hz;
-  for (const group of [view.bullets, view.enemies, view.pickups])
+  for (const group of [view.bullets, view.enemies, view.pickups, view.mines])
     for (const item of group) {
       item.x += item.vx * age;
       item.y += item.vy * age;
@@ -170,7 +175,7 @@ function fly(
     hits = 0,
     lives = g.getState().lives;
   const start = g.getState().level;
-  for (let n = 0; n < hz * 1800; n++) {
+  for (let n = 0; n < hz * 2700; n++) {
     const now = g.getState();
     history.push(now);
     if (history.length > 2 * hz) history.shift();
@@ -292,14 +297,12 @@ test('the campaign has at least 20 distinct bilingual sectors with scenery, carr
 
 test('the campaign teaches first, combines next and ends in mastery, with a rising curve', () => {
   const tiers = SECTORS.map((s) => s.tier);
-  assert.deepEqual([...new Set(tiers)], ['teach', 'combo', 'master']);
-  for (const tier of ['teach', 'combo', 'master'])
-    assert.ok(tiers.filter((t) => t === tier).length >= 5, tier);
+  const ORDER = ['teach', 'combo', 'master', 'mine'];
+  assert.deepEqual([...new Set(tiers)], ORDER);
+  for (const tier of ORDER) assert.ok(tiers.filter((t) => t === tier).length >= 5, tier);
   assert.deepEqual(
     tiers,
-    [...tiers].sort(
-      (a, b) => ['teach', 'combo', 'master'].indexOf(a) - ['teach', 'combo', 'master'].indexOf(b),
-    ),
+    [...tiers].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)),
   );
   for (let i = 1; i < SECTOR_COUNT; i++) {
     const a = SECTORS[i - 1],
@@ -352,6 +355,7 @@ const TAG_WORDS = {
   column: [/column/i, /光柱/],
   grid: [/\bgrids?\b/i, /网格/],
   cross: [/\bcross\b/i, /十字/],
+  mine: [/\bmines?\b/i, /浮雷/],
 };
 test('every lesson is accurate: it names what a sector introduces and nothing it lacks', () => {
   const seen = new Set();
@@ -402,6 +406,7 @@ test('focus tags are true: each one is really present in the sector configuratio
       column: strikes.has('column') || strikes.has('cross'),
       grid: strikes.has('grid'),
       cross: strikes.has('cross'),
+      mine: !!sector.mines,
     };
     for (const [tag, here] of Object.entries(present))
       assert.equal(sector.focus.includes(tag), here, `${sector.id} ${tag}`);
@@ -423,7 +428,7 @@ for (const sector of SECTOR_NUMBERS)
         lines.push(`${hz}Hz/${delay}s ${run.s.elapsed.toFixed(0)}s hits ${run.hits}`);
         assert.ok(
           run.cleared,
-          `${hz} Hz, ${delay} s delay: ${run.s.phase} in sector ${run.s.level}`,
+          `${hz} Hz, ${delay} s delay: ${run.s.phase} in sector ${run.s.level} (${run.s.damageCause})`,
         );
         assert.equal(run.s.phase === 'won' ? run.h.ends.length : 0, run.s.phase === 'won' ? 1 : 0);
         assert.ok(run.hits < 4, `${hz} Hz, ${delay} s: at most three hits, took ${run.hits}`);
@@ -441,7 +446,7 @@ for (const hz of HZS)
     t.diagnostic(
       `${hz} Hz: ${s.elapsed.toFixed(0)}s, shields ${s.lives}, hits ${run.hits}, score ${s.score}`,
     );
-    assert.equal(s.phase, 'won');
+    assert.equal(s.phase, 'won', `${s.phase} in sector ${s.level} (${s.damageCause})`);
     assert.equal(s.level, SECTOR_COUNT);
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
@@ -454,7 +459,7 @@ for (const hz of HZS)
   });
 
 test('charges are a help, not a requirement: a pilot who never fires a charge still clears the hard sectors', () => {
-  for (const sector of [3, 9, 15, 21, 24]) {
+  for (const sector of [3, 9, 15, 21, 24, 28, 34]) {
     const run = fly(sector, { seed: 2, delay: 0.3, charges: false });
     assert.ok(run.cleared, `sector ${sector}: ${run.s.phase}`);
   }
@@ -672,6 +677,7 @@ function lethal(cause, lang) {
         life: 2,
       },
     ];
+  if (cause === 'mine') s.mines = [{ id: 10, x: 240, y: 250, vx: 0, vy: 30, r: 7, fuse: -1 }];
   if (cause === 'hazard')
     s.hazards = [
       {
@@ -688,7 +694,7 @@ function lethal(cause, lang) {
   return { s, h };
 }
 for (const lang of ['en', 'zh'])
-  for (const cause of ['round', 'collision', 'hazard'])
+  for (const cause of ['round', 'collision', 'hazard', 'mine'])
     test(`ending: a ${cause} loss reports won false, the score and the ${lang} message`, () => {
       const { s, h } = lethal(cause, lang);
       assert.equal(s.phase, 'lost');
@@ -718,14 +724,14 @@ for (const lang of ['en', 'zh'])
       message: endMessage(h.env, { won: false, cause: 'round', total: SECTOR_COUNT }),
     });
   });
-test('ending: the three loss messages differ and the win message counts the sectors', () => {
+test('ending: the four loss messages differ and the win message counts the sectors', () => {
   for (const lang of ['en', 'zh']) {
     const env = harness({ lang }).env,
-      messages = ['round', 'collision', 'hazard'].map((cause) =>
+      messages = ['round', 'collision', 'hazard', 'mine'].map((cause) =>
         endMessage(env, { won: false, cause, total: SECTOR_COUNT }),
       ),
       win = endMessage(env, { won: true, cause: '', total: SECTOR_COUNT });
-    assert.equal(new Set([...messages, win]).size, 4);
+    assert.equal(new Set([...messages, win]).size, 5);
     assert.ok(win.includes(String(SECTOR_COUNT)));
     for (const m of [...messages, win]) assert.ok(m.length > 15 && !/undefined|NaN/.test(m));
   }
@@ -999,7 +1005,7 @@ test('the sector select can be driven from the touch buttons alone', () => {
   tap('ArrowLeft');
   assert.equal(g.getState().menu.cursor, 13);
   tap('ArrowUp');
-  assert.equal(g.getState().menu.cursor, 7);
+  assert.equal(g.getState().menu.cursor, 13 - MENU_COLUMNS);
   tap('ArrowRight');
   tap('ArrowDown');
   assert.equal(g.getState().menu.cursor, 14);
@@ -1179,11 +1185,12 @@ test('the select moves with WASD and arrows, clamps at the saved sector and play
   const h = harness();
   h.env.progress = { unlocked: () => 9, unlock: () => {} };
   const g = createGame(h.env);
+  const up = Math.max(1, 8 - MENU_COLUMNS);
   for (const [key, cursor] of [
     ['KeyA', 8],
-    ['KeyW', 2],
-    ['KeyD', 3],
-    ['KeyS', 9],
+    ['KeyW', up],
+    ['KeyD', up + 1],
+    ['KeyS', Math.min(9, up + 1 + MENU_COLUMNS)],
     ['ArrowRight', 9],
     ['ArrowDown', 9],
   ]) {

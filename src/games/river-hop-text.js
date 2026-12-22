@@ -58,9 +58,11 @@ export function riverCue(s) {
     if (s.frog.pose === 'rescued') return { en: 'HOME! RELEASE KEYS', zh: '到家了！请松开方向键' };
     return s.lastCause === 'water'
       ? { en: 'SPLASH · RELEASE', zh: '落水 · 请松开方向键' }
-      : s.lastCause === 'traffic'
-        ? { en: 'TRAFFIC · RELEASE', zh: '撞车 · 请松开方向键' }
-        : { en: 'TIME UP · RELEASE', zh: '超时 · 请松开方向键' };
+      : s.lastCause === 'sunk'
+        ? { en: 'STONE SANK · RELEASE', zh: '石头沉了 · 请松开方向键' }
+        : s.lastCause === 'traffic'
+          ? { en: 'TRAFFIC · RELEASE', zh: '撞车 · 请松开方向键' }
+          : { en: 'TIME UP · RELEASE', zh: '超时 · 请松开方向键' };
   }
   if (s.needsRelease) return { en: 'RELEASE DIRECTIONS', zh: '请松开方向键' };
   if (s.feedback?.type === 'edge') return { en: 'EDGE · HOP INWARD', zh: '边界 · 向内跳跃' };

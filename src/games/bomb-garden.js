@@ -17,10 +17,16 @@ import {
   RADIUS,
   CAN_USES,
   SOAK_RATIO,
+  WET_REGROW,
+  ROOT_RATIO,
   FLOOR,
   WALL,
   CRATE,
   BARREL,
+  HEDGE,
+  REGROW,
+  MENU,
+  hedgeFits,
   key,
   blastCells,
   blastReach,
@@ -38,14 +44,14 @@ export const meta = {
   players: '1-2',
   touch: true,
   description: {
-    en: `Defeat every rival to clear a garden, then work through all ${GARDEN_COUNT} gardens. Bombs burst four ways; walls, crates and barrels stop jets, wet soil slows fuses and compost barrels chain. Pick any unlocked garden, progress is saved. Or duel a friend!`,
-    zh: `击败所有对手即可清空一座花园，共${GARDEN_COUNT}座。炸弹向四个方向喷焰，墙壁、木箱和堆肥桶会挡住喷焰，湿地引信更慢，堆肥桶会连爆。可从已解锁的花园继续，进度自动保存；也可与好友对战！`,
+    en: `Defeat every rival to clear a garden, then work through all ${GARDEN_COUNT} gardens. Bombs burst four ways; walls, crates, barrels and hedges stop jets, wet soil slows fuses, compost barrels chain and burnt hedges grow back. Pick any unlocked garden, progress is saved. Or duel a friend!`,
+    zh: `击败所有对手即可清空一座花园，共${GARDEN_COUNT}座。炸弹向四个方向喷焰，墙壁、木箱、堆肥桶和树篱会挡住喷焰，湿地引信更慢，堆肥桶会连爆，烧掉的树篱还会重新长出。可从已解锁的花园继续，进度自动保存；也可与好友对战！`,
   },
   signature: {
     name: { en: 'Watering can', zh: '浇水壶' },
     description: {
-      en: 'Press E to soak the cell you stand on, three times a garden: bombs there burn 3 s, not 2.4, and the soil stays wet.',
-      zh: '按 E 浇湿脚下的格子，每座花园三次：那里的炸弹要烧3秒而不是2.4秒，而且这块地会一直湿着。',
+      en: 'Press E to soak your cell for good, three times a garden: bombs there burn 3 s, not 2.4, and hedge roots regrow in 4 s, not 7.',
+      zh: '按 E 把脚下的格子永久浇湿，每座花园三次：那里的炸弹要烧3秒而不是2.4秒，树篱的根4秒就重新长出，而不是7秒。',
     },
   },
   audio: {
@@ -72,6 +78,11 @@ export const meta = {
         [420, 180, 0.04, 'square'],
         [900, 500, 0.05, 'triangle', 0.04],
         [700, 380, 0.05, 'triangle', 0.1],
+      ],
+      rustle: [
+        [1700, 900, 0.05, 'sawtooth'],
+        [1300, 700, 0.05, 'sawtooth', 0.05],
+        [300, 200, 0.06, 'triangle', 0.09],
       ],
       hit: [
         [230, 60, 0.14, 'triangle'],
@@ -187,6 +198,7 @@ export function createGame(env) {
     wet = new Set(),
     soaked = new Map(),
     drops = new Map(),
+    sprouts = [],
     banner = 0,
     canTaught = false,
     canPrompt = null,
@@ -237,6 +249,7 @@ export function createGame(env) {
     fronts = [];
     pickups = [];
     particles = [];
+    sprouts = [];
     banner = duel ? DUEL_TIME_BANNER : SOLO_TIME_BANNER;
     board = garden.board.map((row) => [...row]);
     wet = new Set(garden.wet);
@@ -321,6 +334,9 @@ export function createGame(env) {
     for (const b of bombs)
       if (b.x === a.x && b.y === a.y && b.at > elapsed)
         b.at = elapsed + (b.at - elapsed) * SOAK_RATIO;
+    for (const s of sprouts)
+      if (s.x === a.x && s.y === a.y && s.at > elapsed)
+        s.at = elapsed + (s.at - elapsed) * ROOT_RATIO;
     canTaught = true;
     canPrompt = null;
     canNote = null;
@@ -365,6 +381,51 @@ export function createGame(env) {
       });
     fx.leaves(x, y);
   }
+  const regrowTime = (x, y) => (wet.has(key(x, y)) ? WET_REGROW : REGROW);
+  // A burnt hedge leaves a root that grows back REGROW s later; fire on the root starts it over.
+  function cutHedge(x, y) {
+    board[y][x] = FLOOR;
+    sprouts.push({ x, y, at: elapsed + regrowTime(x, y) });
+    for (let n = 0; n < 4; n++)
+      particles.push({
+        x: OX + x * CELL + 15,
+        y: OY + y * CELL + 15,
+        vx: (env.random() - 0.5) * 60,
+        vy: -env.random() * 60,
+        life: 0.4,
+        leaf: true,
+      });
+    fx.leaves(x, y);
+  }
+  function scorchSprout(x, y) {
+    for (const s of sprouts) if (s.x === x && s.y === y) s.at = elapsed + regrowTime(x, y);
+  }
+  // A hedge only regrows on a free cell: never over a gardener, a rival, a bomb, fire or an upgrade,
+  // and never where it would box anyone in (see hedgeFits).
+  function growHedges() {
+    sprouts = sprouts.filter((s) => {
+      if (s.at > elapsed + 1e-9) return true;
+      const busy =
+        board[s.y][s.x] !== FLOOR ||
+        occupied(s.x, s.y, null) ||
+        bombs.some((b) => b.x === s.x && b.y === s.y) ||
+        flames.some((f) => f.x === s.x && f.y === s.y) ||
+        pickups.some((p) => p.x === s.x && p.y === s.y);
+      if (busy) return true;
+      if (
+        !hedgeFits(
+          board,
+          s.x,
+          s.y,
+          all().filter((a) => a.alive),
+          bombs,
+        )
+      )
+        return true;
+      board[s.y][s.x] = HEDGE;
+      return false;
+    });
+  }
   // Process a whole event timestamp against one terrain snapshot. Later fronts see opened cover.
   function processEvents() {
     let safety = 0;
@@ -389,7 +450,7 @@ export function createGame(env) {
           roots.add(charge.id);
           continue;
         }
-        if (terrain[f.y][f.x] === CRATE || terrain[f.y][f.x] === BARREL) continue;
+        if (terrain[f.y][f.x] >= CRATE) continue;
         if (f.remaining > 1)
           fronts.push({
             ...f,
@@ -421,13 +482,18 @@ export function createGame(env) {
         fx.blast(exploding.some((b) => b.barrel) ? 0.24 : 0.16);
         env.sound(damp.length ? 'sizzle' : 'hit');
       }
-      let cratesBroken = 0;
+      let cratesBroken = 0,
+        hedgesCut = 0;
       for (const { x, y, owners } of hits.values()) {
         burnCell(x, y, owners);
         if (terrain[y][x] === CRATE) {
           breakCrate(x, y, owners);
           cratesBroken++;
-        } else if (
+        } else if (terrain[y][x] === HEDGE) {
+          cutHedge(x, y);
+          hedgesCut++;
+        } else if (terrain[y][x] === FLOOR) scorchSprout(x, y);
+        else if (
           terrain[y][x] === BARREL &&
           !bombs.some((b) => b.x === x && b.y === y) &&
           !exploding.some((b) => b.x === x && b.y === y)
@@ -445,9 +511,9 @@ export function createGame(env) {
           });
         }
       }
-      if (cratesBroken && next - crateSoundAt >= CRATE_SOUND_GAP) {
+      if ((cratesBroken || hedgesCut) && next - crateSoundAt >= CRATE_SOUND_GAP) {
         crateSoundAt = next;
-        env.sound('crate');
+        env.sound(cratesBroken ? 'crate' : 'rustle');
       }
     }
   }
@@ -740,6 +806,7 @@ export function createGame(env) {
       });
     processEvents();
     flames = flames.filter((f) => f.emberUntil > elapsed);
+    growHedges();
     hitActors();
     checkRound();
   }
@@ -754,7 +821,7 @@ export function createGame(env) {
         Number(input.pressed(...pos)) * size - Number(input.pressed(...neg)) * size;
     const move =
       pick(['ArrowLeft', 'KeyA'], ['ArrowRight', 'KeyD'], 1) +
-      pick(['ArrowUp', 'KeyW'], ['ArrowDown', 'KeyS'], 6);
+      pick(['ArrowUp', 'KeyW'], ['ArrowDown', 'KeyS'], MENU.cols);
     menu.cursor = Math.max(1, Math.min(menu.unlocked, menu.cursor + move));
     if (menu.cursor !== was) env.sound('move');
     let start = input.pressed('Space', 'Enter', 'KeyJ');
@@ -837,6 +904,7 @@ export function createGame(env) {
         fronts,
         pickups,
         particles,
+        sprouts,
         rivalsLeft: rivalsLeft(),
         menu,
         menuNote,
@@ -887,6 +955,7 @@ export function createGame(env) {
           life: Math.max(0, f.emberUntil - elapsed),
         })),
         pickups: pickups.map((p) => ({ ...p })),
+        sprouts: sprouts.map((s) => ({ x: s.x, y: s.y, in: Math.max(0, s.at - elapsed) })),
         status: statusText(),
       };
     },

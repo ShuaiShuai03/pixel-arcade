@@ -11,6 +11,9 @@ const label = (ctx, str, x, y, color = '#fff', size = 14, align = 'left') => {
   text(ctx, str, x + 1, y + 1, '#0b1020', size, align);
   text(ctx, str, x, y, color, size, align);
 };
+// Pixel-font width: Latin glyphs are about 0.62 em, CJK glyphs a full em.
+const textWidth = (str, size) =>
+  [...str].reduce((w, ch) => w + (/[^\x00-\x7f]/.test(ch) ? size : size * 0.62), 0);
 const hash = (n) => (Math.imul(n | 0, 2654435761) >>> 0) / 4294967296;
 const skyline = (x, seed, amp) =>
   amp *
@@ -128,6 +131,41 @@ function drawLiftAir(ctx, s, c, glider, env) {
     rect(ctx, '#fffaf0', sx(t.x) - 24, top - 8, 48, 8);
     rect(ctx, '#ffffff', sx(t.x) - 14, top - 14, 28, 8);
     rect(ctx, '#dfe8f3', sx(t.x) - 24, top - 2, 48, 3);
+  }
+}
+
+// A rain cell: a dark shower cloud over a grey curtain of falling air, faded when off the glider's line.
+const hex = (v) => Math.round(v).toString(16).padStart(2, '0');
+function drawRainCells(ctx, s, c, glider, env) {
+  const { sx, sy } = view(s);
+  for (const k of c.sinks) {
+    const px = sx(k.x);
+    if (px < -k.rx - 20 || px > 500 + k.rx) continue;
+    const near = clamp(1 - Math.abs(glider.z - k.z) / (k.rz * 3), 0.3, 1),
+      base = sy(groundTop(c, k.x)),
+      cloud = Math.max(26, sy(Math.max(s.camH + 115, groundTop(c, k.x) + 200)));
+    rect(
+      ctx,
+      '#4a4870' + hex(near * 70),
+      px - k.rx * 0.75,
+      cloud + 10,
+      k.rx * 1.5,
+      base - cloud - 10,
+    );
+    for (let i = -4; i <= 4; i++) {
+      const x = px + (i * k.rx) / 5.4;
+      for (let y = cloud + 12 + ((s.time * 90 + i * 13) % 16); y < base; y += 16) {
+        rect(ctx, (i % 2 ? '#5e5a86' : '#7c78a4') + hex(near * 230), x, y, 2, 8);
+        rect(ctx, (i % 2 ? '#5e5a86' : '#7c78a4') + hex(near * 230), x - 1, y + 8, 2, 3);
+      }
+    }
+    rect(ctx, '#55526e' + hex(near * 240), px - k.rx * 0.85, cloud, k.rx * 1.7, 12);
+    rect(ctx, '#6a6788' + hex(near * 240), px - k.rx * 0.55, cloud - 8, k.rx * 1.1, 9);
+    rect(ctx, '#3f3d56' + hex(near * 240), px - k.rx * 0.85, cloud + 12, k.rx * 1.7, 3);
+    if (px > 30 && px < 450) {
+      const y = clamp(cloud + 20, 84, 220);
+      label(ctx, env.t('SINK', '下沉'), px, y, '#d2c4ff', 14, 'center');
+    }
   }
 }
 
@@ -320,6 +358,17 @@ function drawPlan(ctx, s, c) {
       rect(ctx, '#ffd96b', cx - 3, pz(t.z) - 6, 6, 12);
     }
   }
+  for (const k of c.sinks) {
+    const cx = px(k.x),
+      w = Math.max(4, (k.rx / range) * W * 2),
+      h = Math.max(4, (k.rz / c.half) * H);
+    if (cx + w / 2 < X || cx - w / 2 > X + W) continue;
+    const left = clamp(cx - w / 2, X, X + W),
+      right = clamp(cx + w / 2, X, X + W);
+    rect(ctx, '#6c6a8c', left, pz(k.z) - h / 2, right - left, h);
+    // Hatching, so a rain cell reads apart from a thermal by shape as well as colour.
+    for (let y = 0; y < h; y += 3) rect(ctx, '#3f3d56', left, pz(k.z) - h / 2 + y, right - left, 1);
+  }
   c.gates.forEach((g, i) => {
     const gx = px(g.x);
     if (gx < X || gx > X + W) return;
@@ -413,6 +462,17 @@ function drawGuidance(ctx, s, c, env) {
       label(ctx, t('LIFT behind', '升力在后'), 14, 112, '#fff27a', 14, 'left');
     }
   }
+  if (cues.avoid) {
+    const words =
+        cues.avoid.side > 0
+          ? t('< go round left', '< 从左侧绕')
+          : t('go round right >', '从右侧绕 >'),
+      // Keep the whole centred label on the canvas, even while the cell is still off-screen.
+      half = textWidth(words, 14) / 2 + 4,
+      px = clamp(sx(cues.avoid.x), half, 480 - half),
+      y = clamp(sy(s.h) - 46, 104, 200);
+    label(ctx, words, px, y, '#d2c4ff', 14, 'center');
+  }
   if (cues.kind === 'gate' && cues.cue === 'low') {
     const y = clamp(sy(cues.need), 84, 292);
     for (let x = 140; x < 470; x += 12) rect(ctx, '#7fe8ee', x, y, 6, 2);
@@ -450,6 +510,7 @@ export function drawGlider(ctx, s, env) {
   drawSky(ctx, s, c);
   drawTerrain(ctx, s, c);
   drawLiftAir(ctx, s, c, g, env);
+  drawRainCells(ctx, s, c, g, env);
   drawSocks(ctx, s, c);
   drawPadAndGates(ctx, s, c);
   drawGuidance(ctx, s, c, env);

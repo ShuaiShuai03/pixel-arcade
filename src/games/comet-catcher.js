@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Slide a catching net along the observatory roof and tilt it to meet falling comets face-on: a comet is caught only if its approach, seen from the net, is within the cone angle of the net axis (30 degrees at first, tighter in later contracts, shown as Cone on screen) and its speed into the net is at most 215 px/s. The net holds a limited load and warns before it is full, so press X over a bin to unload. Hot comets must cool before a bin accepts them: press Space to close the net, which cools three times as fast as an open one. Each contract needs a set number of comets in the right bins. Clear all 22 contracts; progress is saved.',
-    zh: '在天文台屋顶上移动并倾斜接网，让网口正对坠落的彗星：只有从网口看来与网轴的夹角不超过夹角上限（起初为 30 度，后期合同更小，屏幕上标为“夹角”）、且撞向接网的速度不超过 215 像素/秒的彗星才能被接住。接网容量有限，快满时会预警，请在收集箱上方按 X 卸货。热彗星必须冷却后才会被收集箱接收：按空格合上接网，冷却速度是敞开时的三倍。每份合同要求把规定数量的彗星送进正确的收集箱。完成全部 22 份合同，进度会被保存。',
+    en: 'Slide a catching net along the observatory roof and tilt it to meet falling comets face-on: a comet is caught only if its approach, seen from the net, is within the cone angle of the net axis (30 degrees at first, tighter in later contracts, shown as Cone on screen) and its speed into the net is at most 215 px/s. The net holds a limited load and warns before it is full, so press X over a bin to unload. Hot comets must cool before a bin accepts them: press Space to close the net, which cools three times as fast as an open one. Each contract needs a set number of comets in the right bins. From contract 23 some bins ride a rail between two stops: meet them at a stop to unload. Clear all 32 contracts; progress is saved.',
+    zh: '在天文台屋顶上移动并倾斜接网，让网口正对坠落的彗星：只有从网口看来与网轴的夹角不超过夹角上限（起初为 30 度，后期合同更小，屏幕上标为“夹角”）、且撞向接网的速度不超过 215 像素/秒的彗星才能被接住。接网容量有限，快满时会预警，请在收集箱上方按 X 卸货。热彗星必须冷却后才会被收集箱接收：按空格合上接网，冷却速度是敞开时的三倍。每份合同要求把规定数量的彗星送进正确的收集箱。从第 23 份合同起，有些收集箱会沿轨道在两个停靠点之间往返：在停靠点等它来再卸货。完成全部 32 份合同，进度会被保存。',
   },
   keys: [
     { label: { en: 'Slide the net', zh: '移动接网' }, keys: 'A D / Left Right' },
@@ -89,6 +89,13 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 // --- Contracts (authored data) ---
 
 const bin = (x, need, accept = {}) => ({ x, need, ...accept });
+// A shuttle bin rides a rail between two stops: it waits `dwell` s at each, then travels at `speed`.
+const ride = (x, x2, need, accept = {}, speed = 40, dwell = 3) => ({
+  ...bin(x, need, accept),
+  x2,
+  speed,
+  dwell,
+});
 const accepts = (b, c) =>
   (!b.colors || b.colors.includes(c.color)) && (!b.sizes || b.sizes.includes(c.size));
 const cyc = (list, i) => list[i % list.length];
@@ -379,6 +386,123 @@ const LEVEL_DEFS = [
     },
     16,
   ),
+  // Contracts 23-32: shuttle bins ride a rail between two stops, so a delivery has to be timed.
+  L(
+    ['Rail Cart', '轨道小车'],
+    ['[Arrows] The bin rides a rail: meet it at a stop', '[方向键] 收集箱沿轨道移动：在停靠点等它'],
+    4,
+    0,
+    [ride(120, 360, 4, {}, 40, 4)],
+    { xs: [240, 180, 300, 220, 270, 200], gap: 3.6 },
+  ),
+  L(
+    ['Two Stops', '两个站点'],
+    ['[Arrows] Catch first, then meet the cart', '[方向键] 先接彗星，再去迎接小车'],
+    3,
+    0,
+    [ride(100, 380, 5, {}, 50, 3)],
+    { xs: [300, 200, 330, 150, 280, 200, 300], vx: SLANT, gap: 3.4 },
+  ),
+  L(
+    ['Hot Ride', '热货专列'],
+    ['[Arrows] Cool the load while the cart comes', '[方向键] 等小车时顺便给货物降温'],
+    4,
+    0,
+    [ride(110, 370, 4, {}, 45, 3)],
+    { xs: [200, 300, 160, 320, 240, 190], heat: [95, 20], gap: 3.8 },
+    28,
+  ),
+  L(
+    ['Cart and Bin', '小车与箱子'],
+    ['[Arrows] One bin stays, the cart moves', '[方向键] 一个箱子不动，小车会动'],
+    5,
+    0,
+    [ride(70, 250, 3, { colors: [0] }, 40, 3), bin(400, 3, { colors: [1] })],
+    { xs: [160, 330, 240, 120, 360, 200, 300, 170, 260, 210], color: [0, 1, 1, 0], gap: 3.4 },
+    28,
+  ),
+  L(
+    ['Windy Rail', '风中轨道'],
+    ['[Arrows] Wind bends comets, the cart keeps time', '[方向键] 风吹弯彗星，小车照常运行'],
+    4,
+    40,
+    [ride(120, 360, 5, {}, 45, 3)],
+    { xs: [200, 300, 150, 330, 240, 170, 310], vx: [30, 40, 0], gap: 3.4 },
+    26,
+  ),
+  L(
+    ['Heavy Freight', '重型货运'],
+    ['[Arrows] Big comets ride the cart, small stay', '[方向键] 大彗星上小车，小彗星进箱'],
+    4,
+    0,
+    [bin(80, 3, { sizes: [1] }), ride(200, 400, 3, { sizes: [2, 3] }, 40, 3)],
+    { xs: [150, 330, 230, 120, 360, 200, 300, 170, 250, 280], size: [1, 2, 3, 1], gap: 3.4 },
+    26,
+  ),
+  L(
+    ['Twin Rails', '双轨'],
+    ['[Arrows] Two carts, two colours: sort them', '[方向键] 两辆小车两种颜色：分拣好'],
+    5,
+    0,
+    [ride(60, 200, 3, { colors: [0] }, 35, 3), ride(280, 420, 3, { colors: [1] }, 35, 3)],
+    {
+      xs: [140, 330, 250, 110, 370, 210, 290, 170, 230, 260],
+      color: [0, 1, 1, 0],
+      vx: [0, 100, -100],
+      gap: 3.4,
+    },
+    24,
+  ),
+  L(
+    ['Rail Storm', '轨道风暴'],
+    ['[Arrows] Storm, fire and a cart: cool, then sort', '[方向键] 风暴、火焰和小车：先降温再分拣'],
+    5,
+    -40,
+    [bin(80, 3, { colors: [0] }), ride(200, 400, 3, { colors: [1] }, 40, 3)],
+    {
+      xs: [300, 180, 260, 140, 340, 220, 290, 160, 250, 190],
+      color: [1, 0, 0, 1],
+      vx: [-30, -40, -20, 0],
+      heat: [20, 100],
+      gap: 3.4,
+    },
+    24,
+  ),
+  L(
+    ['Night Freight', '夜班货运'],
+    ['[Arrows] Dense and heavy: time every trip', '[方向键] 又密又重：算好每一趟'],
+    5,
+    0,
+    [ride(80, 200, 3, { sizes: [1] }, 40, 3), ride(280, 400, 3, { sizes: [2, 3] }, 40, 3)],
+    {
+      xs: [150, 320, 230, 130, 350, 210, 300, 180, 260, 330, 240, 160],
+      size: [1, 2, 1, 3],
+      vx: [0, 90, -90],
+      heat: [20, 20, 95],
+      gap: 3,
+    },
+    22,
+  ),
+  L(
+    ['Grand Railway', '大铁路'],
+    ['[Arrows] The last contract: rails, wind and fire', '[方向键] 最后的合同：轨道、风与火'],
+    6,
+    35,
+    [
+      ride(50, 170, 4, { colors: [0] }, 35, 3),
+      bin(240, 4, { colors: [1] }),
+      ride(310, 430, 3, { colors: [2] }, 35, 3),
+    ],
+    {
+      xs: [250, 330, 190, 300, 140, 360, 220, 280, 170, 340, 210, 310, 260, 180, 300, 230, 270],
+      color: [0, 1, 2],
+      size: [1, 2, 1],
+      vx: [40, 30, 10],
+      heat: [20, 95, 20, 20],
+      gap: 2.9,
+    },
+    20,
+  ),
 ];
 
 function buildLevel(def) {
@@ -446,6 +570,41 @@ export function predictCrossing(c, wind) {
 
 export const guideTiltFor = (vx, vy) =>
   clamp(Math.asin(clamp(-vx / Math.hypot(vx, vy), -1, 1)) * DEG, -R.guideTilt, R.guideTilt);
+
+// Where a bin is at a given contract time. A fixed bin never moves. A shuttle waits at its first
+// stop, rides to the second, waits there and rides back, forever. `stop` is where it rests next
+// (where it is now, while resting), `wait` how long until it rests there and `left` how long it
+// stays once resting.
+export function binAt(b, clock) {
+  if (b.x2 === undefined) return { x: b.x, moving: false, stop: b.x, wait: 0, left: Infinity };
+  const run = Math.abs(b.x2 - b.x) / b.speed;
+  const period = 2 * (b.dwell + run);
+  const t = ((clock % period) + period) % period;
+  const leg = (from, to, at) => {
+    if (at < b.dwell) return { x: from, moving: false, stop: from, wait: 0, left: b.dwell - at };
+    const f = (at - b.dwell) / run;
+    return {
+      x: from + (to - from) * f,
+      moving: true,
+      stop: to,
+      wait: run * (1 - f),
+      left: b.dwell,
+    };
+  };
+  return t < period / 2 ? leg(b.x, b.x2, t) : leg(b.x2, b.x, t - period / 2);
+}
+
+// The stop where a net at `netX` should meet a bin, allowing `need` seconds of standing there:
+// the bin itself while it rests long enough, otherwise the stop it rests at next.
+export function meetBin(b, clock, netX, need = 0) {
+  const now = binAt(b, clock);
+  if (b.x2 === undefined) return { x: b.x, at: 0, here: now };
+  const go = Math.abs(now.stop - netX) / R.netSpeed;
+  if (!now.moving && now.left >= Math.max(go, need) + 0.8) return { x: now.stop, at: 0, here: now };
+  if (now.moving) return { x: now.stop, at: now.wait, here: now };
+  const other = now.stop === b.x ? b.x2 : b.x;
+  return { x: other, at: now.left + Math.abs(b.x2 - b.x) / b.speed, here: now };
+}
 
 // --- State ---
 
@@ -537,6 +696,8 @@ const PROMPTS = {
   close: ['[Space] Close the net to cool the load', '[空格] 合上接网，给货物降温'],
   coolgo: ['[Arrows] Cooling: get under the next marker', '[方向键] 降温中：先去下一个标记'],
   bin: ['[Arrows] Carry the load over its bin', '[方向键] 把货物运到对应的收集箱上'],
+  ride: ['[Arrows] Meet the moving bin at its stop', '[方向键] 到停靠点等候移动收集箱'],
+  wait: ['[Arrows] Wait here: the moving bin is coming', '[方向键] 原地等候：移动收集箱就要到了'],
   binfull: ['[Arrows] Net nearly full: carry it to its bin', '[方向键] 接网快满了：运到收集箱'],
   cool: ['Stand still: cooling, then press X', '站着别动：降温后按 X'],
   unload: ['[X] Unload into this bin', '[X] 向这个收集箱卸货'],
@@ -604,16 +765,29 @@ function think(s) {
   const binsFor = items
     .map((i) => lv.bins.findIndex((b) => accepts(b, i)))
     .filter((b, i, a) => a.indexOf(b) === i);
+  // Seconds a closed net needs to cool everything a bin takes, and where to meet that bin.
+  const coolFor = (b) =>
+    items
+      .filter((i) => accepts(holdBin(b), i))
+      .reduce((t, i) => Math.max(t, (i.heat - R.safeHeat) / R.coolClosed), 0);
+  const meet = (b) => meetBin(holdBin(b), s.clock, net.x, coolFor(b));
+  const reachIn = (m) => Math.max(Math.abs(m.x - net.x) / R.netSpeed, m.at);
   let target = null;
   if (binsFor.length) {
-    const dist = (b) => Math.abs(holdBin(b).x - net.x);
+    const when = (b) => reachIn(meet(b));
     const cool = (b) => (items.some((i) => accepts(holdBin(b), i) && i.heat <= R.safeHeat) ? 0 : 1);
-    target = binsFor.slice().sort((a, b) => cool(a) - cool(b) || dist(a) - dist(b) || a - b)[0];
+    target = binsFor.slice().sort((a, b) => cool(a) - cool(b) || when(a) - when(b) || a - b)[0];
+    // A trip to a shuttle keeps its bin: the stops move, so re-ranking would send the net to and fro.
+    const kept = s.trip ? s.trip.bin : -1;
+    if (binsFor.includes(kept) && holdBin(kept).x2 !== undefined && cool(kept) <= cool(target))
+      target = kept;
   }
   if (!items.length) s.trip = false;
   else if (!s.trip && target !== null) {
-    const trip = (2 * Math.abs(holdBin(target).x - net.x)) / R.netSpeed + 3 + hot / R.coolClosed;
-    s.trip = !first || blocked || full || nextIn >= trip;
+    const m = meet(target);
+    const go = Math.abs(m.x - net.x) / R.netSpeed;
+    const trip = 2 * go + 3 + hot / R.coolClosed + Math.max(0, m.at - go);
+    s.trip = !first || blocked || full || nextIn >= trip ? { bin: target } : false;
   }
   let id = 'idle';
   let guide = null;
@@ -625,20 +799,35 @@ function think(s) {
     guide = { kind: 'level', x: net.x, tilt: 0 };
   } else if (s.trip && target !== null) {
     const b = holdBin(target);
+    const m = meet(target);
+    const bx = m.here.x;
+    // A moving cart is met at its stop: a net that only overtakes it on the way is not "here".
+    const within = (x) => Math.abs(net.x - x) <= R.reach - 4;
+    const here = within(bx) && (!m.here.moving || within(m.x));
     const accItems = items.filter((i) => accepts(b, i));
     const hotHere = accItems.some((i) => i.heat > R.safeHeat);
+    // A resting bin that stays long enough to cool the load beside it.
+    const stays = m.at === 0 && !m.here.moving && m.x === m.here.stop;
     if (net.open && (hotHere || hot > R.scorchHeat)) {
       id = 'close';
-      guide = { kind: 'close', x: b.x, tilt: 0, bin: true };
-    } else if (Math.abs(net.x - b.x) > R.reach - 4) {
-      id = near || full ? 'binfull' : 'bin';
-      guide = { kind: 'bin', x: b.x, tilt: 0, bin: true };
-    } else if (hotHere) {
+      guide = { kind: 'close', x: m.x, tilt: 0, bin: true };
+    } else if (here && !hotHere) {
+      id = 'unload';
+      guide = { kind: 'unload', x: bx, tilt: 0, bin: true };
+    } else if (here && stays) {
       id = 'cool';
       guide = { kind: 'cool', x: net.x, tilt: net.tilt };
     } else {
-      id = 'unload';
-      guide = { kind: 'unload', x: b.x, tilt: 0, bin: true };
+      // A shuttle that is not at the meeting stop yet: go there and wait for it.
+      const shuttle = b.x2 !== undefined && Math.abs(m.x - bx) > R.reach - 4;
+      id = !shuttle
+        ? near || full
+          ? 'binfull'
+          : 'bin'
+        : Math.abs(net.x - m.x) <= R.reach - 4
+          ? 'wait'
+          : 'ride';
+      guide = { kind: 'bin', x: m.x, tilt: 0, bin: true };
     }
   } else if (net.open && hot > R.scorchHeat && nextIn >= coolT + 2.6) {
     id = 'close';
@@ -664,7 +853,13 @@ function lineCandidate(s) {
 function updateLine(s) {
   const next = lineCandidate(s);
   if (s.line && next[0] === s.line.en) return;
-  if (s.line && s.line.age < R.promptHold) return;
+  // An unload line drops at once when no bin is in reach any more, so X is never asked for
+  // over nothing (a cart can roll out from under a waiting net).
+  const stale =
+    s.line?.en === PROMPTS.unload[0] &&
+    !s.menu &&
+    !LEVELS[s.level].bins.some((b) => Math.abs(binAt(b, s.clock).x - s.net.x) <= R.reach);
+  if (s.line && s.line.age < R.promptHold && !stale) return;
   s.line = { en: next[0], zh: next[1], age: 0 };
 }
 
@@ -893,7 +1088,8 @@ function clearLevel(s, emit) {
   const bonus = R.clearScore + (s.lost === 0 ? R.cleanScore : 0);
   s.best[s.level] = Math.max(s.best[s.level], s.gained + bonus);
   s.score = s.best.reduce((a, b) => a + b, 0);
-  saveUnlocked(s.progress, Math.min(LEVEL_COUNT, s.level + 2));
+  // A finished campaign stores one past the end, so a later expansion opens its first new contract.
+  saveUnlocked(s.progress, s.level + 2);
   s.tries = R.tries;
   emit('coin');
   if (s.level === LEVEL_COUNT - 1) {
@@ -911,7 +1107,7 @@ function clearLevel(s, emit) {
 function unload(s, emit) {
   const lv = LEVELS[s.level];
   const net = s.net;
-  const b = lv.bins.findIndex((bn) => Math.abs(bn.x - net.x) <= R.reach);
+  const b = lv.bins.findIndex((bn) => Math.abs(binAt(bn, s.clock).x - net.x) <= R.reach);
   if (b < 0) return say(s, '[Arrows] Move over a bin first', '[方向键] 先移到收集箱上方');
   if (!net.items.length)
     return say(
@@ -1119,7 +1315,9 @@ export function snapshotOf(s) {
     comets: s.comets.map((c) => cometView(c, lv.wind)),
     bins: lv.bins.map((b, i) => ({
       id: i,
-      x: b.x,
+      x: binAt(b, s.clock).x,
+      rail: b.x2 === undefined ? null : [b.x, b.x2],
+      moving: binAt(b, s.clock).moving,
       w: R.binW,
       colors: b.colors ? [...b.colors] : null,
       sizes: b.sizes ? [...b.sizes] : null,
@@ -1195,13 +1393,31 @@ function drawRoof(ctx, s) {
 
 function drawBins(ctx, s) {
   const lv = LEVELS[s.level];
+  // A shuttle's rail runs along the roof edge, with a post at each stop.
+  for (const b of lv.bins) {
+    if (b.x2 === undefined) continue;
+    const lo = Math.min(b.x, b.x2);
+    box(ctx, '#8a7aa8', lo, 255, Math.abs(b.x2 - b.x), 2);
+    for (const stop of [b.x, b.x2]) box(ctx, '#cfc2ea', stop - 2, 250, 4, 8);
+  }
   lv.bins.forEach((b, i) => {
-    const x = b.x - R.binW / 2;
+    const at = binAt(b, s.clock);
+    const x = at.x - R.binW / 2;
     box(ctx, '#171322', x - 2, 258, R.binW + 4, 40);
     box(ctx, '#5b4b73', x, 262, R.binW, 36);
     box(ctx, '#2c2438', x + 4, 266, R.binW - 8, 28);
-    const sel = Math.abs(s.net.x - b.x) <= R.reach;
+    const sel = Math.abs(s.net.x - at.x) <= R.reach;
     if (sel) box(ctx, '#ffe066', x, 258, R.binW, 3);
+    // Wheels, and chevrons that point the way a moving shuttle is riding.
+    if (b.x2 !== undefined) {
+      box(ctx, '#cfc2ea', x + 6, 294, 8, 4);
+      box(ctx, '#cfc2ea', x + R.binW - 14, 294, 8, 4);
+      if (at.moving) {
+        const dir = Math.sign(at.stop - at.x);
+        box(ctx, '#ffe066', at.x - 6, 263, 12, 2);
+        box(ctx, '#ffe066', at.x + dir * 6 - 1, 261, 2, 6);
+      }
+    }
     (b.colors || []).forEach((c, k) => drawGlyph(ctx, c, x + 8 + k * 14, 266, COLOR_FILL[c]));
     (b.sizes || []).forEach((z, k) =>
       box(ctx, '#d8dcff', x + 8 + k * 10, 274 - (4 + z * 2), 4 + z * 2, 4 + z * 2),
@@ -1210,7 +1426,7 @@ function drawBins(ctx, s) {
     text(
       ctx,
       `${s.delivered[i]}/${b.need}`,
-      plain ? b.x : b.x + 28,
+      plain ? at.x : at.x + 28,
       279,
       s.delivered[i] >= b.need ? '#7dff9c' : '#ffffff',
       14,
@@ -1403,7 +1619,7 @@ function drawMenu(ctx, s, env) {
   const { sel, unlocked } = s.menu;
   for (let i = 1; i <= LEVEL_COUNT; i++) {
     const x = 20 + ((i - 1) % MENU_COLS) * 40;
-    const y = 60 + Math.floor((i - 1) / MENU_COLS) * 44;
+    const y = 40 + Math.floor((i - 1) / MENU_COLS) * 40;
     const open = i <= unlocked;
     box(ctx, i === sel ? '#ffe066' : '#3a4258', x - 2, y - 2, 36, 36);
     box(ctx, open ? '#262c3e' : '#14171f', x, y, 32, 32);
@@ -1411,8 +1627,8 @@ function drawMenu(ctx, s, env) {
     if (!open) drawLock(ctx, x + 11, y + 18);
   }
   const lv = LEVELS[sel - 1];
-  text(ctx, `${sel}/${LEVEL_COUNT}  ${env.t(...lv.name)}`, 240, 170, '#ffffff', 16, 'center');
-  text(ctx, env.t(...lv.tip), 240, 200, '#8d9ac4', 14, 'center');
+  text(ctx, `${sel}/${LEVEL_COUNT}  ${env.t(...lv.name)}`, 240, 176, '#ffffff', 16, 'center');
+  text(ctx, env.t(...lv.tip), 240, 204, '#8d9ac4', 14, 'center');
   text(ctx, env.t(...PROMPTS.menu), 240, 270, '#cfd6ea', 14, 'center');
 }
 

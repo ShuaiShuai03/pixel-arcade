@@ -13,8 +13,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Bring four frogs home across each of twenty crossings, from a quiet ford to turtle marshes and cable ferries. Tap a direction for one hop; hold for repeated hops and release to wait. Both feet need a deck at landing. Cars are taller than your hop. Striped turtles warn before diving; the cable ferry reverses. Reach each home within 45 seconds. Pick up from your latest crossing.',
-    zh: '在二十处渡口各护送四只青蛙回家，从安静的浅滩到龟沼和缆绳渡船。轻点方向跳一次，按住连续跳跃，松开等待。落地时双脚都需要浮台支撑，跳跃无法越过车辆。带条纹的乌龟潜水前会预警。每只青蛙须在45秒内到家，并可从最新渡口继续。',
+    en: 'Bring four frogs home across each of thirty crossings, from a quiet ford to turtle marshes, cable ferries and sinking stepping stones. Tap a direction for one hop; hold for repeated hops and release to wait. Both feet need a deck at landing. Cars are taller than your hop. Striped turtles warn before diving; the cable ferry reverses; a stepping stone sinks if you stand on it too long. Reach each home within 45 seconds. Pick up from your latest crossing.',
+    zh: '在三十处渡口各护送四只青蛙回家，从安静的浅滩到龟沼、缆绳渡船和会下沉的踏脚石。轻点方向跳一次，按住连续跳跃，松开等待。落地时双脚都需要浮台支撑，跳跃无法越过车辆。带条纹的乌龟潜水前会预警；踏脚石上站太久会下沉。每只青蛙须在45秒内到家，并可从最新渡口继续。',
   },
   keys: [
     {
@@ -83,12 +83,12 @@ export function createGame(env) {
       score: s.score,
       message: won
         ? env.t(
-            'Eighty frogs home across all twenty crossings!',
-            '二十处渡口的八十只青蛙全部到家！',
+            'All 120 frogs home across thirty crossings!',
+            '三十处渡口的一百二十只青蛙全部到家！',
           )
         : env.t(
-            'The crossing needs another try. Wait on grass; watch deck edges and turtle arrows.',
-            '再试一次。可在草地等待，留意浮台边缘和乌龟潜水箭头。',
+            'The crossing needs another try. Wait on grass; watch deck edges, turtle arrows and sinking stones.',
+            '再试一次。可在草地等待，留意浮台边缘、乌龟潜水箭头和下沉的踏脚石。',
           ),
     });
   }

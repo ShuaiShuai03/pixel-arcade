@@ -768,20 +768,22 @@ test('with unlocked levels a level select opens: arrows move, locked jobs are sk
   g.update(1 / 60, input([], ['KeyA']));
   g.update(1 / 60, input([], ['KeyW']));
   assert.equal(g.getState().menu.sel, 1);
-  const cell = { x: 36 + 3, y: 78 + 3 };
-  g.update(1 / 60, input([], [], { clicked: true, x: 36 + 68 * 2 + 3, y: 78 + 3 }));
+  const cell = { x: 36 + 3, y: 46 + 3 };
+  g.update(1 / 60, input([], [], { clicked: true, x: 36 + 68 * 2 + 3, y: 46 + 3 }));
   st = g.getState();
   assert.equal(st.menu, null);
   assert.equal(st.level, 3, 'tapping the third cell starts job 3');
   const g2 = createGame(h.env);
-  g2.update(1 / 60, input([], [], { clicked: true, ...cell, x: 36 + 68 * 5, y: 78 + 3 }));
+  g2.update(1 / 60, input([], [], { clicked: true, ...cell, x: 36 + 68 * 5, y: 46 + 3 }));
   assert.ok(g2.getState().menu, 'a locked cell is ignored');
   g2.update(1 / 60, input([], ['Enter']));
   assert.equal(g2.getState().level, 5, 'Enter starts the selected job');
   assert.equal(S.menuCellAt(10, 10, 5), 0);
-  assert.equal(S.menuCellAt(36 + 68 * 6 + 1, 80, 22), 0);
-  assert.equal(S.menuCellAt(40, 80, 22), 1);
-  assert.equal(S.menuCellAt(40, 80 + 40 * 3, 22), 19);
+  assert.equal(S.menuCellAt(36 + 68 * 6 + 1, 48, 32), 0);
+  assert.equal(S.menuCellAt(40, 48, 32), 1);
+  assert.equal(S.menuCellAt(40, 48 + 34 * 3, 32), 19);
+  assert.equal(S.menuCellAt(40 + 68, 48 + 34 * 5, 32), 32);
+  assert.equal(S.menuCellAt(40 + 68 * 2, 48 + 34 * 5, 32), 0, 'past the last job');
   assert.equal(unlock.length, 0);
 });
 
@@ -1252,7 +1254,7 @@ test('draw is safe on every kind of load and on the sea, wind and menu helpers',
     g.draw(ctx);
   }
   assert.ok(ctx.calls.fills > 0);
-  assert.equal(typeof S.MENU_ROWS, 'number');
+  assert.equal(S.MENU_ROWS, Math.ceil(S.LEVEL_COUNT / S.RULES.menuCols));
 });
 
 test('sounds are only the allowed names', () => {
@@ -1499,8 +1501,8 @@ function boxContext() {
 const touching = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 const outlineJobs = LEVELS.map((L, i) => (L.aim === 'outline' ? i + 1 : 0)).filter(Boolean);
 
-test('the last seven jobs show outlines only: no mark, no direction, no swap named, and the landing preview stays on', () => {
-  assert.deepEqual(outlineJobs, [16, 17, 18, 19, 20, 21, 22]);
+test('jobs 16-22 and 26-32 show outlines only: no mark, no direction, no swap named, and the landing preview stays on', () => {
+  assert.deepEqual(outlineJobs, [16, 17, 18, 19, 20, 21, 22, 26, 27, 28, 29, 30, 31, 32]);
   for (const level of outlineJobs) {
     const { g } = begin(level, { seed: 2 });
     const ids = new Set();
@@ -1538,7 +1540,7 @@ test('the last seven jobs show outlines only: no mark, no direction, no swap nam
       );
   }
   // and the teaching jobs keep their exact marker
-  for (const level of [1, 3, 5, 9, 15]) {
+  for (const level of [1, 3, 5, 9, 15, 23, 24, 25]) {
     const { g } = begin(level);
     seconds(g, 3);
     const st = g.getState();
@@ -1605,8 +1607,8 @@ test('a progress store that throws never stops the game: reads, writes and odd v
   }
   assert.equal(g.getState().stats.cleared, 1, 'the job still counts as cleared');
   const cases = [
-    [Infinity, 22],
-    [1e9, 22],
+    [Infinity, LEVELS.length],
+    [1e9, LEVELS.length],
     [-Infinity, 1],
     [NaN, 1],
     ['x', 1],
@@ -1869,4 +1871,254 @@ test('an off-plan drop on an outline job does not announce the plan', () => {
     g.update(1 / 60, input([KEYS.left], i % 90 === 89 ? ['Space'] : []));
   }
   assert.ok(seen === null || !/plan/i.test(seen), String(seen));
+});
+
+// --- Glass crates (jobs 23-32) ---
+
+// Plays `level` dropping each load at the given spots (kind, x) instead of the plan's.
+function playSpots(level, spots, { maxT = 120 } = {}) {
+  const { g, h } = begin(level);
+  let step = 0;
+  for (let t = 0; t < maxT; t += 1 / 60) {
+    const st = g.getState();
+    if (st.phase !== 'playing' || st.level !== level || step >= spots.length) break;
+    let held = [];
+    let pressed = [];
+    if (st.hook) {
+      const [kind, x] = spots[step];
+      if (st.hook.kind !== kind) pressed = ['KeyX'];
+      else {
+        const d = x - st.hook.x;
+        if (Math.abs(d) > 2.5 && Math.abs(st.hook.vx) < 6) held = [d > 0 ? KEYS.right : KEYS.left];
+        else if (Math.abs(d) <= 3.5 && Math.abs(st.hook.vx) < 4 && st.quiet) {
+          pressed = ['Space'];
+          step++;
+        }
+      }
+    }
+    g.update(1 / 60, input(held, pressed));
+  }
+  return { g, h };
+}
+
+function glassStack(loads) {
+  const level = S.compileLevel(LEVELS[0]);
+  const world = S.buildWorld(level);
+  const glass = [];
+  let broken = 0;
+  for (const [kind, x] of loads) {
+    const k = KINDS[kind];
+    const body = S.spawnLoad(
+      world,
+      kind,
+      x,
+      S.boomHeight(world) + RULES.rope + RULES.hang + k.h / 2,
+    );
+    if (kind === 'glass') glass.push(body);
+    for (let t = 0; t < 4; t += STEP) {
+      S.stepWorld(world, STEP);
+      for (const b of S.strainStep(world, STEP)) {
+        S.removeBody(world, b);
+        broken++;
+      }
+    }
+  }
+  return { world, glass, broken };
+}
+
+test('a glass crate is light, holds 14 t and measures what it carries', () => {
+  assert.equal(KINDS.glass.holds, 1400);
+  assert.ok(S.kindMass('glass') < S.kindMass('cube'), 'lighter than a crate');
+  for (const kind of ['weight', 'slab']) assert.ok(S.kindMass(kind) > KINDS.glass.holds, kind);
+  for (const kind of ['cube', 'plank', 'brick', 'beam', 'gable'])
+    assert.ok(S.kindMass(kind) < KINDS.glass.holds, kind);
+  const two = glassStack([
+    ['glass', 240],
+    ['cube', 240],
+    ['cube', 240],
+  ]);
+  assert.equal(two.broken, 0);
+  assert.ok(
+    Math.abs(two.glass[0].carry - 2 * S.kindMass('cube')) < 5,
+    `carry ${two.glass[0].carry}`,
+  );
+  assert.equal(two.glass[0].strain, 0);
+});
+
+test('steel or a slab on one glass crate shatters it; a slab across two crates stands', () => {
+  for (const heavy of ['weight', 'slab']) {
+    const r = glassStack([
+      ['glass', 240],
+      [heavy, 240],
+    ]);
+    assert.equal(r.broken, 1, `${heavy} breaks the glass`);
+    assert.ok(r.glass[0].gone);
+  }
+  const pair = glassStack([
+    ['glass', 214],
+    ['glass', 266],
+    ['slab', 240],
+  ]);
+  assert.equal(pair.broken, 0);
+  for (const g of pair.glass) assert.ok(g.carry > 600 && g.carry < KINDS.glass.holds, `${g.carry}`);
+});
+
+test('a hard landing on glass is only a knock: the crack needs a load that stays for 0.4 s', () => {
+  assert.equal(RULES.crackTime, 0.4);
+  assert.ok(
+    RULES.crackTime < S.SLEEP_TIME,
+    'an overloaded crate breaks before the stack can sleep',
+  );
+  const r = glassStack([
+    ['glass', 240],
+    ['brick', 240],
+  ]);
+  assert.equal(r.broken, 0, 'an 11 t stone block lands hard but stays under the limit');
+  let peak = 0;
+  const level = S.compileLevel(LEVELS[0]);
+  const world = S.buildWorld(level);
+  const glass = S.spawnLoad(world, 'glass', 240, RULES.quayTop - 10);
+  for (let t = 0; t < 1; t += STEP) S.stepWorld(world, STEP);
+  S.spawnLoad(world, 'cube', 240, RULES.quayTop - 20 - 12 - 40);
+  for (let t = 0; t < 2; t += STEP) {
+    S.stepWorld(world, STEP);
+    S.strainStep(world, STEP);
+    peak = Math.max(peak, glass.carry);
+  }
+  assert.ok(peak > KINDS.glass.holds, `the landing knock peaks at ${peak}`);
+  assert.ok(!glass.gone && glass.strain === 0, 'but a crate dropped on glass does not crack it');
+});
+
+test('in play, a steel weight dropped on the glass crate shatters it, says why and costs the build', () => {
+  const plan = LEVELS[23].plan;
+  assert.equal(LEVELS[23].name[0], 'Too Heavy');
+  const glassX = plan.find(([k]) => k === 'glass')[1];
+  const spots = plan.map(([kind, x]) => [kind, kind === 'weight' ? glassX : x]);
+  const { g, h } = playSpots(24, spots.slice(0, 3));
+  for (let i = 0; i < 120 && !g.getState().stats.shattered; i++) g.update(1 / 60, input([]));
+  const st = g.getState();
+  assert.equal(st.stats.shattered, 1);
+  assert.match(st.message.en, /glass crate shattered: it holds 14 t at most/);
+  assert.match(st.message.zh, /14 吨/);
+  assert.ok(h.sounds.includes('hit'));
+  assert.ok(!st.bodies.some((b) => b.kind === 'glass'), 'the glass crate is gone');
+  JSON.parse(JSON.stringify(st));
+});
+
+test('glass crates report their load, draw their rating and crack lines, and stay JSON-safe', () => {
+  const { g } = playSpots(23, LEVELS[22].plan.slice(0, 2));
+  seconds(g, 2);
+  const st = g.getState();
+  const glass = st.bodies.find((b) => b.kind === 'glass');
+  assert.equal(glass.holds, 1400);
+  assert.ok(Math.abs(glass.carry - S.kindMass('cube')) < 5, `${glass.carry}`);
+  assert.equal(glass.strain, 0);
+  for (const lang of ['en', 'zh']) {
+    const h = harness({ lang });
+    h.env.progress = { unlocked: () => 23, unlock() {} };
+    const game = createGame(h.env);
+    game.update(1 / 60, input([], ['Space']));
+    const spots = LEVELS[22].plan.slice(0, 1);
+    let step = 0;
+    for (let i = 0; i < 60 * 40 && step < spots.length; i++) {
+      const s = game.getState();
+      let held = [];
+      let pressed = [];
+      if (s.hook) {
+        const d = spots[step][1] - s.hook.x;
+        if (Math.abs(d) > 2.5 && Math.abs(s.hook.vx) < 6) held = [d > 0 ? KEYS.right : KEYS.left];
+        else if (Math.abs(d) <= 3.5 && Math.abs(s.hook.vx) < 4 && s.quiet) {
+          pressed = ['Space'];
+          step++;
+        }
+      }
+      game.update(1 / 60, input(held, pressed));
+    }
+    seconds(game, 2);
+    const ctx = recordingContext();
+    game.draw(ctx);
+    assert.ok(ctx.calls.text.includes(lang === 'en' ? '≤14t' : '≤14吨'), `${lang} rating`);
+  }
+  // an overloaded crate draws red crack pixels
+  const rects = [];
+  const ctx = new Proxy(mockContext(), {
+    get: (t, p) => (p === 'fillRect' ? () => rects.push(t.fillStyle) : t[p]),
+    set: (t, p, v) => ((t[p] = v), true),
+  });
+  S.drawLoad(ctx, 'glass', 100, 100, 0, 1, 0.2);
+  assert.ok(rects.filter((c) => c === '#ff6b5e').length >= 8, 'cracks');
+  rects.length = 0;
+  S.drawLoad(ctx, 'glass', 100, 100, 0, 1, 0);
+  assert.equal(rects.filter((c) => c === '#ff6b5e').length, 0);
+});
+
+test('jobs 23-32 bring glass crates in gently, remix them and end in a finale with everything', () => {
+  assert.equal(LEVELS.length, 32);
+  const late = LEVELS.slice(22);
+  assert.ok(
+    LEVELS.slice(0, 22).every((L) => !L.loads.includes('glass')),
+    'older jobs are unchanged',
+  );
+  assert.ok(
+    late.every((L) => L.plan.some(([k]) => k === 'glass')),
+    'every new job builds with glass',
+  );
+  assert.deepEqual(
+    late.map((L) => L.aim === 'outline'),
+    [false, false, false, true, true, true, true, true, true, true],
+  );
+  // every glass job carries something that would break a lone glass crate
+  for (const L of late.slice(1))
+    assert.ok(
+      L.loads.some((k) => S.kindMass(k) > KINDS.glass.holds),
+      L.name[0],
+    );
+  const finale = LEVELS.at(-1);
+  assert.ok(finale.piers && finale.wind && finale.sea && finale.swaps >= 2);
+  assert.ok(finale.plan.filter(([k]) => k === 'glass').length >= 2);
+  // the planned builds keep every glass crate under its limit with room to spare
+  for (const [i, def] of late.entries()) {
+    const r = glassStack(def.plan);
+    assert.equal(r.broken, 0, `job ${23 + i}`);
+    for (const g of r.glass)
+      assert.ok(g.carry < KINDS.glass.holds * 0.9, `job ${23 + i}: ${g.carry}`);
+  }
+  assert.match(meta.description.en, /glass crates/);
+  assert.match(meta.description.zh, /玻璃箱/);
+});
+
+test('saves: an old finished save of 22 opens on job 22, and clearing job 32 stores 33', () => {
+  const h = harness();
+  const writes = [];
+  h.env.progress = { unlocked: () => 22, unlock: (n) => writes.push(n) };
+  const st = createGame(h.env).getState();
+  assert.deepEqual(st.menu, { sel: 22, unlocked: 22 });
+  assert.deepEqual(writes, []);
+  const stored = [];
+  const h2 = harness();
+  h2.env.progress = { unlocked: () => 32, unlock: (n) => stored.push(n) };
+  const g2 = createGame(h2.env);
+  g2.update(1 / 60, input([], ['Space']));
+  const plan = LEVELS.at(-1).plan;
+  let step = 0;
+  for (let t = 0; t < 400 && g2.getState().phase === 'playing'; t += 1 / 60) {
+    const s = g2.getState();
+    let held = [];
+    let pressed = [];
+    if (s.hook && step < plan.length) {
+      const [kind, x] = plan[step];
+      if (s.hook.kind !== kind) pressed = ['KeyX'];
+      else {
+        const d = x - s.hook.x;
+        if (Math.abs(d) > 2.5 && Math.abs(s.hook.vx) < 6) held = [d > 0 ? KEYS.right : KEYS.left];
+        else if (Math.abs(d) <= 3.5 && Math.abs(s.hook.vx) < 4 && s.quiet) {
+          pressed = ['Space'];
+          step++;
+        }
+      }
+    }
+    g2.update(1 / 60, input(held, pressed));
+  }
+  assert.equal(g2.getState().phase, 'won');
+  assert.deepEqual(stored, [33]);
 });

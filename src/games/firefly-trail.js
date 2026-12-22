@@ -9,8 +9,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Walk a little lantern freely across moonlit meadows. Press Space to start a glowing trail, circle the fireflies and press Space again to close the loop: every firefly inside the closed shape is caught. The trail fades after a few seconds, and if you cross your own trail the loop closes there at once. A closing line that would cross the trail is refused, and in later meadows a loop wider than the light reaches fizzles. Moths cut any trail they touch and sting the lantern, and each costs one of your three lights, so wait for them to pass. Fill each meadow quota before dawn across 24 meadows.',
-    zh: '提着小灯笼在月夜草地上自由行走。按空格开始一条发光的光迹，绕住萤火虫，再按一次空格封圈：封闭图形内的萤火虫全部被捕获。光迹几秒后会渐隐，如果你的路线穿过自己的光迹，圈会当场闭合；会与光迹交叉的封圈线会被拒绝，后期草地里超过光照范围的大圈会失效。飞蛾碰到光迹会把它切断，碰到灯笼会蜇伤你，每次都会损失三盏灯中的一盏，请等它们飞过。在黎明前完成 24 片草地的捕捉数量。',
+    en: 'Walk a little lantern freely across moonlit meadows. Press Space to start a glowing trail, circle the fireflies and press Space again to close the loop: every firefly inside the closed shape is caught. The trail fades after a few seconds, and if you cross your own trail the loop closes there at once. A closing line that would cross the trail is refused, and in later meadows a loop wider than the light reaches fizzles. Moths cut any trail they touch and sting the lantern, and each costs one of your three lights, so wait for them to pass. From meadow 25 some fireflies blink, and only a glowing one is caught: a loop closed round a dark one startles it into skipping its next glow, so close the loop while it glows. Fill each meadow quota before dawn across 34 meadows.',
+    zh: '提着小灯笼在月夜草地上自由行走。按空格开始一条发光的光迹，绕住萤火虫，再按一次空格封圈：封闭图形内的萤火虫全部被捕获。光迹几秒后会渐隐，如果你的路线穿过自己的光迹，圈会当场闭合；会与光迹交叉的封圈线会被拒绝，后期草地里超过光照范围的大圈会失效。飞蛾碰到光迹会把它切断，碰到灯笼会蜇伤你，每次都会损失三盏灯中的一盏，请等它们飞过。从第 25 片草地起，有些萤火虫会闪烁，只有发光时才能捕获；圈住暗着的萤火虫会惊到它，让它错过下一次发光，请趁它发光时封圈。在黎明前完成 34 片草地的捕捉数量。',
   },
   keys: [
     { label: { en: 'Move freely', zh: '自由移动' }, keys: 'Arrows / WASD' },
@@ -68,7 +68,8 @@ export const RULES = Object.freeze({
   clearScore: 200,
   lifeScore: 50,
   cleanScore: 100,
-  menuCols: 8,
+  menuCols: 9,
+  glowLead: 1, // s: Space is only asked for while every blinker in the loop will glow this long
 });
 const STEP = RULES.step;
 const TAU = Math.PI * 2;
@@ -212,6 +213,9 @@ const lane = (a, b, v, ph = 0) => ({ pts: [a, b], v, ph });
 const moth = (kind, motion) => ({ kind, ...motion });
 const flower = (x, y, r = 15) => ({ x, y, r });
 const stalker = (a, b, v) => ({ kind: 3, lane: [a, b], v });
+// A blinker glows for `on` seconds, then goes dark for `off`; `ph` shifts its rhythm. Only a
+// glowing firefly is caught: a loop closed round a dark one lets it slip through.
+const blinker = (fly, on, off, ph = 0) => ({ fly, blink: { on, off, ph } });
 const START = [44, 262];
 
 const MEADOWS = [
@@ -526,7 +530,7 @@ const MEADOWS = [
       [340, 90],
       [400, 220],
     ],
-    moths: [moth(0, lane([340, 40], [340, 260], 28))],
+    moths: [moth(0, lane([340, 40], [340, 260], 22))],
     plans: [
       { pts: box(102, 73, 178, 137) },
       { pts: box(162, 128, 238, 192) },
@@ -668,6 +672,141 @@ const MEADOWS = [
       { pts: box(354, 72, 456, 130) },
     ],
   },
+  // Meadows 25-34: blinkers. A firefly that blinks is only caught while it glows.
+  {
+    name: ['Blinking Light', '一闪一闪'],
+    tip: ['It blinks: close the loop while it glows.', '它会闪烁：趁它发光时封圈。'],
+    quota: 1,
+    dawn: 20,
+    fade: 20,
+    flies: [blinker([300, 150], 2.4, 1.6)],
+    plans: [{ pts: box(256, 110, 344, 190) }],
+  },
+  {
+    name: ['Two Rhythms', '两种节奏'],
+    tip: ['Each blinker keeps its own rhythm.', '每只闪烁的萤火虫节奏不同。'],
+    quota: 2,
+    dawn: 32,
+    fade: 12,
+    flies: [blinker([230, 190], 2.4, 1.6), blinker([390, 110], 2.4, 1.6, 2)],
+    plans: [{ pts: box(190, 150, 270, 230) }, { pts: box(350, 70, 430, 150) }],
+  },
+  {
+    name: ['Glow Together', '一起发光'],
+    tip: ['Three blink as one: wait, then close round all.', '三只同步闪烁：等一等，再一起圈住。'],
+    quota: 3,
+    dawn: 24,
+    fade: 14,
+    flies: [
+      blinker([300, 130], 2.4, 1.6, 1),
+      blinker([345, 165], 2.4, 1.6, 1),
+      blinker([305, 195], 2.4, 1.6, 1),
+    ],
+    plans: [{ pts: box(262, 98, 382, 226) }],
+  },
+  {
+    name: ['Out of Step', '错拍'],
+    tip: ['Two rhythms in one loop: close when both glow.', '一圈两种节奏：两只都亮时封圈。'],
+    quota: 2,
+    dawn: 20,
+    wide: 10800,
+    fade: 12,
+    flies: [blinker([290, 140], 3, 1.2), blinker([330, 180], 3, 1.2, 0.8)],
+    plans: [{ pts: box(262, 112, 358, 206) }],
+  },
+  {
+    name: ['Moth at Dusk', '暮色飞蛾'],
+    tip: ['A moth passes while you wait for the glow.', '等它发光时，飞蛾会经过。'],
+    quota: 2,
+    dawn: 44,
+    wide: 7200,
+    fade: 9,
+    flies: [blinker([330, 180], 2.4, 1.6), blinker([395, 140], 2.4, 1.6, 2)],
+    moths: [moth(0, lane([330, 44], [330, 132], 20))],
+    plans: [{ pts: box(360, 108, 430, 172) }, { pts: box(300, 150, 360, 210) }],
+  },
+  {
+    name: ['Wandering Blink', '游走的闪光'],
+    tip: ['It drifts and blinks: circle its whole path.', '它边漂移边闪烁：圈住整条路径。'],
+    quota: 2,
+    dawn: 32,
+    wide: 12000,
+    fade: 12,
+    flies: [blinker(orbit(300, 140, 26, 1.1), 2.4, 1.6), blinker([400, 220], 2.4, 1.6, 1.5)],
+    plans: [{ pts: box(256, 96, 344, 184) }, { pts: box(360, 184, 440, 256) }],
+  },
+  {
+    name: ['Brief Trail', '短暂光迹'],
+    tip: ['The trail fades fast: start when it is about to glow.', '光迹消失得快：快亮时再出发。'],
+    quota: 2,
+    dawn: 32,
+    wide: 7200,
+    fade: 8,
+    flies: [blinker([250, 150], 2.4, 1.6), blinker([380, 190], 2.4, 1.6, 2)],
+    plans: [{ pts: box(214, 116, 286, 184) }, { pts: box(344, 156, 416, 224) }],
+  },
+  {
+    name: ['Blossom Blink', '花间闪烁'],
+    tip: ['Flowers, blinkers and a moth: take your time.', '花丛、闪烁和飞蛾：不要着急。'],
+    quota: 3,
+    dawn: 48,
+    wide: 7200,
+    fade: 9,
+    flies: [blinker([335, 155], 2.4, 1.6), [365, 80], blinker([390, 240], 2.4, 1.6, 1.4)],
+    blocks: [flower(170, 105), flower(170, 140), flower(170, 175), flower(300, 245, 14)],
+    moths: [moth(0, lane([260, 60], [260, 280], 40))],
+    plans: [
+      { via: [[230, 250]], pts: box(297, 123, 373, 187) },
+      { pts: box(327, 48, 403, 112) },
+      { pts: box(352, 208, 428, 268) },
+    ],
+  },
+  {
+    name: ['Glow Stalker', '追光者'],
+    tip: ['Lure the stalker away, then wait for the glow.', '先引开尾随者，再等它发光。'],
+    quota: 2,
+    dawn: 38,
+    wide: 7200,
+    fade: 9,
+    flies: [blinker([360, 110], 2.4, 1.6), blinker([410, 160], 2.4, 1.6, 2)],
+    moths: [moth(3, stalker([250, 50], [250, 280], 36))],
+    plans: [
+      {
+        via: [
+          [190, 282],
+          [190, 70],
+          [300, 70],
+        ],
+        pts: box(320, 78, 400, 142),
+      },
+      { pts: box(372, 128, 448, 192) },
+    ],
+  },
+  {
+    name: ['Firefly Festival', '萤火节'],
+    tip: [
+      'Blinkers, drifters, flowers and moths: all of it.',
+      '闪烁、漂移、花丛和飞蛾：全都来了。',
+    ],
+    quota: 4,
+    dawn: 76,
+    wide: 7200,
+    fade: 9,
+    flies: [
+      blinker([140, 105], 2.4, 1.6),
+      blinker(orbit(200, 160, 12, 1), 2.4, 1.6, 1),
+      lane([330, 90], [350, 90], 15),
+      blinker([400, 220], 2.4, 1.6, 2.5),
+    ],
+    blocks: [flower(260, 230), flower(290, 260, 14), flower(270, 160, 13)],
+    moths: [moth(0, lane([340, 40], [340, 260], 22)), moth(1, lane([40, 40], [40, 200], 40))],
+    plans: [
+      { pts: box(102, 73, 178, 137) },
+      { pts: box(162, 128, 238, 192) },
+      { pts: box(300, 56, 380, 124) },
+      { pts: box(360, 186, 440, 254) },
+    ],
+  },
 ];
 
 export const LEVELS = MEADOWS.map((m) => JSON.parse(JSON.stringify(m)));
@@ -712,7 +851,10 @@ function buildMeadow(def) {
     start: pt(def.start || START),
     wide: def.wide || RULES.wide,
     blocks: def.blocks || [],
-    flies: def.flies.map((spec, id) => ({ id, at: makeMotion(spec), home: homeOf(spec) })),
+    flies: def.flies.map((spec, id) => {
+      const motion = spec.blink ? spec.fly : spec;
+      return { id, at: makeMotion(motion), home: homeOf(motion), blink: spec.blink || null };
+    }),
     moths: (def.moths || []).map((spec) => buildMoth(spec)),
     plans: def.plans.map((plan) => {
       const via = (plan.via || []).map(pt);
@@ -728,6 +870,21 @@ function buildMeadow(def) {
 }
 const BUILT = MEADOWS.map(buildMeadow);
 
+// Is a firefly glowing at meadow time t? Steady fireflies always are.
+export function glowing(fly, t) {
+  const b = fly.blink;
+  if (!b) return true;
+  const period = b.on + b.off;
+  return (((t + b.ph) % period) + period) % period < b.on;
+}
+// Will it glow for the whole of [t, t + span]? A startled blinker stays dark until `shy`.
+const glowsFor = (fly, t, span, shy = 0) => {
+  if (!fly.blink) return true;
+  if (t < shy) return false;
+  for (let k = 0; k <= 10; k++) if (!glowing(fly, t + (span * k) / 10)) return false;
+  return true;
+};
+
 // --- State ---
 
 const TXT = {
@@ -736,6 +893,7 @@ const TXT = {
   trace: ['Arrows: follow the dots', '方向键：沿着光点走', 'go'],
   cross: ['Arrows: cross your own trail', '方向键：穿过自己的光迹', 'go'],
   close: ['Press Space to close the loop', '按空格封圈', 'space'],
+  glow: ['Hold still: Space when it glows', '站着别动：它发光时按空格', 'wait'],
   wait: ['Moth near! Release the Arrows', '飞蛾靠近！松开方向键', 'wait'],
   flee: ['Moth close! Back away with the Arrows', '飞蛾太近！用方向键后退', 'go'],
   cut: ['Moth cuts trail! Space closes, X cancels', '飞蛾要切断光迹！空格封圈，X取消', 'wait'],
@@ -744,7 +902,7 @@ const TXT = {
   clear: ['Well done! Arrows keep moving', '做得好！方向键继续走', 'idle'],
   menu: ['Arrows choose, Space plays', '方向键选择，空格开始', 'menu'],
 };
-const URGENT = new Set(['start', 'close', 'wait', 'flee', 'cut']);
+const URGENT = new Set(['start', 'close', 'glow', 'wait', 'flee', 'cut']);
 const DANGER = new Set(['wait', 'flee', 'cut']);
 
 const say = (s, en, zh, time = RULES.msgTime) => {
@@ -761,7 +919,7 @@ function loadMeadow(s, index) {
   s.inv = RULES.invuln;
   s.caught = 0;
   s.trail = { on: false, pts: [] };
-  s.flies = L.flies.map((f) => ({ id: f.id, alive: true, ...f.at(0) }));
+  s.flies = L.flies.map((f) => ({ id: f.id, alive: true, lit: glowing(f, 0), ...f.at(0) }));
   s.moths = L.moths.map((m) => ({
     ...m.at(0),
     px: m.at(0).x,
@@ -964,6 +1122,22 @@ function walkings(poly) {
   return ways;
 }
 
+// Seconds from `after` (counted from now) until every blinker the loop is meant to catch glows for
+// the lead time: how long a lantern that has finished the loop may have to hold it open.
+function glowWait(s, loop, after) {
+  const blinkers = s.flies.filter(
+    (f) =>
+      f.alive &&
+      s.L.flies[f.id].blink &&
+      pointInPolygon(s.L.flies[f.id].home, s.L.plans[loop].poly),
+  );
+  if (!blinkers.length) return 0;
+  for (let w = 0; w < 12; w += 0.05)
+    if (blinkers.every((f) => glowsFor(s.L.flies[f.id], s.t + after + w, RULES.glowLead, f.shy)))
+      return w;
+  return 12;
+}
+
 function guideSafe(s, hint) {
   // With a stalker about, getting to the start of the lure is judged on its own: the lure run is
   // judged from there, once the stalker has had the chance to be drawn down the lane.
@@ -986,20 +1160,15 @@ function guideSafe(s, hint) {
     let trailFrom = lure ? Infinity : 0;
     for (let i = 1; i <= ringIn; i++) trailFrom += dist(poly[i - 1], poly[i]);
     const length = routeLength(poly);
-    return paces.every((pace) => {
-      const horizon = Math.min(RULES.maxLook, length / (RULES.speed * pace) + 0.6);
-      return delays.every((delay) =>
-        mothsClear(
-          s,
-          poly,
-          trailFrom,
-          delay,
-          horizon,
-          delay + length / (RULES.speed * pace) + 0.3,
-          pace,
-        ),
-      );
-    });
+    return paces.every((pace) =>
+      delays.every((delay) => {
+        // A loop round blinkers may have to stay open until they glow: that wait counts too.
+        const walk = length / (RULES.speed * pace);
+        const wait = glowWait(s, hint.loop, delay + walk);
+        const horizon = Math.min(RULES.maxLook, walk + wait + 0.6);
+        return mothsClear(s, poly, trailFrom, delay, horizon, delay + walk + wait + 0.3, pace);
+      }),
+    );
   });
 }
 
@@ -1090,7 +1259,7 @@ function cueOf(s) {
     }
     return s.trail.on ? cutCue(s, 'free') : 'idle';
   }
-  if (hint.kind === 'close') return 'close';
+  if (hint.kind === 'close') return glowReady(s) ? 'close' : cutCue(s, 'glow');
   if (!s.L.moths.length || guideSafe(s, hint)) return hint.kind;
   if (stillSafe(s)) {
     // A stalker that has parked beside the way spoils the lure: go back and draw it away again.
@@ -1105,6 +1274,16 @@ function cueOf(s) {
   }
   s.flee = fleeTarget(s);
   return s.flee ? 'flee' : cutCue(s, hint.kind, [s.p, ...hint.remaining]);
+}
+
+// Space is asked for only while every blinker the trail would close round glows long enough for a
+// late press to still find it lit.
+function glowReady(s) {
+  const poly = trailPoints(s);
+  return s.flies.every(
+    (f) =>
+      !f.alive || !pointInPolygon(f, poly) || glowsFor(s.L.flies[f.id], s.t, RULES.glowLead, f.shy),
+  );
 }
 
 // What the guide shows: the authored route, or the retreat point while the prompt says to back away.
@@ -1166,8 +1345,15 @@ export function closeCheck(s) {
 }
 
 function capture(s, poly, emit) {
-  const got = s.flies.filter((f) => f.alive && pointInPolygon(f, poly));
+  const inside = s.flies.filter((f) => f.alive && pointInPolygon(f, poly));
+  const got = inside.filter((f) => f.lit !== false);
+  const dark = inside.length - got.length;
   for (const f of got) f.alive = false;
+  // A dark blinker that a loop closes round is startled: it skips its next glow.
+  for (const f of inside.filter((q) => q.lit === false)) {
+    const b = s.L.flies[f.id].blink;
+    f.shy = s.t + b.on + b.off;
+  }
   s.flash = { poly, age: 0, n: got.length };
   s.trail = { on: false, pts: [] };
   s.stats.loops++;
@@ -1175,9 +1361,12 @@ function capture(s, poly, emit) {
     s.caught += got.length;
     s.stats.caught += got.length;
     s.score += got.length * RULES.catchScore + (got.length - 1) * RULES.comboScore;
-    say(s, `Caught ${got.length}!`, `捕获了 ${got.length} 只！`);
+    if (dark)
+      say(s, `Caught ${got.length}; a dark one fled`, `捕获 ${got.length} 只；暗着的受惊溜走`);
+    else say(s, `Caught ${got.length}!`, `捕获了 ${got.length} 只！`);
     emit('coin');
-  } else say(s, 'Nothing inside that loop', '圈里没有萤火虫');
+  } else if (dark) say(s, 'It was dark and slipped out, startled', '它暗着，受惊溜走了');
+  else say(s, 'Nothing inside that loop', '圈里没有萤火虫');
   resetPlan(s);
   if (s.caught >= s.L.quota) finishMeadow(s);
   think(s, true);
@@ -1189,7 +1378,8 @@ function finishMeadow(s) {
   const clean = s.meadowTrouble === 0 ? RULES.cleanScore : 0;
   s.score += RULES.clearScore + RULES.lifeScore * s.lives + left * 2 + clean;
   s.inv = RULES.clearTime + 1;
-  saveUnlocked(s.progress, Math.min(LEVEL_COUNT, s.level + 2));
+  // A finished campaign stores one past the end, so a later expansion opens its first new meadow.
+  saveUnlocked(s.progress, s.level + 2);
   say(s, 'Meadow clear!', '草地完成！', RULES.clearTime);
 }
 
@@ -1388,7 +1578,11 @@ function tick(s, dx, dy, emit) {
       Object.assign(m, laneAt(spec.hunt, m.u));
     } else Object.assign(m, spec.at(s.t));
   });
-  for (const f of s.flies) if (f.alive) Object.assign(f, s.L.flies[f.id].at(s.t));
+  for (const f of s.flies)
+    if (f.alive)
+      Object.assign(f, s.L.flies[f.id].at(s.t), {
+        lit: glowing(s.L.flies[f.id], s.t) && s.t >= (f.shy ?? 0),
+      });
   const from = { x: s.p.x, y: s.p.y };
   movePlayer(s, dx, dy);
   if (s.trail.on) growTrail(s, from, emit);
@@ -1533,7 +1727,14 @@ export function snapshotOf(s) {
       life: oldest ? Math.max(0, L.fade - (s.t - oldest.t)) : null,
       threat: s.line?.key === 'cut' && s.cutAt ? xy(s.cutAt) : null,
     },
-    flies: s.flies.map((f) => ({ id: f.id, alive: f.alive, x: f.x, y: f.y })),
+    flies: s.flies.map((f) => ({
+      id: f.id,
+      alive: f.alive,
+      x: f.x,
+      y: f.y,
+      lit: f.lit,
+      blinks: Boolean(L.flies[f.id].blink),
+    })),
     moths: s.moths.map((m, i) => ({ kind: L.moths[i].kind, r: L.moths[i].r, x: m.x, y: m.y })),
     blocks: L.blocks.map((b) => ({ ...b })),
     hint: hint
@@ -1752,9 +1953,30 @@ function drawTrail(ctx, s) {
     );
   }
 }
-function drawFly(ctx, f, t) {
+function drawFly(ctx, f, t, blinks = false) {
   const flap = Math.floor(t * 9 + f.id) % 2;
+  if (f.lit === false) {
+    // A dark blinker: wings and a grey, unlit tail, inside a dotted ring.
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      box2(ctx, '#6f7f96', f.x + Math.cos(a) * 11 - 1, f.y + Math.sin(a) * 11 - 1, 2, 2);
+    }
+    box2(ctx, '#7f93ad', f.x - 7, f.y - 7 - flap * 2, 5, 6);
+    box2(ctx, '#7f93ad', f.x + 2, f.y - 7 - flap * 2, 5, 6);
+    box2(ctx, '#2d2a20', f.x - 3, f.y - 5, 6, 5);
+    box2(ctx, '#4a4f3a', f.x - 3, f.y, 6, 7);
+    return;
+  }
   disc(ctx, f.x, f.y, 11, '#d8ff5a', 0.18 + 0.1 * Math.sin(t * 5 + f.id));
+  // A lit blinker keeps four corner sparks, so it reads as a blinker while it glows too.
+  if (blinks)
+    for (const [dx, dy] of [
+      [-10, -10],
+      [8, -10],
+      [-10, 8],
+      [8, 8],
+    ])
+      box2(ctx, '#fffbd0', f.x + dx, f.y + dy, 2, 2);
   box2(ctx, '#bfe8ff', f.x - 7, f.y - 7 - flap * 2, 5, 6);
   box2(ctx, '#bfe8ff', f.x + 2, f.y - 7 - flap * 2, 5, 6);
   box2(ctx, '#2d2a20', f.x - 3, f.y - 5, 6, 5);
@@ -1890,13 +2112,13 @@ function drawHud(ctx, s, env) {
   );
 }
 
-const MENU = { x: 16, y: 66, w: 44, h: 36, dx: 56, dy: 46 };
+const MENU = { x: 21, y: 56, w: 40, h: 34, dx: 50, dy: 40 };
 export const MENU_LAYOUT = Object.freeze({ ...MENU, cols: RULES.menuCols, count: LEVEL_COUNT });
 function drawMenu(ctx, s, env) {
   ctx.globalAlpha = 0.9;
   box2(ctx, '#0a1424', 0, RULES.top, 480, RULES.bottom - RULES.top);
   ctx.globalAlpha = 1;
-  text(ctx, env.t('Choose a meadow', '选择草地'), 240, 40, '#ffe9a0', 16, 'center');
+  text(ctx, env.t('Choose a meadow', '选择草地'), 240, 34, '#ffe9a0', 16, 'center');
   for (let i = 1; i <= LEVEL_COUNT; i++) {
     const col = (i - 1) % RULES.menuCols;
     const row = Math.floor((i - 1) / RULES.menuCols);
@@ -1912,7 +2134,7 @@ function drawMenu(ctx, s, env) {
       MENU.h + 4,
     );
     box2(ctx, open ? '#102a44' : '#10161f', x, y, MENU.w, MENU.h);
-    text(ctx, String(i), x + MENU.w / 2, y + 11, open ? '#fff' : '#555e70', 14, 'center');
+    text(ctx, String(i), x + MENU.w / 2, y + 10, open ? '#fff' : '#555e70', 14, 'center');
   }
   const pick = BUILT[s.menu.sel - 1];
   const name = env.t(pick.name[0], pick.name[1]);
@@ -1920,7 +2142,7 @@ function drawMenu(ctx, s, env) {
     ctx,
     env.t(`Meadow ${s.menu.sel}: ${name}`, `草地 ${s.menu.sel}：${name}`),
     240,
-    216,
+    226,
     '#fff',
     16,
     'center',
@@ -1929,7 +2151,7 @@ function drawMenu(ctx, s, env) {
     ctx,
     env.t('Space plays this meadow', '按空格进入此草地'),
     240,
-    244,
+    252,
     '#9fe8ff',
     14,
     'center',
@@ -1942,7 +2164,7 @@ export function drawGame(ctx, s, env) {
   drawGuide(ctx, s);
   for (const b of s.L.blocks) drawBlock(ctx, b, s.t);
   drawTrail(ctx, s);
-  for (const f of s.flies) if (f.alive) drawFly(ctx, f, s.t);
+  for (const f of s.flies) if (f.alive) drawFly(ctx, f, s.t, Boolean(s.L.flies[f.id].blink));
   s.moths.forEach((m, i) => drawMoth(ctx, { ...m, kind: s.L.moths[i].kind }, s.t));
   drawLantern(ctx, s);
   drawFeedback(ctx, s);

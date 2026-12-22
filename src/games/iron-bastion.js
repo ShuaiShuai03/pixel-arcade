@@ -44,8 +44,8 @@ export const meta = deepFreeze({
   players: '1',
   touch: true,
   description: {
-    en: `Defend the beacon across ${FIELD_COUNT} battlefields, from a quiet Courtyard to Bastion Prime. Move and fire, break brick (steel is solid) and shoot down enemy shells. Hold X to brake and turn the turret with Left/Right; touch the field to aim and fire. Rounds are limited and the cannon holds a four-shell magazine that recharges slowly, so aim every shot. Scouts weave, gunners shell from far off and heavies soak hits. H uses a repair kit: +2 armor and +1 nearby beacon. Pick a field from the level select; progress is saved.`,
-    zh: `保卫信标，闯过${FIELD_COUNT}座战场，从宁静的庭院一直打到堡垒核心。移动射击，击碎砖墙（钢墙不可摧毁），并击落敌方炮弹。按住X刹车，左右键转动炮塔；触按场地瞄准射击。弹药有限，炮膛只装四发并缓慢回充，务必瞄准再打。侦察车会蛇形走位，炮手远程轰击，重型车能挨多发。按H使用维修包：装甲+2，附近信标+1。可在关卡选择中挑选战场，进度会被保存。`,
+    en: `Defend the beacon across ${FIELD_COUNT} battlefields, from a quiet Courtyard to the Mirror Bastion. Move and fire, break brick (steel is solid) and shoot down enemy shells. Blue ricochet plates bounce every shell, yours and theirs, so bank shots around cover and mind the rebound. Hold X to brake and turn the turret with Left/Right; touch the field to aim and fire. Rounds are limited and the cannon holds a four-shell magazine that recharges slowly, so aim every shot. Scouts weave, gunners shell from far off and heavies soak hits. H uses a repair kit: +2 armor and +1 nearby beacon. Pick a field from the level select; progress is saved.`,
+    zh: `保卫信标，闯过${FIELD_COUNT}座战场，从宁静的庭院一直打到镜面堡垒。移动射击，击碎砖墙（钢墙不可摧毁），并击落敌方炮弹。蓝色弹板会反弹所有炮弹，包括你的和敌人的，可借它绕过掩体打击，但要当心反弹。按住X刹车，左右键转动炮塔；触按场地瞄准射击。弹药有限，炮膛只装四发并缓慢回充，务必瞄准再打。侦察车会蛇形走位，炮手远程轰击，重型车能挨多发。按H使用维修包：装甲+2，附近信标+1。可在关卡选择中挑选战场，进度会被保存。`,
   },
   keys: [
     { label: { en: 'Drive and face', zh: '行驶 / 朝向' }, keys: 'WASD / Arrows' },

@@ -1,4 +1,4 @@
-// Memory Grove level data: twenty clearings built from four rules on a teaching, combination
+// Memory Grove level data: thirty clearings built from four rules (21-30 add wind) on a teaching, combination
 // and mastery curve. Every timing a player must read lives here, so levels stay plain data.
 const BOARD = Object.freeze({ cx: 240, cy: 160, maxW: 250, maxH: 200, maxCell: 64 });
 const GROUP = Object.freeze({ pairs: 2, route: 2, triples: 3, echo: 1 });
@@ -54,6 +54,7 @@ function level([rule, cols, rows, symbols, name, tip, options]) {
     lives: null,
     clock: 0,
     echo: null,
+    wind: 0,
     ...options,
     name: bilingual(...name),
     tip: bilingual(...tip),
@@ -303,6 +304,127 @@ export const LEVELS = Object.freeze(
         '最长的回声：十八张牌，从五声增长到八声。',
       ],
       { lives: 4, echo: { from: 5, to: 8, cue: 0.5, gap: 0.2 } },
+    ],
+    // Windy 21-30: every few turns two hidden cards trade places in plain sight.
+    [
+      'pairs',
+      4,
+      2,
+      4,
+      ['Breezy Ferns', '微风蕨叶'],
+      [
+        'Wind! After every second turn two hidden cards slide and trade places. Watch them.',
+        '起风了！每两次翻牌后，两张暗牌会滑动交换位置，盯住它们。',
+      ],
+      { preview: 3, lives: 5, wind: 2, show: 1.4 },
+    ],
+    [
+      'pairs',
+      4,
+      3,
+      6,
+      ['Gusty Clearing', '阵风空地'],
+      [
+        'Six pairs and a gust after every second turn. A swapped card keeps its symbol.',
+        '六对图案，每两次翻牌刮一阵风。被换走的牌图案不变。',
+      ],
+      { preview: 3, lives: 9, wind: 2, show: 1.3 },
+    ],
+    [
+      'route',
+      4,
+      2,
+      4,
+      ['Windy Lanterns', '风中灯笼'],
+      [
+        'Lanterns in order while the wind moves the cards you have not matched.',
+        '按顺序点灯，风会移动还没配对的牌。',
+      ],
+      { preview: 3, lives: 8, wind: 2, show: 1.3 },
+    ],
+    [
+      'triples',
+      3,
+      3,
+      3,
+      ['Swaying Moss', '摇曳苔藓'],
+      [
+        'Triples in the wind: follow both sliding cards before you turn the next.',
+        '风中的三张一组：先看清两张滑动的牌，再翻下一张。',
+      ],
+      { preview: 3, lives: 4, wind: 2, show: 1.2 },
+    ],
+    [
+      'pairs',
+      4,
+      4,
+      8,
+      ['Steady Gale', '稳定大风'],
+      [
+        'Now the wind blows after every turn, right or wrong.',
+        '现在每次翻牌后都会起风，无论对错。',
+      ],
+      { preview: 4, lives: 10, wind: 1, show: 1.2 },
+    ],
+    [
+      'route',
+      5,
+      2,
+      5,
+      ['Lantern Gale', '灯笼大风'],
+      [
+        'Five lanterns and a gust after every turn. Track the next symbol as it moves.',
+        '五盏灯，每次翻牌后都起风。盯紧下一个图案的去向。',
+      ],
+      { preview: 3, lives: 10, wind: 1, show: 1.2 },
+    ],
+    [
+      'pairs',
+      5,
+      4,
+      10,
+      ['Windswept Glade', '风扫林地'],
+      [
+        'Ten pairs, a clock between turns and a gust after every second turn.',
+        '十对图案，翻牌之间计时，每两次翻牌起一阵风。',
+      ],
+      { preview: 5, lives: 13, clock: 150, wind: 2, show: 1.1 },
+    ],
+    [
+      'triples',
+      4,
+      3,
+      4,
+      ['Storm Moss', '风暴苔藓'],
+      [
+        'Four triples with no preview and wind after every turn.',
+        '四组三张，没有预览，每次翻牌后都起风。',
+      ],
+      { lives: 11, wind: 1, show: 1.2 },
+    ],
+    [
+      'route',
+      4,
+      3,
+      6,
+      ['Lantern Storm', '灯笼风暴'],
+      [
+        'Six lanterns, a clock and a gust after every second turn.',
+        '六盏灯，带计时，每两次翻牌起一阵风。',
+      ],
+      { preview: 3, lives: 12, clock: 120, wind: 2, show: 1.1 },
+    ],
+    [
+      'pairs',
+      6,
+      3,
+      9,
+      ['Eye of the Storm', '风暴之眼'],
+      [
+        'The last clearing: nine pairs, a clock and wind after every turn.',
+        '最后一片空地：九对图案，带计时，每次翻牌后都起风。',
+      ],
+      { preview: 4, lives: 13, clock: 150, wind: 1, show: 1.0 },
     ],
   ].map(level),
 );

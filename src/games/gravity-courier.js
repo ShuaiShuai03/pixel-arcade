@@ -21,8 +21,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Carry fragile mail through twenty powered-field chambers. Space reverses acceleration, never momentum: reverse near halfway to brake a landing. X collects, delivers, or repacks at the source. Bulkheads, windows and marked strong/weak field zones change your route and braking distance. Three spare packs per chamber allow recovery, and you can pick up where you left off.',
-    zh: '在二十座动力场舱室运送易碎邮件。空格只反转加速度，不改变动量：接近半程时反向制动。X收取、交付或在起点重新包装。隔板、窗口及标明的强弱场区会改变路线和制动距离。每个舱室有三个备用包装，并可从上次进度继续。',
+    en: 'Carry fragile mail through thirty powered-field chambers. Space reverses acceleration, never momentum: reverse near halfway to brake a landing. X collects, delivers, or repacks at the source. Bulkheads, windows and marked strong/weak field zones change your route and braking distance; in still-air bands there is no field at all, so you drift on the vertical speed you carried in. Three spare packs per chamber allow recovery, and you can pick up where you left off.',
+    zh: '在三十座动力场舱室运送易碎邮件。空格只反转加速度，不改变动量：接近半程时反向制动。X收取、交付或在起点重新包装。隔板、窗口及标明的强弱场区会改变路线和制动距离；静止气流中完全没有动力场，只能沿进入时的纵向速度漂移。每个舱室有三个备用包装，并可从上次进度继续。',
   },
   keys: [
     { label: { en: 'Thrusters / brake', zh: '推进 / 制动' }, keys: 'A D / ← →' },
@@ -74,10 +74,12 @@ export function createGame(env) {
     s = createCourierState(menu.cursor);
     menu = null;
   }
+  // Clearing the last chamber stores LEVEL_COUNT + 1, so a later expansion opens its first new
+  // chamber; reading clamps it back into range.
   function recordProgress() {
-    if (s.mode !== 'clear' || savedFor === s.level) return;
+    if ((s.mode !== 'clear' && s.phase !== 'won') || savedFor === s.level) return;
     savedFor = s.level;
-    unlocked = Math.max(unlocked, s.level + 1);
+    unlocked = Math.min(LEVEL_COUNT, Math.max(unlocked, s.level + 1));
     if (env.progress) saveUnlocked(env.progress, s.level + 1);
   }
   return {

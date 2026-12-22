@@ -126,9 +126,9 @@ const SCENES = {
     ctx.fillRect(185, 158, 110, 76);
     for (let n = 0; n < 7; n++) {
       const lift = Math.sin(time * 5 + n) * 6;
-      ctx.fillStyle = '#ff8a3a';
+      ctx.fillStyle = '#b8431d';
       ctx.fillRect(191 + n * 14, 181 + lift, 9, 52);
-      ctx.fillStyle = '#ffd27a';
+      ctx.fillStyle = '#e0672f';
       ctx.fillRect(193 + n * 14, 197 + lift, 5, 36);
     }
     ctx.fillStyle = '#231915';

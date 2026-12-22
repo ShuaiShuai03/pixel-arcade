@@ -2,7 +2,7 @@
 import { background, drawPixelText as text } from '../shared/utils.js';
 import { PHYSICS, G, R, anchorPose } from './grapnel-gorge-math.js';
 import { LEVEL_COUNT } from './grapnel-gorge-levels.js';
-import { available, selected } from './grapnel-gorge-core.js';
+import { REFORM_TIME, available, selected } from './grapnel-gorge-core.js';
 import { landingPreview } from './grapnel-gorge-step.js';
 import { wrapText } from './grapnel-gorge-menu.js';
 
@@ -102,6 +102,22 @@ function drawWorld(ctx, s) {
     ctx.moveTo(a.x, 55);
     ctx.lineTo(a.x, a.y - 8);
     ctx.stroke();
+    if (a.broken) {
+      // A snapped brittle anchor: loose rubble that fills back in as it re-forms.
+      const left = Math.max(0, (s.broken[a.id] - s.routeTime) / REFORM_TIME);
+      ctx.fillStyle = '#6d5f55';
+      for (const [dx, dy] of [
+        [-7, -4],
+        [2, -7],
+        [-2, 3],
+        [5, 1],
+      ])
+        ctx.fillRect(a.x + dx, a.y + dy + Math.round(left * 6), 4, 4);
+      ctx.strokeStyle = '#b3a088';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(a.x - 8, a.y - 8, 16, 16 * (1 - left));
+      continue;
+    }
     ctx.fillStyle = '#3e5663';
     ctx.fillRect(a.x - 9, a.y - 9, 18, 18);
     const chosen = a.id === target?.id;
@@ -110,6 +126,23 @@ function drawWorld(ctx, s) {
     ctx.strokeRect(a.x - 8, a.y - 8, 16, 16);
     ctx.fillStyle = '#e0c190';
     ctx.fillRect(a.x - 3, a.y - 3, 6, 6);
+    if (a.brittle) {
+      // Cracks mark a brittle anchor; while it holds the rope a bar shows the time left.
+      ctx.strokeStyle = '#f0b38a';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(a.x - 8, a.y - 2);
+      ctx.lineTo(a.x - 3, a.y + 1);
+      ctx.lineTo(a.x - 5, a.y + 8);
+      ctx.moveTo(a.x + 8, a.y - 6);
+      ctx.lineTo(a.x + 3, a.y - 2);
+      ctx.stroke();
+      if (s.rope?.id === a.id && s.rope.snapAt !== undefined) {
+        const share = Math.max(0, (s.rope.snapAt - s.routeTime) / a.brittle);
+        ctx.fillStyle = share < 0.35 ? '#f08a6a' : '#f0b38a';
+        ctx.fillRect(a.x - 10, a.y + 21, Math.round(20 * share), 3);
+      }
+    }
     // Shape cues, so state never relies on colour alone: a pointer under the chosen
     // anchor, and a slash through an anchor that cannot be hooked from here.
     if (chosen) {
@@ -228,7 +261,7 @@ function drawActors(ctx, s) {
   ctx.fillRect(1, 7, 5, 2);
   ctx.restore();
   if (s.flash) {
-    ctx.strokeStyle = s.flash.type === 'cut' ? '#f3ac87' : '#c1e9c0';
+    ctx.strokeStyle = s.flash.type === 'cut' || s.flash.type === 'snap' ? '#f3ac87' : '#c1e9c0';
     ctx.lineWidth = 2;
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4,

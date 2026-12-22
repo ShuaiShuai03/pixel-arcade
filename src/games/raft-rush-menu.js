@@ -2,10 +2,10 @@
 import { background, clamp, drawPixelText as text } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './raft-rush-levels.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 86, h: 38, gap: 8, x: 11, y: 28 };
+export const MENU_COLUMNS = 6;
+const CELL = { w: 72, h: 32, gap: 5, x: 13, y: 26 };
 
-const menuCell = (n) => {
+export const menuCell = (n) => {
   const i = n - 1;
   return {
     x: CELL.x + (i % MENU_COLUMNS) * (CELL.w + CELL.gap),
@@ -58,8 +58,8 @@ export function drawSelect(ctx, env, menu) {
       : n < menu.unlocked
         ? env.t('CLEARED', '已通关')
         : env.t('NEXT', '下一关');
-    text(ctx, String(n), q.x + q.w / 2, q.y + 4, locked ? '#6d7f96' : '#f0f6e5', 14, 'center');
-    text(ctx, label, q.x + q.w / 2, q.y + 23, locked ? '#6d7f96' : '#9fe8ea', 10, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 3, locked ? '#6d7f96' : '#f0f6e5', 14, 'center');
+    text(ctx, label, q.x + q.w / 2, q.y + 19, locked ? '#6d7f96' : '#9fe8ea', 10, 'center');
   }
   const level = LEVELS[menu.cursor - 1],
     top = menuCell(LEVEL_COUNT).y + CELL.h + 14;

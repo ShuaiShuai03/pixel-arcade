@@ -10,6 +10,7 @@ import {
   snapshotOf,
   segHitsRect,
 } from '../src/games/tether-twins.js';
+import { ROOM_COUNT } from '../src/games/tether-twins-rooms.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const HZS = [30, 60, 120];
@@ -104,7 +105,8 @@ test('initial state is a fair start in room 1 with full cells and no pending eve
   assert.equal(s.score, 0);
   assert.equal(s.cells, RULES.cells);
   assert.equal(s.room, 1);
-  assert.equal(s.rooms, 20);
+  assert.equal(s.rooms, ROOM_COUNT);
+  assert.equal(ROOM_COUNT, 30);
   assert.equal(s.active, 'red');
   assert.equal(s.robots.length, 2);
   for (const r of s.robots) {
@@ -218,7 +220,7 @@ test('every room is finishable solo in order with the marker alone and no cell l
   });
   const s = g.getState();
   assert.equal(s.phase, 'won');
-  assert.equal(clearedAt.length, 20);
+  assert.equal(clearedAt.length, ROOM_COUNT);
   assert.equal(s.stats.zaps, 0);
   assert.ok(clearedAt.every((t, i) => t > (clearedAt[i - 1] || 0) + 5));
 });
@@ -842,9 +844,9 @@ test('the full campaign is won through public input: score, one callback, frozen
   assert.equal(h.ends.length, 1);
   assert.equal(h.ends[0].won, true);
   assert.equal(h.ends[0].score, final.score);
-  assert.ok(final.score >= 20 * RULES.roomScore + 20 * RULES.cellScore * 3);
+  assert.ok(final.score >= ROOM_COUNT * RULES.roomScore + ROOM_COUNT * RULES.cellScore * 3);
   assert.ok(h.sounds.includes('win'));
-  assert.match(h.ends[0].message, /twenty rooms/);
+  assert.match(h.ends[0].message, /thirty rooms/);
   assert.match(final.status.en, /All rooms wired/);
   const snap = JSON.stringify(g.getState());
   for (let i = 0; i < 300; i++) g.update(1 / 60, input(['KeyD', 'KeyW', 'KeyF'], ['KeyX']));
@@ -973,12 +975,12 @@ test('status and prompt are bilingual strings that name the room, the active rob
     const st = g.getState();
     assert.equal(typeof st.status.en, 'string');
     assert.equal(typeof st.status.zh, 'string');
-    assert.match(st.status.en, /^Room 1\/20 · Active: Red · A cable across a plate/);
-    assert.match(st.status.zh, /^房间 1\/20 · 当前: 红色 · 电缆压过电板/);
+    assert.match(st.status.en, /^Room 1\/30 · Active: Red · A cable across a plate/);
+    assert.match(st.status.zh, /^房间 1\/30 · 当前: 红色 · 电缆压过电板/);
     const { ctx, calls } = recorder();
     g.draw(ctx);
     assert.ok(
-      calls.texts.some((t) => t.str === (lang === 'zh' ? '1/20 线轴测试' : '1/20 Spool Test')),
+      calls.texts.some((t) => t.str === (lang === 'zh' ? '1/30 线轴测试' : '1/30 Spool Test')),
     );
     assert.ok(calls.texts.some((t) => t.str === st.tip[lang]));
     // After the tip has been shown for a few seconds the guide prompt takes over the bar.
@@ -1181,7 +1183,7 @@ test('the room select draws in both languages inside the canvas and highlights t
     assert.ok(strings.some((t) => /NEXT|下一关/.test(t)));
     assert.match(
       g.getState().status[lang],
-      lang === 'en' ? /Choose a room · 7\/20/ : /选择房间 · 7\/20/,
+      lang === 'en' ? /Choose a room · 7\/30/ : /选择房间 · 7\/30/,
     );
     for (const t of calls.texts) {
       const px = Number(/(\d+)px/.exec(t.font)[1]);
@@ -1189,4 +1191,64 @@ test('the room select draws in both languages inside the canvas and highlights t
       assert.ok(w <= 480, `"${t.str}" is ${w}px wide`);
     }
   }
+});
+
+// ------------------------------------------------------------------ one-way flaps
+
+test('a flap lets a robot through only along its arrow, and the cable slips under it', () => {
+  const s = raw(20);
+  const st = view(s);
+  assert.equal(st.flaps.length, 4);
+  assert.deepEqual(new Set(st.flaps.map((f) => f.dx)), new Set([1, -1]));
+  assert.ok(st.flaps.every((f) => f.dy === 0 && f.w === 24 && f.h === 24));
+  assert.ok(
+    st.solids.every((b) => !st.flaps.some((f) => f.x === b.x && f.y === b.y)),
+    'a flap is not a wall',
+  );
+  // the '>' flap at column 9, rows 4-5: left to right passes, the cable follows without a snag
+  put(s, 0, 190, 146);
+  put(s, 1, 60, 230);
+  run(s, 120, ['KeyD']);
+  assert.ok(s.robots[0].x > 260, `passed: ${s.robots[0].x}`);
+  assert.equal(s.stats.snags, 0);
+  assert.equal(s.phase, 'playing');
+  // and the way back is shut
+  run(s, 120, ['KeyA']);
+  assert.ok(s.robots[0].x >= 240 + RULES.robot / 2 - 1e-6, `blocked: ${s.robots[0].x}`);
+  // a robot that has only started to pass can always back out
+  put(s, 0, 215, 146);
+  run(s, 60, ['KeyA']);
+  assert.ok(s.robots[0].x < 200, `backed out: ${s.robots[0].x}`);
+  // the '<' flap at rows 1-2 is the reverse: shut from the left, open from the right
+  const back = raw(20);
+  put(back, 0, 190, 74);
+  run(back, 60, ['KeyD']);
+  assert.ok(back.robots[0].x <= 216 - RULES.robot / 2 + 1e-6, `shut: ${back.robots[0].x}`);
+  put(back, 0, 270, 74);
+  put(back, 1, 300, 146);
+  run(back, 90, ['KeyA']);
+  assert.ok(back.robots[0].x < 200, `passed back: ${back.robots[0].x}`);
+  assert.equal(back.stats.snags, 0);
+});
+
+test('vertical flaps work the same way, and the cable tension never drags a robot back through', () => {
+  const s = raw(21); // Flap Loop: '^' flaps in row 6 lead up out of the pocket
+  const up = view(s).flaps.filter((f) => f.dy === -1);
+  assert.equal(up.length, 2);
+  const x = up[0].x + up[0].w; // the seam between the two '^' tiles
+  put(s, 1, x, 230);
+  put(s, 0, x, 110);
+  run(s, 1, [], ['KeyX']);
+  run(s, 120, ['KeyW']);
+  assert.ok(s.robots[1].y < up[0].y - RULES.robot / 2 + 1e-6, `up through: ${s.robots[1].y}`);
+  run(s, 120, ['KeyS']);
+  assert.ok(s.robots[1].y <= up[0].y - RULES.robot / 2 + 1e-6, `not back down: ${s.robots[1].y}`);
+  // a cable shorter than the robots' distance pulls them together; it never drags one back
+  // through a flap (the robot past the '>' flap stays on its side)
+  const r = raw(20);
+  put(r, 0, 252, 146);
+  put(r, 1, 120, 146);
+  r.len = 110;
+  run(r, 120);
+  assert.ok(r.robots[0].x >= 240 + RULES.robot / 2 - 1e-6, `stayed past: ${r.robots[0].x}`);
 });

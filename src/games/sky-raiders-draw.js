@@ -6,6 +6,7 @@ import { warningRays } from './sky-raiders-ai.js';
 import { SECTORS, SECTOR_COUNT } from './sky-raiders-sectors.js';
 import { drawScenery } from './sky-raiders-scenery.js';
 import { menuCell, MENU_COLUMNS } from './sky-raiders-menu.js';
+import { MINE } from './sky-raiders-mines.js';
 
 const PLAYER_PALETTE = { a: '#78d7df', b: '#e6f7eb', c: '#3b899d' };
 const RAY_LENGTH_SECONDS = 4;
@@ -119,6 +120,41 @@ function drawHazard(ctx, hazard, elapsed) {
       );
   }
 }
+/** A spiked sphere with a blinking light; a lit fuse flashes white. Blasts are fading rings. */
+function drawMine(ctx, mine, elapsed) {
+  const lit = mine.fuse >= 0 && Math.floor(elapsed * 30) % 2 === 0;
+  ctx.fillStyle = lit ? '#fff4d8' : '#c9875f';
+  for (const [dx, dy] of [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ])
+    ctx.fillRect(Math.round(mine.x + dx * 6 - 1), Math.round(mine.y + dy * 6 - 1), 3, 3);
+  ctx.fillRect(Math.round(mine.x - 1), Math.round(mine.y - mine.r - 2), 3, 3);
+  ctx.fillRect(Math.round(mine.x - 1), Math.round(mine.y + mine.r - 1), 3, 3);
+  ctx.fillStyle = lit ? '#ffe2b0' : '#4c3a4e';
+  ctx.beginPath();
+  ctx.arc(mine.x, mine.y, mine.r - 1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = Math.floor(elapsed * 4) % 2 ? '#ff6a52' : '#8a3a3a';
+  ctx.fillRect(Math.round(mine.x - 1), Math.round(mine.y - 1), 3, 3);
+}
+function drawBlast(ctx, blast) {
+  const t = 1 - blast.life / blast.max;
+  ctx.globalAlpha = 0.5 * (1 - t);
+  ctx.fillStyle = '#ffcf8a';
+  ctx.beginPath();
+  ctx.arc(blast.x, blast.y, MINE.blast * (0.35 + 0.65 * t), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1 - t;
+  ctx.strokeStyle = '#fff0c4';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(blast.x, blast.y, MINE.blast * (0.5 + 0.5 * t), 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
 function drawPickup(ctx, p) {
   const look = { shield: ['#89ddbd', '+'], charge: ['#b8c6f4', 'K'], power: ['#ead38c', 'W'] }[
     p.kind
@@ -215,8 +251,10 @@ function drawFlight(ctx, s, env) {
       ctx.fillRect(e.x - 4, 56, 8, 3);
       ctx.fillRect(e.x - 2, 59, 4, 3);
     }
+  for (const mine of s.mines) drawMine(ctx, mine, s.elapsed);
   for (const e of s.enemies) if (!e.dead) drawActor(ctx, e, s);
   drawActor(ctx, s.player, s);
+  for (const blast of s.blasts) drawBlast(ctx, blast);
   for (const b of s.bullets) drawBullet(ctx, b);
   for (const w of s.waves) {
     ctx.strokeStyle = '#adf5e7aa';
@@ -241,8 +279,9 @@ const TIER_NAME = {
   teach: { en: 'TRAINING', zh: '训练' },
   combo: { en: 'COMBINED', zh: '综合' },
   master: { en: 'MASTERY', zh: '精通' },
+  mine: { en: 'MINEFIELD', zh: '雷区' },
 };
-const TIER_COLOR = { teach: '#3f7a74', combo: '#8a7a45', master: '#8a4f55' };
+const TIER_COLOR = { teach: '#3f7a74', combo: '#8a7a45', master: '#8a4f55', mine: '#7a5a8a' };
 function cellLabel(n, unlocked, env) {
   if (n > unlocked) return env.t('LOCKED', '未解锁');
   if (n < unlocked) return env.t('CLEARED', '已通关');
@@ -260,12 +299,12 @@ function drawMenu(ctx, menu, env) {
     ctx.fillRect(q.x, q.y, q.w, q.h);
     ctx.fillStyle = open ? sector.palette[0] : '#1a2838';
     ctx.fillRect(q.x + 2, q.y + 2, q.w - 4, q.h - 4);
-    text(ctx, String(n), q.x + q.w / 2, q.y + 6, open ? '#f2f0dc' : '#58697c', 16, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 4, open ? '#f2f0dc' : '#58697c', 14, 'center');
     text(
       ctx,
       cellLabel(n, menu.unlocked, env),
       q.x + q.w / 2,
-      q.y + 28,
+      q.y + 21,
       open ? '#bfe3d6' : '#58697c',
       9,
       'center',
@@ -279,7 +318,7 @@ function drawMenu(ctx, menu, env) {
   const chosen = SECTORS[menu.cursor - 1],
     tier = TIER_NAME[chosen.tier],
     rows = Math.ceil(SECTOR_COUNT / MENU_COLUMNS),
-    top = menuCell(rows * MENU_COLUMNS).y + 52;
+    top = menuCell(rows * MENU_COLUMNS).y + menuCell(1).h + 8;
   text(
     ctx,
     `${menu.cursor}. ${env.t(chosen.en, chosen.zh)} · ${env.t(tier.en, tier.zh)}`,

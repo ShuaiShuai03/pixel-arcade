@@ -17,6 +17,7 @@ import { createBrain } from './ember-knights-ai.js';
 import { drawScene } from './ember-knights-draw.js';
 import { endMessage } from './ember-knights-text.js';
 import { MENU_COLUMNS, menuTarget } from './ember-knights-menu.js';
+import { GRATE, grateStates, grateSteer, scorch } from './ember-knights-grates.js';
 
 export { advanceDuelBodies, resolveBodyContact, resolveStrike, weaponPose, STAGE_COUNT };
 
@@ -43,8 +44,8 @@ export const meta = {
   players: '1-2',
   touch: true,
   description: {
-    en: `Duel ${STAGE_COUNT} castle champions in a campaign that teaches guard, parry and guard-breaking, or duel a friend first to two rounds. Champions watch your moves and answer them, so wait for their swing: block or parry it, then punish the recovery. Chained swings cost more stamina and tired swings hit softer, heavy blows break tired guards, and progress is saved with a stage select.`,
-    zh: `在${STAGE_COUNT}场城堡决斗中学习举盾、招架与破防，或与好友先赢两回合。冠军会观察并回应你的动作，所以要等它出手：格挡或招架，再抓住收招反击。连续出手更耗体力且疲惫时挥击减弱，重击能破除疲劳防御，进度会保存并可选择关卡。`,
+    en: `Duel ${STAGE_COUNT} castle champions in a campaign that teaches guard, parry and guard-breaking, or duel a friend first to two rounds. Champions watch your moves and answer them, so wait for their swing: block or parry it, then punish the recovery. Chained swings cost more stamina and tired swings hit softer, heavy blows break tired guards, and in the last ten duels fire grates glow and flare under both fighters. Progress is saved with a stage select.`,
+    zh: `在${STAGE_COUNT}场城堡决斗中学习举盾、招架与破防，或与好友先赢两回合。冠军会观察并回应你的动作，所以要等它出手：格挡或招架，再抓住收招反击。连续出手更耗体力且疲惫时挥击减弱，重击能破除疲劳防御；最后十场决斗中，火栅会先发光再向双方喷火。进度会保存并可选择关卡。`,
   },
   keys: [
     {
@@ -138,8 +139,8 @@ export const meta = {
   signature: {
     name: { en: 'Kindled blade', zh: '燃刃' },
     description: {
-      en: 'Each parry banks an ember (max 3). Hold Guard and tap Heavy to spend them all on an unblockable strike; one clean hit on you snuffs them.',
-      zh: '每次招架为剑刃存入一点余烬（最多3点）。按住举盾再点重击，耗尽余烬打出无法防御的燃刃一击；但被击中一次，余烬全灭。',
+      en: 'Each parry banks an ember (max 3). Hold Guard and tap Heavy to spend them all on an unblockable strike; a clean hit or fire snuffs them.',
+      zh: '每次招架为剑刃存入一点余烬（最多3点）。按住举盾再点重击，耗尽余烬打出无法防御的燃刃一击；但被击中或被火栅烧到，余烬全灭。',
     },
   },
 };
@@ -214,6 +215,8 @@ function fighter(id, x, face, profile = PLAYER_PROFILE) {
     heavyWasDown: false,
     previousX: x,
     previousY: FLOOR,
+    scorched: null,
+    burns: 0,
   };
 }
 function snapshotFighter(f) {
@@ -289,9 +292,12 @@ export function createGame(env) {
     roundPause = 0,
     winner = 0,
     parries = 0,
+    scorches = 0,
+    duelTime = 0,
     banner = null,
     sparks = [],
     hint = 0,
+    notice = 0,
     strikes = 0,
     crushes = 0,
     menu = null,
@@ -302,6 +308,8 @@ export function createGame(env) {
     learned = [false, false];
   const fx = { shake: 0, flare: 0, x: 240, y: 220, heat: 0 };
   const champion = () => STAGES[stage - 1];
+  // Fire grates belong to the campaign stages; two-player duels keep a plain floor.
+  const grates = (lag = 0) => (solo ? grateStates(champion(), duelTime - lag) : []);
 
   function startDuel() {
     const latches = fighters.map((f) => ({
@@ -313,8 +321,10 @@ export function createGame(env) {
     fighters = [fighter(0, 130, 1), fighter(1, 350, -1, solo ? c : PLAYER_PROFILE)];
     for (let i = 0; i < latches.length; i++) Object.assign(fighters[i], latches[i]);
     remaining = solo ? c.time : 60;
+    duelTime = 0;
     brain = solo ? createBrain(c, env.random) : null;
     hint = 0;
+    notice = 0;
   }
   if (solo && env.progress) unlocked = readUnlocked(env.progress);
   if (unlocked > 1) menu = { cursor: unlocked };
@@ -421,6 +431,12 @@ export function createGame(env) {
     fx.y = f.y - 22;
     if (crushed) fx.shake = 0.32;
   }
+  function snuff(f) {
+    if (!f.embers) return false;
+    f.embers = 0;
+    notice = RULES.snuffNotice;
+    return true;
+  }
   function bankEmber(f) {
     if (!f.kindles || f.embers >= RULES.emberCap) return 'parry';
     f.embers++;
@@ -508,8 +524,7 @@ export function createGame(env) {
     const f = fighters[i],
       target = fighters[1 - i];
     attack.hit = true;
-    const kindled = attack.kindled,
-      held = target.embers;
+    const kindled = attack.kindled;
     let damage = result.damage,
       knock = result.blocked ? 24 : result.knock,
       cue = 'hit';
@@ -523,7 +538,7 @@ export function createGame(env) {
       target.blocks++;
       parries++;
       if (solo && i === 1) score += 15;
-      f.embers = 0;
+      snuff(f);
       cue = bankEmber(target);
     } else if (result.blocked) {
       if (kindled || target.stamina < result.guardCost) {
@@ -532,7 +547,7 @@ export function createGame(env) {
         target.blocking = false;
         target.parry = 0;
         target.stun = Math.max(target.stun, RULES.guardBreakStun);
-        target.embers = 0;
+        if (snuff(target)) cue = 'snuff';
         damage = attack.damage;
         knock = result.knock;
         cancel.add(1 - i);
@@ -550,10 +565,9 @@ export function createGame(env) {
     } else {
       target.stun = Math.max(target.stun, attack.type === 'heavy' ? 0.3 : 0.18);
       if (!resistsInterrupt(target, attack)) cancel.add(1 - i);
-      target.embers = 0;
+      if (snuff(target)) cue = 'snuff';
       if (kindled) cue = 'sear';
     }
-    if (cue === 'hit' && held > target.embers) cue = 'snuff';
     target.health = Math.max(0, target.health - damage);
     target.flash = 0.14;
     const impulse = target.mass * knock;
@@ -565,9 +579,38 @@ export function createGame(env) {
     env.sound(cue);
   }
 
+  // The champion sees a grate's glow only after its reaction delay; then it leaves the grate
+  // (the way the player does not block), or stops short of one, unless it is too busy swinging
+  // or reeling to move. It drops its guard to step off at full speed and starts no swing; it
+  // never steps onto a grate that will glow within half a second.
+  // Champions know the grates' rhythm: they read the glow GRATE_SENSE s sooner than a blade.
+  const GRATE_SENSE = 0.3;
+  function championControl(dt) {
+    const me = fighters[1],
+      command = brain.control(me, fighters[0], dt),
+      steer = grateSteer(
+        me,
+        grates(champion().reaction - GRATE_SENSE),
+        command.move,
+        fighters[0],
+        0.5,
+      );
+    if (!steer) return command;
+    if (!steer.leave) return { ...command, move: steer.move };
+    return {
+      ...command,
+      move: steer.move,
+      guard: false,
+      light: false,
+      heavy: false,
+      thrust: false,
+    };
+  }
+
   function tick(dt, input) {
     elapsed += dt;
     hint = Math.max(0, hint - dt);
+    notice = Math.max(0, notice - dt);
     fx.shake = Math.max(0, fx.shake - dt);
     fx.flare = Math.max(0, fx.flare - dt);
     sparks = sparks.filter((p) => (p.life -= dt) > 0);
@@ -586,10 +629,8 @@ export function createGame(env) {
       return;
     }
     remaining = Math.max(0, remaining - dt);
-    const commands = [
-      readControls(input, 0),
-      solo ? brain.control(fighters[1], fighters[0], dt) : readControls(input, 1),
-    ];
+    duelTime += dt;
+    const commands = [readControls(input, 0), solo ? championControl(dt) : readControls(input, 1)];
     for (let i = 0; i < 2; i++) steerFighter(fighters[i], fighters[1 - i], commands[i], dt);
     advanceDuelBodies(fighters, dt);
     // Eligibility is collected before damage, stun or attack cancellation. Equal
@@ -602,6 +643,14 @@ export function createGame(env) {
     const cancel = new Set();
     for (const { i, result, attack } of hits) applyHit(i, result, attack, cancel);
     for (const index of cancel) fighters[index].attack = null;
+    for (const i of scorch(fighters, grates())) {
+      burst(fighters[i], false);
+      if (solo && i === 1) {
+        score += GRATE.damage * 5;
+        scorches++;
+      }
+      env.sound(snuff(fighters[i]) ? 'snuff' : 'hit');
+    }
     if (!fighters.some((f) => f.embers > 0 && !learned[f.id])) hint = 0;
     const [a, b] = fighters;
     if (a.health <= 0 || b.health <= 0 || remaining === 0)
@@ -671,9 +720,11 @@ export function createGame(env) {
           sparks,
           fx,
           hint,
+          notice,
           champion: champion(),
           menu,
           unlocked,
+          grates: grates(),
         },
         env,
       );
@@ -697,7 +748,9 @@ export function createGame(env) {
         winner,
         wins: [...wins],
         parries,
-        kindle: { cap: RULES.emberCap, hint: hint > 0, strikes, crushes },
+        kindle: { cap: RULES.emberCap, hint: hint > 0, snuffed: notice > 0, strikes, crushes },
+        scorches,
+        grates: grates().map(({ x, phase, left }) => ({ x, half: GRATE.half, phase, left })),
         opponent: solo ? c.style : 'player',
         ai: brain ? brain.state() : null,
         fighters: fighters.map(snapshotFighter),

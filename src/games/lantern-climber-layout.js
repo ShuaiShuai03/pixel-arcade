@@ -35,7 +35,27 @@ export const HINTS = {
   rest: { en: 'Rest to full Grip before this rail', zh: '上轨前先休息，把体力补满' },
   deck: { en: 'Time your jump to the swaying deck', zh: '看准摆动石台的节奏再起跳' },
   lamp: { en: 'Lamp low: relight at a brazier (X)', zh: '灯油不足：到火盆旁按X补油' },
+  ember: {
+    en: 'Hop up to the ember above: lamp oil and chain time',
+    zh: '跳起接住上方火种：补灯油、延长连攀',
+  },
 };
+// Drifting embers hang above the ledge over each of these steps (lower ledge id).
+export const EMBER_STEPS = [1, 3, 5, 7, 10, 12, 14, 16];
+export const EMBER_RADIUS = 7,
+  EMBER_HEIGHT = 72,
+  EMBER_LIGHT = 20,
+  EMBER_SCORE = 50;
+// Lighting new ledges within this many seconds of each other builds the ascent chain.
+export const CHAIN_WINDOW = 5,
+  CHAIN_MAX = 4;
+export const MEDALS = [
+  { id: 'gold', name: { en: 'Gold lantern', zh: '金灯' }, time: 39, bonus: 1000 },
+  { id: 'silver', name: { en: 'Silver lantern', zh: '银灯' }, time: 48, bonus: 600 },
+  { id: 'bronze', name: { en: 'Bronze lantern', zh: '铜灯' }, time: 65, bonus: 300 },
+];
+export const LIFE_BONUS = 250;
+export const medalFor = (time) => MEDALS.find((m) => time <= m.time) ?? null;
 export const BEACONS = [6, 12, 18];
 export const SHRINES = [0, 3, 6, 9, 13, 18];
 // Lower ledge of each step that is too high to jump and must be climbed on a rail.
@@ -102,12 +122,27 @@ export function createLayout(random = null) {
     const top = ledges[low + 1].y - RAIL_REACH_ABOVE;
     return { id, x: RAIL_X, y: top, h: ledges[low].y + RAIL_REACH_BELOW - top };
   });
-  return { ledges, rails };
+  return { ledges, rails, embers: placeEmbers(ledges) };
+}
+// Embers float high over the middle of the ledge above each listed step: out of reach of the
+// climbing arc, so catching one costs an extra straight hop from that ledge.
+export function placeEmbers(ledges) {
+  return EMBER_STEPS.map((low, id) => {
+    const to = ledges[low + 1];
+    return {
+      id,
+      step: low,
+      x: Math.round(to.home + to.w / 2),
+      y: to.y - EMBER_HEIGHT,
+      taken: false,
+    };
+  });
 }
 export function stepHint(s) {
   const here = s.ledges[s.at],
     next = s.ledges[Math.min(s.at + 1, LEDGE_COUNT - 1)];
   if (s.light < 25) return HINTS.lamp;
+  if (s.at === EMBER_STEPS[0] + 1 && s.embers?.[0] && !s.embers[0].taken) return HINTS.ember;
   if (RAIL_STEPS.includes(s.at) || s.player.grip !== null)
     return s.stamina < 85 && s.player.grip === null ? HINTS.rest : HINTS.rail;
   if (here.moving || next.moving) return HINTS.deck;

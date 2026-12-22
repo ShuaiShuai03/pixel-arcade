@@ -6,6 +6,7 @@ import {
   makeBricks,
   DRIFT_AMPLITUDE,
   DRIFT_RATE,
+  isSteel,
 } from './starbreaker-levels.js';
 
 const STEP = 1 / 240;
@@ -27,6 +28,29 @@ const LIFE_EVERY = 5;
 const DOCK_Y = 277;
 const NET_Y = 312;
 const NET_SAVES = 2;
+const MAX_POPUPS = 8;
+const MAX_SHARDS = 48;
+/** Seconds without damaging a brick before a spare emergency catch is handed back. */
+export const DROUGHT_SECONDS = 15;
+
+/** Juice: floating score text, brick shards, screen shake and flashes. Bounded and JSON-safe. */
+function popup(s, x, y, text, color = '#fff1cf') {
+  s.popups.push({ x, y, text, color, life: 0.8 });
+  if (s.popups.length > MAX_POPUPS) s.popups.shift();
+}
+function shatter(s, brick, random, count = 5) {
+  for (let i = 0; i < count; i++)
+    s.shards.push({
+      x: brick.x + brick.w * random(),
+      y: brick.y + brick.h * random(),
+      vx: (random() - 0.5) * 140,
+      vy: -40 - random() * 80,
+      color: brick.color,
+      life: 0.5 + random() * 0.3,
+    });
+  if (s.shards.length > MAX_SHARDS) s.shards.splice(0, s.shards.length - MAX_SHARDS);
+}
+const shake = (s, amount) => (s.shake = Math.min(1, Math.max(s.shake, amount)));
 
 export function circleRect(ball, r) {
   const x = clamp(ball.x, r.x, r.x + r.w),
@@ -109,6 +133,9 @@ function startField(s, level) {
   s.dockOffset = 0;
   s.dockY = DOCK_Y;
   s.powerups = [];
+  s.drought = 0;
+  s.shards = [];
+  s.blasts = [];
   s.banner = 2;
   s.intro = true;
   s.net = level === 1 ? NET_SAVES : 0;
@@ -129,6 +156,14 @@ export function createBreakerState(level = 1) {
     trail: [],
     destroyed: 0,
     time: 0,
+    popups: [],
+    shards: [],
+    blasts: [],
+    shake: 0,
+    flash: 0,
+    clangs: 0,
+    bestCombo: 0,
+    drought: 0,
   };
   startField(s, clampLevel(level));
   return s;
@@ -147,13 +182,18 @@ function pointerTarget(pointer) {
   const x = Number(pointer?.x);
   return pointer?.down && Number.isFinite(x) && x >= 0 ? clamp(x, 0, 480) : null;
 }
-function detonate(s, origin) {
+function detonate(s, origin, random) {
   const queue = [origin];
+  let chained = 0;
+  shake(s, 0.6);
+  s.flash = Math.max(s.flash, 0.25);
+  s.blasts.push({ x: origin.x + origin.w / 2, y: origin.y + origin.h / 2, life: 0.45 });
   while (queue.length) {
     const source = queue.shift();
     for (const neighbor of s.bricks) {
       if (
         neighbor.hp <= 0 ||
+        isSteel(neighbor) ||
         Math.hypot(neighbor.x - source.x, neighbor.y - source.y) >= REACTOR_RADIUS
       )
         continue;
@@ -161,22 +201,49 @@ function detonate(s, origin) {
       if (neighbor.hp > 0) continue;
       s.score += 75;
       s.destroyed++;
+      chained++;
       s.particles.push({ x: neighbor.x + 18, y: neighbor.y + 7, life: 0.5 });
-      if (neighbor.kind === 'reactor') queue.push(neighbor);
+      shatter(s, neighbor, random, 3);
+      if (neighbor.kind === 'reactor') {
+        queue.push(neighbor);
+        s.blasts.push({ x: neighbor.x + neighbor.w / 2, y: neighbor.y + 7, life: 0.45 });
+      }
     }
   }
+  s.blasts = s.blasts.slice(-6);
   s.bricks = s.bricks.filter((b) => b.hp > 0);
+  if (chained > 0) popup(s, origin.x + origin.w / 2, origin.y, `+${chained * 75}`, '#ffea9c');
 }
 function hitBrick(s, index, random) {
   const brick = s.bricks[index];
+  if (isSteel(brick)) {
+    s.clangs++;
+    s.particles.push({ x: brick.x + 21, y: brick.y + 7, life: 0.2 });
+    return;
+  }
   brick.hp--;
+  s.drought = 0;
   s.combo++;
-  s.score += 25 + Math.min(5, s.combo - 1) * 5;
+  const points = 25 + Math.min(5, s.combo - 1) * 5;
+  s.score += points;
+  s.bestCombo = Math.max(s.bestCombo, s.combo);
   s.particles.push({ x: brick.x + 21, y: brick.y + 7, life: 0.4 });
-  if (brick.hp > 0) return;
+  if (brick.hp > 0) {
+    shatter(s, brick, random, 2);
+    return;
+  }
   s.bricks.splice(index, 1);
   s.destroyed++;
-  if (brick.kind === 'reactor') detonate(s, brick);
+  shatter(s, brick, random);
+  shake(s, 0.15);
+  popup(
+    s,
+    brick.x + brick.w / 2,
+    brick.y,
+    s.combo >= 3 ? `x${s.combo} +${points + 50}` : `+${points + 50}`,
+    s.combo >= 3 ? '#ffdc83' : '#fff1cf',
+  );
+  if (brick.kind === 'reactor') detonate(s, brick, random);
   s.score += 50;
   if (s.destroyed % 6 === 0)
     s.powerups.push({
@@ -236,6 +303,10 @@ function bounceBricks(s, random) {
     const approach = (s.ball.vx - (brick.vx || 0)) * contact.x + s.ball.vy * contact.y;
     if (approach >= 0) continue;
     resolveContact(s.ball, contact, brick.vx || 0, 1);
+    // Steel is never removed, so make sure the ball cannot ping-pong flat between steel faces.
+    if (isSteel(brick)) turnVertical(s.ball, MIN_VERTICAL_SPEED);
+    // Moving bricks can lend the ball a little speed; the launcher limit still holds.
+    if (brick.vx) capSpeed(s.ball);
     hitBrick(s, b, random);
     return;
   }
@@ -243,6 +314,8 @@ function bounceBricks(s, random) {
 function loseBall(s) {
   s.lives--;
   s.combo = 0;
+  shake(s, 1);
+  s.flash = Math.max(s.flash, 0.35);
   s.catchReady = 0;
   if (s.lives <= 0) {
     s.phase = 'lost';
@@ -314,6 +387,8 @@ function clearField(s) {
   }
   const cleared = s.level;
   startField(s, cleared + 1);
+  s.flash = 0.5;
+  popup(s, 240, 150, `+300`, '#9fe8ea');
   s.score += 300;
   s.catches = Math.min(MAX_CATCHES, s.catches + 1);
   if (cleared % LIFE_EVERY === 0) s.lives = Math.min(MAX_LIVES, s.lives + 1);
@@ -323,6 +398,22 @@ function simulateBreaker(s, dt, input, random) {
   s.slow = Math.max(0, s.slow - dt);
   s.catchReady = Math.max(0, s.catchReady - dt);
   s.banner = Math.max(0, s.banner - dt);
+  s.shake = Math.max(0, s.shake - dt * 2.5);
+  s.flash = Math.max(0, s.flash - dt);
+  for (const p of s.popups) {
+    p.life -= dt;
+    p.y -= 30 * dt;
+  }
+  s.popups = s.popups.filter((p) => p.life > 0);
+  for (const p of s.shards) {
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 360 * dt;
+  }
+  s.shards = s.shards.filter((p) => p.life > 0);
+  for (const b of s.blasts) b.life -= dt;
+  s.blasts = s.blasts.filter((b) => b.life > 0);
   if (input.pressed('ArrowDown', 'KeyS') && s.catches > 0 && !s.docked) {
     s.catchReady = 3;
     s.catches--;
@@ -350,5 +441,14 @@ function simulateBreaker(s, dt, input, random) {
   if (!s.docked) s.trail.push({ x: s.ball.x, y: s.ball.y });
   s.trail = s.trail.slice(-9);
   s.particles = s.particles.filter((p) => (p.life -= dt) > 0).slice(-30);
-  if (s.bricks.length === 0 && s.phase === 'playing') clearField(s);
+  // Dead time breaker: a long dry spell hands back an emergency catch so the player can aim.
+  if (!s.docked) s.drought += dt;
+  if (s.drought >= DROUGHT_SECONDS) {
+    s.drought = 0;
+    if (s.catches < MAX_CATCHES) {
+      s.catches++;
+      popup(s, 240, 40, { en: 'CATCH +1 · DOWN TO AIM', zh: '接球 +1 · 按下键瞄准' }, '#c7a2e8');
+    }
+  }
+  if (s.phase === 'playing' && !s.bricks.some((b) => !isSteel(b))) clearField(s);
 }

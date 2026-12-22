@@ -38,7 +38,8 @@ function driver(g) {
     // Shortest tile route over the walls and the doors that are open right now.
     path(goal, from, avoidEcho = false) {
       const s = d.st();
-      const blocked = new Set(s.walls.map((w) => `${w.x / T},${(w.y - TOP) / T}`));
+      // Veils stop the player like walls; only the echo walks through them.
+      const blocked = new Set([...s.walls, ...s.veils].map((w) => `${w.x / T},${(w.y - TOP) / T}`));
       for (const door of s.doors)
         if (!door.open) for (const c of door.cells) blocked.add(`${c.x / T},${(c.y - TOP) / T}`);
       if (avoidEcho && s.echo) {
@@ -90,6 +91,27 @@ function driver(g) {
       }
       assert.fail(`never reached ${goal}`);
     },
+    // Stand at the veil and keep pushing toward a plate behind it, until the recording's preview
+    // of the echo (the shadow) stands on it.
+    push(goal, maxSeconds = 10) {
+      for (let f = 0; f < maxSeconds * 60; f++) {
+        const sh = d.st().shadow;
+        const tile = [Math.floor(sh.x / T), Math.floor((sh.y - TOP) / T)];
+        if (tile[0] === goal[0] && tile[1] === goal[1]) {
+          d.step([], [], 2);
+          return;
+        }
+        const dx = px(goal[0]) - sh.x;
+        const dy = py(goal[1]) - sh.y;
+        const held = [];
+        if (dx > 1) held.push('ArrowRight');
+        if (dx < -1) held.push('ArrowLeft');
+        if (dy > 1) held.push('ArrowDown');
+        if (dy < -1) held.push('ArrowUp');
+        d.step(held);
+      }
+      assert.fail(`the echo preview never reached ${goal}`);
+    },
     until(pred, maxSeconds = 30) {
       for (let f = 0; f < maxSeconds * 60; f++) {
         if (pred(d.st())) return;
@@ -105,7 +127,18 @@ function driver(g) {
 function solveLeg(d, level, legIndex, takes = []) {
   const leg = LEVELS[level - 1].legs[legIndex];
   d.press('Space');
-  for (const stop of leg.route) d.walkTo(stop);
+  leg.route.forEach((stop, i) => {
+    const veiled = leg.veil && (i === leg.route.length - 1 || !d.path(stop));
+    if (!veiled) return d.walkTo(stop);
+    if (
+      !leg.veil.some(
+        ([c, r]) =>
+          c === Math.floor(d.st().player.x / T) && r === Math.floor((d.st().player.y - TOP) / T),
+      )
+    )
+      d.walkTo(leg.veil[0]);
+    d.push(stop);
+  });
   d.step([], [], 6);
   d.press('Space');
   assert.ok(d.st().saved.ok, 'the recording ends on the echo perch');
@@ -127,12 +160,13 @@ function solveLeg(d, level, legIndex, takes = []) {
         [ec, er - 1],
       ].filter(
         ([c, r]) =>
-          ![...d.st().walls, ...d.st().doors.flatMap((door) => door.cells)].some(
+          ![...d.st().walls, ...d.st().veils, ...d.st().doors.flatMap((door) => door.cells)].some(
             (w) => w.x === c * T && w.y === TOP + r * T,
           ),
       );
       assert.ok(
-        around.some((from) => d.path(leg.after[i + 1].at, from, true)),
+        // An echo parked behind a veil has no open tile around it: it is out of the way.
+        around.length === 0 || around.some((from) => d.path(leg.after[i + 1].at, from, true)),
         `level ${level}: the parked echo blocks the way on`,
       );
     }
@@ -163,11 +197,11 @@ test('metadata is complete, bilingual and the touch layout covers every action',
     ['录制/停止', '回放', '重置'],
   );
   for (const k of meta.keys) assert.ok(k.label.en && k.label.zh && k.keys);
-  assert.equal(ROOM_COUNT, 22);
+  assert.equal(ROOM_COUNT, 32);
   assert.equal(LEVELS.length, ROOM_COUNT);
 });
 
-test('every one of the 22 vault rooms has a legal scripted solution played through public inputs', () => {
+test('every one of the 32 vault rooms has a legal scripted solution played through public inputs', () => {
   for (let level = 1; level <= ROOM_COUNT; level++) {
     const { g, h, saved } = start(level);
     const d = driver(g);
@@ -611,8 +645,8 @@ test('the status is bilingual, names the room and the keys, and events reach it'
   for (const lang of ['en', 'zh']) {
     const { g } = start(2, { lang });
     const s = g.getState();
-    assert.ok(s.status.en.includes('Room 2/22') && s.status.en.includes('Around the Bend'));
-    assert.ok(s.status.zh.includes('房间 2/22') && s.status.zh.includes('绕过拐角'));
+    assert.ok(s.status.en.includes('Room 2/32') && s.status.en.includes('Around the Bend'));
+    assert.ok(s.status.zh.includes('房间 2/32') && s.status.zh.includes('绕过拐角'));
   }
   const { g } = start(2);
   const d = driver(g);
@@ -864,6 +898,7 @@ test('F1: the marker routes around the parked echo instead of through it (room 5
 // --- Final-review fixes ---
 
 const MASTERY_FIRST = 15;
+const MASTERY_LAST = 22;
 const COMBINATION = [8, 14];
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
@@ -921,7 +956,7 @@ test('mastery rooms 15-22 cap the recording and keep door windows tight, rooms 1
       solveLevel(level, driver(start(level).g), takes);
       return Math.max(...takes) / LEVELS[level - 1].cap;
     });
-  const mastery = roomsIn(MASTERY_FIRST, ROOM_COUNT);
+  const mastery = roomsIn(MASTERY_FIRST, MASTERY_LAST);
   const masteryFill = fill(mastery);
   const comboFill = fill(roomsIn(...COMBINATION));
   assert.ok(Math.max(...masteryFill) < 1, 'the authored solutions fit the caps');
@@ -1106,4 +1141,139 @@ test('the idle timeline segment, the replaying playhead and the locked rooms dif
 test('the description is accurate about Z with a single room unlocked', () => {
   assert.match(meta.description.en, /until then it restarts the room/);
   assert.match(meta.description.zh, /在此之前则重新开始本间/);
+});
+
+const tileAt = (a) => [Math.floor(a.x / T), Math.floor((a.y - TOP) / T)];
+
+test('a veil stops the player but not the echo, and the recording previews the echo past it', () => {
+  const { g } = start(23);
+  const d = driver(g);
+  const leg = LEVELS[22].legs[0];
+  const [plate] = leg.route;
+  const [edge] = leg.veil;
+  assert.ok(d.st().veils.length >= 2, 'the room has a veil');
+  d.press('Space');
+  d.walkTo(edge);
+  d.step(['ArrowDown'], [], 90);
+  const s = d.st();
+  assert.deepEqual(tileAt(s.player), edge, 'the veil holds the player at its edge');
+  assert.deepEqual(tileAt(s.shadow), plate, 'the preview walked on to the plate');
+  assert.equal(s.prompt.en, 'Press Space to stop recording');
+  d.press('Space');
+  assert.equal(d.st().saved.ok, true);
+  assert.equal(d.st().shadow, null, 'no preview outside a recording');
+  d.press('KeyX');
+  d.until((st) => st.echo && !st.echo.playing);
+  assert.deepEqual(tileAt(d.st().echo), plate, 'the echo walked through the veil');
+  assert.equal(doorOf(d.st(), 'A').open, true);
+  d.walkTo(LEVELS[22].exit);
+  assert.equal(d.st().room, 24);
+});
+
+test('prompts lead up to the veil, then say to keep pushing, with the marker on the plate', () => {
+  const { g } = start(24);
+  const d = driver(g);
+  const leg = LEVELS[23].legs[0];
+  d.press('Space');
+  d.step([], [], 40);
+  assert.equal(d.st().prompt.en, 'Walk up to the veil marker (Arrows)');
+  assert.match(d.st().prompt.zh, /薄幕/);
+  assert.deepEqual(
+    [d.st().hint.goal.x, d.st().hint.goal.y],
+    [px(leg.veil[0][0]), py(leg.veil[0][1])],
+  );
+  d.walkTo(leg.veil[0]);
+  d.step([], [], 40);
+  const s = d.st();
+  assert.equal(s.prompt.en, 'Keep pushing into the veil (Arrows)');
+  assert.deepEqual([s.hint.x, s.hint.y], [px(leg.route[0][0]), py(leg.route[0][1])]);
+});
+
+test('stopping before the echo preview reaches the veil plate is flagged as a miss', () => {
+  const { g } = start(23);
+  const d = driver(g);
+  const leg = LEVELS[22].legs[0];
+  d.press('Space');
+  d.walkTo(leg.veil[0]);
+  d.step(['ArrowDown'], [], 20);
+  d.press('Space');
+  assert.equal(d.st().saved.ok, false);
+  d.step([], [], 40);
+  assert.equal(d.st().prompt.en, 'Missed the plate: press Z to clear it');
+});
+
+test('rooms 23-32 add veils one idea at a time and end on a tight finale', () => {
+  const veiled = LEVELS.map((l) => l.legs.some((leg) => leg.veil));
+  assert.deepEqual(
+    veiled
+      .map((v, i) => [i + 1, v])
+      .filter(([, v]) => v)
+      .map(([n]) => n),
+    roomsIn(23, 32),
+  );
+  for (const level of roomsIn(1, 22)) assert.equal(start(level).g.getState().veils.length, 0);
+  assert.deepEqual(
+    LEVELS.slice(22, 25).map((l) => l.legs.length),
+    [1, 1, 1],
+    'the first veil rooms are a single recording',
+  );
+  assert.equal(LEVELS[31].legs.length, 3, 'the finale needs three recordings');
+  // The finale mixes a veil, a pair door and a timed door.
+  const finale = start(32).g.getState();
+  assert.ok(finale.doors.some((x) => x.needs.length === 2));
+  assert.ok(finale.doors.some((x) => x.needs.length === 1 && x.hold > 0));
+  for (const level of roomsIn(30, 32)) {
+    assert.ok(LEVELS[level - 1].cap <= 8, `room ${level} caps the recording`);
+    assert.ok(Math.min(...windowSlacks(level)) >= 0.9, `room ${level} windows stay crossable`);
+  }
+  // A plate behind a veil can never be reached on foot, even with every door open: only an echo
+  // gets there, so a player cannot stand on it and record an echo in place.
+  for (const level of roomsIn(23, 32)) {
+    const s = start(level).g.getState();
+    const solid = { ...s, walls: [...s.walls, ...s.veils] };
+    for (const leg of LEVELS[level - 1].legs.filter((l) => l.veil)) {
+      const perch = leg.route.at(-1);
+      assert.equal(walkSeconds(solid, LEVELS[level - 1].start, perch), Infinity, `room ${level}`);
+      assert.ok(walkSeconds(s, leg.veil[0], perch) < 3, `room ${level}: the echo's way is short`);
+    }
+  }
+  const takes = [];
+  solveLevel(27, driver(start(27).g), takes);
+  assert.ok(takes[0] < LEVELS[26].cap, 'the sealed alcove fits its short cap');
+});
+
+test('old saves keep working: a finished 22-room save opens room 22, the last room stores 33', () => {
+  const old = start(22).g.getState();
+  assert.equal(old.room, 22);
+  const h = harness();
+  h.env.progress = { unlocked: () => 22, unlock() {} };
+  assert.equal(createGame(h.env).getState().menu.sel, 22);
+  const { g, saved } = start(32);
+  solveLevel(32, driver(g));
+  assert.deepEqual(saved, [33], 'one past the catalog, so a later expansion opens its first room');
+  const done = harness();
+  done.env.progress = { unlocked: () => 33, unlock() {} };
+  assert.equal(createGame(done.env).getState().menu.sel, 32);
+});
+
+test('re-recording over a parked echo still previews and replays through the veil', () => {
+  const { g } = start(23);
+  const d = driver(g);
+  const leg = LEVELS[22].legs[0];
+  solveLeg(d, 23, 0);
+  assert.equal(d.st().room, 24, 'room 23 cleared');
+  const again = driver(start(23).g);
+  again.press('Space');
+  again.walkTo(leg.veil[0]);
+  again.push(leg.route[0]);
+  again.press('Space');
+  again.press('KeyX');
+  again.until((st) => st.echo && !st.echo.playing);
+  // Record again without Z: the old echo sits on the plate, yet the new preview reaches it.
+  again.walkTo(LEVELS[22].start);
+  again.press('Space');
+  again.walkTo(leg.veil[0]);
+  again.push(leg.route[0]);
+  again.press('Space');
+  assert.equal(again.st().saved.ok, true);
 });

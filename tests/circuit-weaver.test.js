@@ -25,13 +25,20 @@ import {
   layoutOf,
   menuLayout,
   goalAdvice,
+  pressTile,
+  pressesTo,
+  linkPeriod,
+  GEARS,
 } from '../src/games/circuit-weaver.js';
+import { GEAR_COLOR } from '../src/games/circuit-weaver-draw.js';
+import { BOARD_ROWS } from '../src/games/circuit-weaver-boards.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 // Optimal rotation count of every board, measured with the exhaustive solver. A board whose
 // layout changes must update this table on purpose.
 const OPTIMAL = [
-  1, 4, 11, 8, 9, 9, 11, 12, 10, 14, 16, 10, 13, 12, 14, 13, 22, 18, 17, 24, 18, 30, 22, 33,
+  1, 4, 11, 8, 9, 9, 11, 12, 10, 14, 16, 10, 13, 12, 14, 13, 22, 18, 17, 24, 18, 30, 22, 33, 13, 15,
+  17, 15, 19, 21, 22, 22, 26, 29,
 ];
 const N = 1;
 const E = 2;
@@ -72,12 +79,14 @@ function goTo(g, c, r) {
 }
 
 // Turns tiles until every rotation equals `target` (clockwise presses only).
+// Presses each tile (or gear) the number of times that brings it to `target`.
 function driveTo(g, target) {
   const st = g.getState();
+  const b = BOARDS[st.level - 1];
   st.tiles.forEach((tile, i) => {
-    const period = TILE_TYPES[tile.type].period;
-    const times = (target[i] - tile.rot + period) % period;
-    if (!times || tile.locked || period === 1) return;
+    if (tile.locked || TILE_TYPES[tile.type].period === 1) return;
+    const times = pressesTo(b, rotsOf(g), target, i);
+    if (times <= 0) return;
     goTo(g, i % st.cols, Math.floor(i / st.cols));
     for (let k = 0; k < times; k++) tap(g, 'Space');
   });
@@ -164,6 +173,154 @@ test('parseBoard rejects bad boards and reads every token', () => {
   assert.equal(b.sealed, true);
   assert.equal(board(['S3E K3W'], { sealed: false }).sealed, false);
   assert.equal(board(['S3E K3W'], { budget: 4 }).budget, 4);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Gears
+// ---------------------------------------------------------------------------------------------
+test('gears: a letter puts tiles on one gear; a lone gear, a locked gear and a bad letter are refused', () => {
+  const b = board(['S3E L1a I0 L2a K3W', 'I0b . T1b . .']);
+  assert.deepEqual(GEARS, ['a', 'b', 'c', 'd']);
+  assert.equal(b.cells[1].gear, 'a');
+  assert.equal(b.cells[2].gear, undefined);
+  assert.deepEqual([...b.links[1]], [1, 3]);
+  assert.deepEqual([...b.links[3]], [1, 3]);
+  assert.deepEqual([...b.links[2]], [2]);
+  assert.deepEqual([...b.links[5]], [5, 7]);
+  assert.equal(linkPeriod(b, 1), 4);
+  assert.equal(linkPeriod(b, 5), 4, 'a straight on a gear with a tee follows the longer period');
+  assert.throws(() => board(['S3E L1a I0 K3W']), /gear a has one tile/);
+  assert.throws(() => board(['S3E L1!a L1a K3W']), /bad token/);
+  assert.throws(() => board(['S3E L1e L1e K3W']), /bad token/);
+});
+
+test('gears: one press turns every tile on the gear a quarter, and presses count to a target', () => {
+  const b = board(['S3E L1a I0 L2a K3W', 'I0b . T1b . .']);
+  const once = pressTile(b, b.start, 1);
+  assert.deepEqual(
+    [once[1], once[2], once[3], once[5], once[7]],
+    [2, 0, 3, 0, 1],
+    'both corners on gear a turned; the plain straight did not',
+  );
+  const twice = pressTile(b, pressTile(b, b.start, 5), 7);
+  assert.deepEqual([twice[5], twice[7]], [0, 3], 'the straight wraps at 2 while the tee goes on');
+  assert.equal(pressesTo(b, b.start, twice, 5), 2);
+  assert.equal(pressesTo(b, b.start, once, 3), 1);
+  const bad = b.start.slice();
+  bad[1] = 2;
+  assert.equal(pressesTo(b, b.start, bad, 1), -1, 'no count turns one corner without its twin');
+});
+
+test('gears: the solver turns a gear as one, and matches brute force over press counts', () => {
+  // The two outer straights share a gear, so one press lines up both; the middle one turns alone.
+  const b = board(['S3E I0a I0 I0a K3W', 'L1b . . L2b .']);
+  const brute = () => {
+    const tiles = b.cells.map((c, i) => i).filter((i) => TILE_TYPES[b.cells[i].type].period > 1);
+    const firsts = tiles.filter((i) => b.links[i][0] === i);
+    let best = Infinity;
+    const walk = (k, rots, cost) => {
+      if (k === firsts.length) {
+        if (analyze(b, rots).solved) best = Math.min(best, cost);
+        return;
+      }
+      let r = rots;
+      for (let p = 0; p < linkPeriod(b, firsts[k]); p++) {
+        walk(k + 1, r, cost + p);
+        r = pressTile(b, r, firsts[k]);
+      }
+    };
+    walk(0, b.start, 0);
+    return best;
+  };
+  const plan = solve(b, b.start);
+  assert.ok(plan);
+  assert.equal(plan.cost, brute());
+  assert.equal(analyze(b, plan.target).solved, true);
+  assert.ok(b.links[1].every((j) => pressesTo(b, b.start, plan.target, j) >= 0));
+});
+
+test('gears: in play one press turns the whole gear, costs one turn, and undo puts both back', () => {
+  const level = BOARDS.findIndex((b) => b.cells.some((c) => c.gear)) + 1;
+  assert.ok(level > 0);
+  const { g } = begin(level);
+  const b = BOARDS[level - 1];
+  const i = b.cells.findIndex((c) => c.gear);
+  const twin = b.links[i].find((j) => j !== i);
+  goTo(g, i % b.cols, Math.floor(i / b.cols));
+  const before = rotsOf(g);
+  const moves = g.getState().moves;
+  tap(g, 'Space');
+  const after = rotsOf(g);
+  assert.deepEqual(after, pressTile(b, before, i));
+  assert.notEqual(after[twin], before[twin]);
+  assert.equal(g.getState().moves, moves + 1);
+  assert.equal(g.getState().tiles[i].gear, b.cells[i].gear);
+  tap(g, 'KeyZ');
+  assert.deepEqual(rotsOf(g), before);
+});
+
+test('gears: hints name the press count of the whole gear', () => {
+  for (const b of BOARDS.filter((x) => x.cells.some((c) => c.gear))) {
+    const plan = solve(b, b.start);
+    const advice = adviceFor(b, b.start, { c: 0, r: 0 }, null, false, plan);
+    const i = advice.hint.r * b.cols + advice.hint.c;
+    assert.equal(advice.hint.count, pressesTo(b, b.start, plan.target, i), b.name.en);
+  }
+});
+
+test('gears decide the answer: on every gear board the cheapest wiring without gears is out of reach', () => {
+  const geared = BOARDS.filter((b) => b.cells.some((c) => c.gear));
+  assert.equal(geared.length, 10);
+  for (const b of geared) {
+    const free = parseBoard({
+      name: [b.name.en, b.name.zh],
+      tip: [b.tip.en, b.tip.zh],
+      rows: BOARD_ROWS[BOARDS.indexOf(b)].map((row) => row.replace(/([ILT]\d)[a-d]/g, '$1')),
+      sealed: b.sealed,
+    });
+    const loose = solve(free, free.start);
+    const plan = solve(b, b.start);
+    assert.ok(loose && plan);
+    assert.ok(
+      b.cells.some((c, i) => c.gear && pressesTo(b, b.start, loose.target, i) < 0),
+      `${b.name.en}: the gear-free answer is still reachable`,
+    );
+  }
+});
+
+test('gears are drawn: a cog in the gear colour, and a frame round the twins of the tile under the cursor', () => {
+  const level = BOARDS.findIndex((b) => b.cells.some((c) => c.gear)) + 1;
+  const { g } = begin(level);
+  const b = BOARDS[level - 1];
+  const i = b.cells.findIndex((c) => c.gear);
+  const color = GEAR_COLOR[b.cells[i].gear];
+  const painted = () => {
+    let hits = 0;
+    let style = '';
+    const base = mockContext();
+    const ctx = new Proxy(base, {
+      get: (t, p) =>
+        p === 'fillRect'
+          ? () => {
+              if (style === color) hits++;
+            }
+          : t[p],
+      set: (t, p, v) => {
+        if (p === 'fillStyle') style = v;
+        t[p] = v;
+        return true;
+      },
+    });
+    g.draw(ctx);
+    return hits;
+  };
+  const away = b.cells.findIndex((c) => !c.gear);
+  goTo(g, away % b.cols, Math.floor(away / b.cols));
+  const cogs = painted();
+  goTo(g, i % b.cols, Math.floor(i / b.cols));
+  const framed = painted();
+  assert.ok(cogs >= 2 * 5, 'each tile on the gear shows a cog');
+  assert.ok(framed > cogs, 'the twin gets a frame while its partner is under the cursor');
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -727,7 +884,7 @@ test('clearing the last board wins once and freezes the game', () => {
   assert.equal(h.ends[0].won, true);
   assert.equal(h.ends[0].score, st.score);
   assert.ok(h.ends[0].message.length > 0);
-  assert.deepEqual(unlocks, [BOARD_COUNT]);
+  assert.deepEqual(unlocks, [BOARD_COUNT + 1], 'a finished run stores one past the last board');
   const rot = rotsOf(g);
   tap(g, 'Space');
   wait(g, 2);
@@ -1096,7 +1253,7 @@ test('the undo stack keeps the latest 200 turns', () => {
 });
 
 test('saved progress beyond the last board is clamped to it; junk falls back to board 1', () => {
-  for (const value of [Infinity, 1e9, 24.9]) {
+  for (const value of [Infinity, 1e9, BOARD_COUNT + 0.9]) {
     const h = harness();
     h.env.progress = { unlocked: () => value, unlock() {} };
     const st = createGame(h.env).getState();
@@ -1194,21 +1351,26 @@ function wiringCosts(b) {
   });
   const rots = b.start.slice();
   const costs = [];
+  // A tile on a gear is decided with every tile on that gear: they all turn by the same presses.
   const visit = (i, cost) => {
-    const info = TILE_TYPES[b.cells[i].type];
-    const was = mask[i];
-    known[i] = 1;
-    for (let p = 0; p < info.period; p++) {
-      const rot = (b.start[i] + p) % info.period;
-      mask[i] = rotateMask(info.base, rot);
-      rots[i] = rot;
+    const group = b.links[i];
+    const was = group.map((j) => mask[j]);
+    for (const j of group) known[j] = 1;
+    for (let p = 0; p < linkPeriod(b, i); p++) {
+      for (const j of group) {
+        const info = TILE_TYPES[b.cells[j].type];
+        rots[j] = (b.start[j] + p) % info.period;
+        mask[j] = rotateMask(info.base, rots[j]);
+      }
       const next = probe(b, mask, known);
       if (next >= 0) visit(next, cost + p);
       else if (next === -1 && analyze(b, rots).solved) costs.push(cost + p);
     }
-    known[i] = 0;
-    mask[i] = was;
-    rots[i] = b.start[i];
+    group.forEach((j, k) => {
+      known[j] = 0;
+      mask[j] = was[k];
+      rots[j] = b.start[j];
+    });
   };
   const first = probe(b, mask, known);
   if (first >= 0) visit(first, 0);

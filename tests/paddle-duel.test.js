@@ -7,6 +7,11 @@ import {
   paddleOutline,
   paddleContact,
   drawPaddle,
+  cpuTier,
+  CPU_TIERS,
+  TARGET,
+  HEAT,
+  heatSpeed,
 } from '../src/games/paddle-duel.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 test('Paddle player movement is clamped and solo opponent tracks ball', () => {
@@ -496,4 +501,137 @@ test('Paddle draws every let and replay notice in both languages', () => {
       assert.doesNotThrow(() => drawPaddle(ctx, s, env));
     }
   }
+});
+
+// Expansion: CPU tiers, rally heat, ion targets and feedback.
+function delayedMatch(seed, delay, player) {
+  const { env, ends } = harness({ seed });
+  const game = createGame(env),
+    seen = [];
+  for (let f = 0; f < 60 * 400 && game.getState().phase === 'playing'; f++) {
+    const s = game.getState();
+    seen.push(s);
+    const view = seen[Math.max(0, seen.length - 1 - Math.round(delay * 60))];
+    game.update(1 / 60, input(player(s, view), s.serve > 0 ? ['Space'] : []));
+  }
+  return { s: game.getState(), ends };
+}
+const predictor = (s, view) => returnControls({ ...s, ball: view.ball });
+function tracker(s, view) {
+  const target = view.ball.y - 28;
+  return s.left.y < target - 4 ? ['KeyS'] : s.left.y > target + 4 ? ['KeyW'] : [];
+}
+test('Paddle CPU climbs four tiers with the match and a step sooner when the player leads', () => {
+  assert.equal(CPU_TIERS, 4);
+  assert.equal(cpuTier([0, 0]), 1);
+  assert.equal(cpuTier([2, 2]), 2);
+  assert.equal(cpuTier([3, 0]), 2, 'a three-point lead brings the next tier forward');
+  assert.equal(cpuTier([5, 3]), 3);
+  assert.equal(cpuTier([6, 3]), 4);
+  assert.equal(cpuTier([10, 10]), 4);
+  const { env } = harness();
+  const s = createPaddleState(env);
+  s.points = [6, 3];
+  stepPaddle(s, 1 / 60, input(), env);
+  assert.equal(s.aiTier, 4);
+  const text = [];
+  const ctx = mockContext();
+  ctx.fillText = (t) => text.push(t);
+  drawPaddle(ctx, s, env);
+  assert.ok(text.includes('CPU 4'));
+});
+test('Paddle a predicting player beats the CPU, while a plain ball-follower is an even match', () => {
+  let followerWins = 0,
+    cpuPoints = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const skilled = delayedMatch(seed, 0.2, predictor);
+    assert.equal(skilled.s.phase, 'won', `seed ${seed}`);
+    assert.equal(skilled.ends.length, 1);
+    cpuPoints += skilled.s.points[1];
+    const follower = delayedMatch(seed, 0.2, tracker);
+    assert.notEqual(follower.s.phase, 'playing', `seed ${seed} follower match ends`);
+    followerWins += Number(follower.s.phase === 'won');
+  }
+  assert.ok(cpuPoints >= 3, 'the CPU takes points even from a skilled player');
+  assert.ok(followerWins >= 1 && followerWins <= 5, `follower won ${followerWins} of 6`);
+});
+test('Paddle rally heat speeds up long rallies with accounted work and spares early returns', () => {
+  assert.equal(heatSpeed(HEAT.start), 0);
+  assert.ok(heatSpeed(HEAT.start + 1) > 220);
+  assert.equal(heatSpeed(200), HEAT.max);
+  const { env } = harness({ mode: 2 });
+  const s = createPaddleState(env);
+  s.serve = 0;
+  s.rally = HEAT.start + 4;
+  s.ball = { x: 52, y: s.left.y + 28, vx: -210, vy: 0, spin: 0 };
+  const before = 0.5 * 210 ** 2;
+  stepPaddle(s, 1 / 60, input(), env);
+  const speed = Math.hypot(s.ball.vx, s.ball.vy),
+    after = 0.5 * speed ** 2 + 6.25 * s.ball.spin ** 2;
+  assert.ok(s.ball.vx > 0 && speed >= heatSpeed(s.rally) - 1e-9);
+  assert.ok(Math.abs(after - before - s.heatWork - s.motorWork + s.dissipated) < 1e-6);
+  const calm = createPaddleState(env);
+  calm.serve = 0;
+  calm.ball = { x: 52, y: calm.left.y + 28, vx: -210, vy: 0, spin: 0 };
+  calm.rally = HEAT.start - 1;
+  stepPaddle(calm, 1 / 60, input(), env);
+  assert.ok(calm.ball.vx > 0 && calm.rally === HEAT.start);
+  assert.equal(calm.heatWork, 0);
+});
+test('Paddle ion targets light in long solo rallies, pay out on the player return only', () => {
+  const { env } = harness({ seed: 4 });
+  const s = createPaddleState(env);
+  s.serve = 0;
+  s.rally = TARGET.rally;
+  s.targetCooldown = 0;
+  s.ball = { x: 300, y: 160, vx: -200, vy: 0, spin: 0 };
+  stepPaddle(s, 1 / 60, input(), env);
+  assert.equal(s.targets.length, 1);
+  const t = s.targets[0];
+  assert.ok(t.x >= 290 && t.x <= 400 && t.y >= 70 && t.y <= 250, 'in the CPU half');
+  // The CPU's return passing through scores nothing.
+  s.ball = { x: t.x, y: t.y, vx: -200, vy: 0, spin: 0 };
+  stepPaddle(s, 1 / 240, input(), env);
+  assert.equal(s.targetsHit, 0);
+  const score = s.score;
+  s.ball = { x: t.x - 6, y: t.y, vx: 240, vy: 30, spin: 0 };
+  stepPaddle(s, 1 / 60, input(), env);
+  assert.equal(s.targetsHit, 1);
+  assert.equal(s.score - score, TARGET.base + TARGET.perHit * s.rally);
+  assert.deepEqual([s.ball.vx, s.ball.vy], [240, 30], 'targets never touch the ball');
+  assert.equal(s.targets.length, 0);
+  assert.ok(s.popups.some((p) => /ION/.test(p.en) && /离子靶/.test(p.zh)));
+  // An ignored target fades out, and a point clears any target.
+  s.targetCooldown = 0;
+  s.ball = { x: 300, y: 160, vx: -200, vy: 0, spin: 0 };
+  stepPaddle(s, 1 / 60, input(), env);
+  assert.equal(s.targets.length, 1);
+  s.targets[0].life = 0.01;
+  stepPaddle(s, 1 / 60, input(), env);
+  assert.equal(s.targets.length, 0);
+  const duel = createPaddleState(harness({ mode: 2 }).env);
+  duel.serve = 0;
+  duel.rally = 9;
+  duel.targetCooldown = 0;
+  duel.ball = { x: 300, y: 160, vx: -200, vy: 0, spin: 0 };
+  stepPaddle(duel, 1 / 60, input(), harness({ mode: 2 }).env);
+  assert.equal(duel.targets.length, 0, 'local duels stay pure');
+});
+test('Paddle feedback stays bounded, JSON-safe and drawable through a long seeded match', () => {
+  const { s } = delayedMatch(3, 0.15, predictor);
+  const { env } = harness({ seed: 3 });
+  const game = createGame(env);
+  let sparks = 0,
+    popups = 0;
+  for (let f = 0; f < 60 * 90 && game.getState().phase === 'playing'; f++) {
+    const now = game.getState();
+    sparks = Math.max(sparks, now.sparks.length);
+    popups = Math.max(popups, now.popups.length);
+    game.update(1 / 60, input(returnControls(now), now.serve > 0 ? ['Space'] : []));
+    if (f % 30 === 0) game.draw(mockContext());
+  }
+  assert.ok(sparks > 0 && sparks <= 48);
+  assert.ok(popups <= 6);
+  assert.deepEqual(JSON.parse(JSON.stringify(game.getState())).points, game.getState().points);
+  assert.ok(s.bestRally >= 10, 'heated rallies still allow long exchanges');
 });

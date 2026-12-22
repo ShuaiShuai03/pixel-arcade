@@ -57,7 +57,7 @@ function bot(g, hz, delay, { onNotice = () => {}, stopAtClear = true, maxActions
 }
 
 test('every field has a distinct data-driven definition and a fitting bilingual tip', () => {
-  assert.equal(LEVEL_COUNT, 20);
+  assert.equal(LEVEL_COUNT, 30);
   assert.ok(Object.isFrozen(LEVELS) && LEVELS.every((l) => Object.isFrozen(l)));
   const signatures = new Set();
   for (let n = 1; n <= LEVEL_COUNT; n++) {
@@ -73,6 +73,7 @@ test('every field has a distinct data-driven definition and a fitting bilingual 
         level.sectors,
         level.hints,
         level.flagLimit,
+        level.cross,
       ]),
     );
     assert.ok(noticeFits(en, 'en') && noticeFits(zh, 'zh'), `tip ${n} fits`);
@@ -86,7 +87,7 @@ test('every field has a distinct data-driven definition and a fitting bilingual 
   }
   assert.equal(signatures.size, LEVEL_COUNT);
   const mines = LEVELS.map((l) => l.mines);
-  assert.ok(mines[19] > mines[0] * 4);
+  assert.ok(mines[LEVEL_COUNT - 1] > mines[0] * 4);
 });
 
 test('the first tap is always safe and every field is solved by pure logic', () => {
@@ -134,7 +135,7 @@ test('the whole campaign is winnable in both languages with exactly one end', ()
     assert.equal(h.ends[0].won, true);
     assert.equal(
       h.ends[0].message,
-      lang === 'en' ? 'All 20 survey fields mapped!' : '20处勘探地全部探明！',
+      lang === 'en' ? 'All 30 survey fields mapped!' : '30处勘探地全部探明！',
     );
     const frozen = JSON.stringify(g.getState());
     for (const k of ['Enter', 'Space', 'KeyF', 'KeyX', 'KeyH', 'ArrowLeft']) frame(g, 60, [k]);
@@ -251,7 +252,7 @@ test('hostile pointer values never reveal, crash or move the cursor off the fiel
 
 test('broken or junk progress stores clamp and never stop the game', () => {
   const junk = [NaN, -5, 0, 999, '7', null, undefined, Infinity, 2.9, {}];
-  const expected = [1, 1, 1, 20, 7, 1, 1, 1, 2, 1];
+  const expected = [1, 1, 1, 30, 7, 1, 1, 1, 2, 1];
   junk.forEach((value, n) => {
     const g = createGame({ ...harness().env, progress: { unlocked: () => value, unlock() {} } });
     assert.equal(g.getState().unlocked, expected[n], String(value));
@@ -317,4 +318,32 @@ test('public state never leaks hidden mines or numbers while a field is live', (
   assert.deepEqual(s.mines, []);
   assert.ok(s.numbers.every((v, i) => (s.revealed[i] ? Number.isInteger(v) : v === null)));
   assert.equal('field' in s, false);
+});
+
+test('cross sensors arrive on field 21, are taught there and grow denser toward the summit', () => {
+  const crossed = LEVELS.map((l, i) => (l.cross ? i + 1 : 0)).filter(Boolean);
+  assert.deepEqual(crossed, [21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
+  assert.match(LEVELS[20].teach.en, /2 tiles straight out/);
+  assert.match(LEVELS[20].teach.zh, /上下左右各2格/);
+  for (const n of crossed) {
+    const { en, zh } = open(n).g.getState().notice;
+    assert.ok(en.includes('cross sensors') && zh.includes('十字探头'), `field ${n} names crosses`);
+    const plan = planOf(n);
+    assert.ok(plan.cross.some(Boolean) && plan.cross.every((c, i) => !c || plan.mask[i]));
+  }
+  const density = (n) =>
+    planOf(n).cross.filter(Boolean).length / planOf(n).mask.filter(Boolean).length;
+  assert.ok(density(21) < density(22) && density(22) < density(30));
+  const finale = LEVELS[LEVEL_COUNT - 1];
+  assert.ok(finale.cross && finale.sectors && finale.hints && finale.flagLimit && !finale.probes);
+  assert.ok(LEVELS.slice(0, 20).every((l) => !l.cross));
+});
+
+test('an old save at field 20 still opens there, and clearing it unlocks field 21', () => {
+  const unlocks = [],
+    { g } = open(20, { progress: store(20, unlocks) });
+  assert.equal(g.getState().level, 20);
+  assert.ok(cleared(bot(g, 60, 0.25)));
+  assert.deepEqual(unlocks, [21]);
+  assert.equal(g.getState().unlocked, 21);
 });

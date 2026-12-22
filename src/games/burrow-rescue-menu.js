@@ -3,7 +3,7 @@ import { background, clamp, drawPixelText as text } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './burrow-rescue-levels.js';
 
 export const MENU_COLUMNS = 6;
-const CELL = { w: 70, h: 36, gap: 6, x: 15, y: 30 };
+const CELL = { w: 70, h: 32, gap: 4, x: 15, y: 28 };
 const TIP_WIDTH = 440;
 const TIP_SIZE = 12;
 
@@ -77,12 +77,12 @@ export function drawMenu(ctx, menu, env) {
     ctx.fillRect(q.x, q.y, q.w, q.h);
     text(ctx, String(n), q.x + q.w / 2, q.y + 3, open ? '#ffe36a' : '#6a7688', 14, 'center');
     const label = cleared ? env.t('CLEARED', '已通关') : open ? '' : env.t('LOCKED', '未解锁');
-    text(ctx, label, q.x + q.w / 2, q.y + 21, cleared ? '#9fd88a' : '#9aa4b2', 11, 'center');
+    text(ctx, label, q.x + q.w / 2, q.y + 19, cleared ? '#9fd88a' : '#9aa4b2', 11, 'center');
   }
   const spec = LEVELS[clamp(menu.cursor, 1, LEVEL_COUNT) - 1];
-  text(ctx, env.t(spec.name.en, spec.name.zh), 240, 224, '#ffe36a', 14, 'center');
+  text(ctx, env.t(spec.name.en, spec.name.zh), 240, 212, '#ffe36a', 14, 'center');
   wrapText(env.t(spec.tip.en, spec.tip.zh), TIP_SIZE, TIP_WIDTH).forEach((row, i) =>
-    text(ctx, row, 240, 246 + i * 16, '#e8e8e8', TIP_SIZE, 'center'),
+    text(ctx, row, 240, 232 + i * 16, '#e8e8e8', TIP_SIZE, 'center'),
   );
   text(
     ctx,

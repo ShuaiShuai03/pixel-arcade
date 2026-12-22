@@ -575,7 +575,7 @@ test('standing in a cracking span: warning first, prompt names X, damage only wh
   assert.deepEqual([w.r, w.c0, w.c1], [3, 5, 8]);
   assert.match(s.prompt.en, /^Cracks! X: brace here \(\ds\)$/);
   assert.match(s.prompt.zh, /裂缝/);
-  assert.match(s.status.en, /^Level 5\/20 · Miners 0\/2 · Oxygen \d+ · Cracks!/);
+  assert.match(s.status.en, /^Level 5\/30 · Miners 0\/2 · Oxygen \d+ · Cracks!/);
   assert.equal(s.lives, 3);
   const t0 = s.time - w.elapsed;
   let damageTime = null;
@@ -968,8 +968,8 @@ test('status is a bilingual string with sector, miners, oxygen and a short promp
     const s = g.getState();
     assert.equal(typeof s.status.en, 'string');
     assert.equal(typeof s.status.zh, 'string');
-    assert.match(s.status.en, /^Level 5\/20 · Miners 0\/2 · Oxygen 100 · /);
-    assert.match(s.status.zh, /^关卡 5\/20 · 矿工 0\/2 · 氧气 100 · /);
+    assert.match(s.status.en, /^Level 5\/30 · Miners 0\/2 · Oxygen 100 · /);
+    assert.match(s.status.zh, /^关卡 5\/30 · 矿工 0\/2 · 氧气 100 · /);
     assert.ok(s.prompt.en.length <= 40 && s.prompt.zh.length <= 24);
     const { ctx, calls } = recordingContext();
     g.draw(ctx);

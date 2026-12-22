@@ -28,4 +28,8 @@ export const TXT = Object.freeze({
   leash: ['cable taut: move closer', '电缆绷紧：靠近一些'],
   aside: ['step aside for your partner', '让开，给搭档让路'],
   pocket: ['rest in the safe gap', '停在安全间隙里'],
+  toFlap: ['walk to the one-way flap', '走到单向门前'],
+  flap: ['pass the flap along its arrow', '顺着箭头穿过单向门'],
+  airlock: ['pass the flap, wait for the dark', '过单向门，等电条熄灭'],
+  follow: ['follow your partner', '跟上搭档'],
 });

@@ -75,7 +75,9 @@ export const PLAN_GLIDE = 8.5,
   PATH_AIM = 60,
   PATH_SLOPE = 10,
   TERRAIN_MARGIN = 30,
-  DIVE_CLEARANCE = 70;
+  DIVE_CLEARANCE = 70,
+  SINK_MARGIN = 30,
+  AVOID_HEADING = 0.45;
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const smooth = (t) => {
   const u = clamp(t, 0, 1);
@@ -110,6 +112,10 @@ export function windAt(c, x, z, h) {
   for (const t of c.thermals) {
     const r2 = ((x - t.x) / t.rx) ** 2 + ((z - t.z) / t.rz) ** 2;
     if (r2 < 1 && h < t.top) w.h += t.w * (1 - r2 * r2) * clamp((t.top - h) / 40, 0, 1);
+  }
+  for (const k of c.sinks) {
+    const r2 = ((x - k.x) / k.rx) ** 2 + ((z - k.z) / k.rz) ** 2;
+    if (r2 < 1) w.h += k.w * (1 - r2 * r2);
   }
   return w;
 }

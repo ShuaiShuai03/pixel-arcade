@@ -9,7 +9,16 @@ import {
   sweepVehicles,
   resolveVehicleImpact,
   meta,
+  medalFor,
+  MEDALS,
 } from '../src/games/pixel-rally.js';
+import {
+  draftFactor,
+  chainPass,
+  goldPace,
+  COMBO,
+  SLIPSTREAM,
+} from '../src/games/pixel-rally-feel.js';
 import { harness, input, mockContext } from './harness.js';
 
 const vehicle = (extra = {}) => ({
@@ -240,11 +249,14 @@ for (const hz of [30, 60, 120])
         final.score,
         Math.floor(Math.min(final.distance, final.target)) +
           final.collected * 75 +
-          final.overtakes * 100 +
+          final.passBonus +
           final.checkpoint * 150 +
           final.health * 150 +
-          Math.ceil(final.time) * 10,
+          Math.ceil(final.time) * 10 +
+          (final.medal?.bonus ?? 0),
       );
+      assert.ok(final.passBonus >= final.overtakes * 100, 'every clean pass pays at least 100');
+      assert.deepEqual(final.medal, medalFor(final.elapsed));
       run(g, 2, ['ArrowUp', 'ArrowRight']);
       assert.deepEqual(g.getState(), final);
     });
@@ -642,3 +654,168 @@ for (const distance of [170, 620, 1260, 1720, 2340, 2970])
       assert.ok(rejoined);
       assert.ok(s.distance > distance + 15);
     });
+
+// Expansion: slipstream, pass combos, medals and race feedback.
+function cruising(withLeader) {
+  const s = createRallyState(),
+    { env } = harness({ seed: 3 });
+  s.player.z = 20;
+  s.player.vz = 30;
+  s.nextSpawn = 1e9;
+  s.nextCoin = 1e9;
+  if (withLeader)
+    s.traffic = [
+      {
+        ...s.player,
+        id: 99,
+        z: 20 + 4.6 + 6,
+        vz: 30,
+        lane: 0,
+        laneSlot: 0,
+        targetSpeed: 30,
+        kind: 'hatch',
+        color: 0,
+        touched: false,
+        passed: false,
+      },
+    ];
+  return { s, env };
+}
+test('rally: slipstream is a drag cut that only works tucked in behind a car', () => {
+  const p = { x: 0, z: 0, length: 4.6 },
+    car = (z, x = 0) => ({ x, z, length: 4.6 });
+  assert.equal(draftFactor(p, []), 0);
+  assert.equal(draftFactor(p, [car(4.6 + SLIPSTREAM.near)]), 1);
+  assert.equal(draftFactor(p, [car(4.6 + 1)]), 1, 'no cliff when tucked in closer');
+  assert.ok(draftFactor(p, [car(4.6 + 10)]) > 0 && draftFactor(p, [car(4.6 + 10)]) < 1);
+  assert.equal(draftFactor(p, [car(4.6 + SLIPSTREAM.far + 1)]), 0, 'too far back');
+  assert.equal(draftFactor(p, [car(4.6 + 6, 2.5)]), 0, 'another lane');
+  assert.equal(draftFactor(p, [car(-8)]), 0, 'a car behind gives no tow');
+  const alone = cruising(false),
+    tucked = cruising(true);
+  for (let n = 0; n < 60; n++) {
+    stepRally(alone.s, 1 / 120, input(['ArrowUp']), alone.env);
+    stepRally(tucked.s, 1 / 120, input(['ArrowUp']), tucked.env);
+  }
+  assert.ok(tucked.s.draft > 0.5);
+  assert.ok(tucked.s.player.vz > alone.s.player.vz, 'the tow lowers drag');
+  // No more than the aerodynamic drag it removes over half a second (0.0012 v^2 per m/s^2).
+  assert.ok(
+    tucked.s.player.vz - alone.s.player.vz <= 0.0012 * SLIPSTREAM.cut * 32 ** 2 * 0.5,
+    'only the drag cut, nothing more',
+  );
+  assert.equal(tucked.s.health, 4);
+});
+test('rally: quick clean passes chain a combo that damage or grass breaks', () => {
+  const s = createRallyState();
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6].map(() => chainPass(s)),
+    [100, 200, 300, 400, 500, 500],
+  );
+  assert.equal(s.combo, COMBO.max);
+  assert.equal(s.passBonus, 2000);
+  const { env } = harness();
+  s.comboClock = 0.01;
+  stepRally(s, 1 / 60, input(), env);
+  assert.equal(s.combo, 0, 'the chain expires');
+  chainPass(s);
+  chainPass(s);
+  s.player.x = roadCurve(s.player.z) + 12;
+  stepRally(s, 1 / 120, input(), env);
+  assert.ok(s.offroad > 0.5);
+  assert.equal(s.combo, 0, 'grass breaks the chain');
+  // Even a soft bump that does no damage ends the chain.
+  const t = createRallyState();
+  chainPass(t);
+  t.nextSpawn = 1e9;
+  t.player.z = 30;
+  t.player.vz = 20;
+  t.traffic = [
+    {
+      ...t.player,
+      id: 7,
+      z: 30 + 4.6 + 0.05,
+      vz: 19,
+      lane: 0,
+      laneSlot: 0,
+      targetSpeed: 19,
+      kind: 'hatch',
+      color: 0,
+      touched: false,
+      passed: false,
+    },
+  ];
+  for (let n = 0; n < 12; n++) stepRally(t, 1 / 120, input(['ArrowUp']), env);
+  assert.ok(t.traffic[0].touched);
+  assert.equal(t.health, 4, 'a soft bump costs no health');
+  assert.equal(t.combo, 0);
+});
+test('rally: medals follow the finish time and a gold pace ghost leads the way', () => {
+  assert.deepEqual(
+    MEDALS.map((m) => m.id),
+    ['gold', 'silver', 'bronze'],
+  );
+  assert.equal(medalFor(MEDALS[0].time).id, 'gold');
+  assert.equal(medalFor(MEDALS[0].time + 0.1).id, 'silver');
+  assert.equal(medalFor(MEDALS[2].time).id, 'bronze');
+  assert.equal(medalFor(MEDALS[2].time + 0.1), null);
+  assert.ok(MEDALS[2].time < 120, 'every medal fits inside the clock');
+  assert.equal(goldPace(MEDALS[0].time, 3200), 3200);
+  const s = createRallyState(),
+    { env } = harness();
+  s.player.z = s.checkpoints[0] - 0.01;
+  s.player.vz = 30;
+  s.elapsed = 10;
+  stepRally(s, 1 / 60, input(['ArrowUp']), env);
+  assert.equal(s.checkpoint, 1);
+  assert.ok(s.splitDelta < 0, 'ahead of gold pace');
+  const text = [];
+  const ctx = mockContext();
+  ctx.fillText = (t) => text.push(t);
+  createGame(env).draw(ctx);
+  const game = createGame({ ...env, t: (en, zh) => zh });
+  game.draw(ctx);
+  assert.ok(text.every((t) => typeof t === 'string'));
+});
+test('rally: holding only the gas rarely finishes and never earns a medal', () => {
+  let finishes = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const h = harness({ seed }),
+      g = createGame(h.env);
+    for (let n = 0; n < 60 * 125 && g.getState().phase === 'playing'; n++)
+      g.update(1 / 60, input(['ArrowUp']));
+    const end = g.getState();
+    finishes += Number(end.phase === 'won');
+    assert.equal(end.medal, null, `seed ${seed}`);
+  }
+  assert.ok(finishes / 12 <= 0.25, `${finishes} of 12 throttle-only runs finished`);
+});
+test('rally: race feedback stays bounded and draws its HUD in both languages', () => {
+  const h = harness({ seed: 2 }),
+    g = createGame(h.env),
+    zh = harness({ seed: 2, lang: 'zh' });
+  let maxSparks = 0,
+    maxPopups = 0;
+  const seen = new Set();
+  for (let n = 0; n < 60 * 125 && g.getState().phase === 'playing'; n++) {
+    const s = g.getState();
+    g.update(
+      1 / 60,
+      input(n % 200 < 120 ? ['ArrowUp', n % 400 < 200 ? 'ArrowLeft' : 'ArrowRight'] : ['ArrowUp']),
+    );
+    maxSparks = Math.max(maxSparks, s.sparks.length);
+    maxPopups = Math.max(maxPopups, s.popups.length);
+    if (n % 30 === 0) {
+      const ctx = mockContext();
+      ctx.fillText = (t) => seen.add(t);
+      g.draw(ctx);
+      createGame(zh.env).draw(ctx);
+    }
+  }
+  assert.ok(maxSparks > 0 && maxSparks <= 40, `sparks ${maxSparks}`);
+  assert.ok(maxPopups <= 5);
+  assert.ok(
+    [...seen].some((t) => /GOLD|SILVER|BRONZE|NO MEDAL/.test(t)),
+    'pace medal shown',
+  );
+});

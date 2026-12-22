@@ -893,7 +893,7 @@ test('quality: the whole campaign played in order unlocks floors one by one and 
   assert.ok(stub.log.calls.length > 5, 'floors were unlocked as they were cleared');
   for (let i = 1; i < stub.log.calls.length; i++)
     assert.ok(stub.log.calls[i] > stub.log.calls[i - 1]);
-  assert.ok(stub.log.calls.every((n) => n >= 2 && n <= 30));
+  assert.ok(stub.log.calls.every((n) => n >= 2 && n <= FLOORS.length + 1));
   const terminals = h.sounds.filter((n) => n === 'win' || n === 'lose');
   assert.ok(terminals.length <= 1, 'one terminal sound at most');
   if (h.ends.length) {
@@ -993,6 +993,7 @@ test('quality: each floor opens with a prompt that teaches its one new idea and 
     golem: /Golem/,
     wyrm: /Wyrm/,
     queen: /Queen/,
+    coal: /coals/,
   };
   const seen = new Set();
   FLOORS.forEach((f, i) => {
@@ -1601,8 +1602,8 @@ test('quality: a ball between the hero and the foe is pushed, not thrown past', 
 });
 
 test('quality: literal followers on every non-boss floor clear it at lag 0 and 0.25 and lose at most a life per run', () => {
-  // 20 runs per cell on 27 floors. Hits from thrown snow or embers are counted apart.
-  const floorsToCheck = [...Array(30).keys()].filter((f) => ![9, 19, 29].includes(f));
+  // 20 runs per cell on every non-boss floor. Hits from thrown snow or embers are counted apart.
+  const floorsToCheck = [...FLOORS.keys()].filter((f) => !FLOORS[f].boss);
   const rows = [];
   for (const floor of floorsToCheck) {
     for (const lag of [0, 0.25]) {
@@ -1625,7 +1626,7 @@ test('quality: literal followers on every non-boss floor clear it at lag 0 and 0
       );
     }
   }
-  assert.equal(rows.length, 54, rows.join('\n'));
+  assert.equal(rows.length, 72, rows.join('\n'));
 });
 
 test('quality: a hero in the air is told to land first, and the advice returns on landing', () => {
@@ -1784,8 +1785,14 @@ test('quality: a snowed imp does not start a windup, and an imp whose windup was
   assert.equal(s.hz.length, 0, 'no fire during the window');
 });
 
-test('quality: beating the Furnace Queen on floor 30 ends the run exactly once, as a win, and freezes it', () => {
-  const r = runFloor({ floor: 30, seed: 1, hz: 60, delay: [0.02, 0.04], maxSeconds: 600 });
+test('quality: beating the final Furnace Queen ends the run exactly once, as a win, and freezes it', () => {
+  const r = runFloor({
+    floor: FLOORS.length,
+    seed: 1,
+    hz: 60,
+    delay: [0.02, 0.04],
+    maxSeconds: 600,
+  });
   assert.equal(r.h.ends.length, 1, 'the run ended');
   assert.equal(r.h.ends[0].won, true);
   assert.equal(r.g.getState().phase, 'won');

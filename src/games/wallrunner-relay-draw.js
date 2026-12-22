@@ -1,5 +1,5 @@
 import { background, drawPixelText as text, pixelSprite } from '../shared/utils.js';
-import { COURSES, LEVEL_COUNT, LOOKS, PADS } from './wallrunner-relay-levels.js';
+import { COURSES, LEVEL_COUNT, LOOKS, PADS, SPRINGS } from './wallrunner-relay-levels.js';
 import {
   LIMITS,
   VIEW_H,
@@ -7,6 +7,7 @@ import {
   ZOOM,
   movementMode,
   padUnder,
+  springUnder,
   wallContact,
 } from './wallrunner-relay-step.js';
 
@@ -21,6 +22,8 @@ function prompt(s) {
   if (s.energy < 25 && !padUnder(s))
     return t('Low energy! Find a RELAY pad.', '能量不足！去找接力台。');
   if (s.courseClock < TIP_SECONDS) return course.tip;
+  if (springUnder(s))
+    return t('SPRING: jump from here to leap high.', '弹板：在这里起跳会跳得更高。');
   if (padUnder(s)) return t('RELAY pad: energy refills here.', '接力台：在此恢复能量。');
   if (!p.ground && wall?.slick)
     return t('Slick wall: no run, no kick.', '湿滑墙：不能跑也不能蹬。');
@@ -169,6 +172,35 @@ function drawPads(ctx, s, cam, active) {
     }
   });
 }
+function drawSprings(ctx, s, cam) {
+  const under = springUnder(s),
+    launched = s.event === 'spring' || (!s.player.ground && s.player.vy < -380);
+  SPRINGS[s.course - 1].forEach((q) => {
+    const x = Math.round(q.x0 - cam.x),
+      y = Math.round(q.y - cam.y),
+      w = q.x1 - q.x0,
+      on = under && under.x0 === q.x0 && under.y === q.y,
+      lift = on ? 1 : launched ? 4 : 3;
+    // A coiled plate: the coil squashes under a runner and stretches as one launches.
+    ctx.fillStyle = '#1d3b3a';
+    ctx.fillRect(x, y - lift - 1, w, lift + 1);
+    ctx.fillStyle = '#5fe3c7';
+    for (let k = 2; k < w - 1; k += 4) ctx.fillRect(x + k, y - lift, 2, lift);
+    ctx.fillStyle = on ? '#d9fff4' : '#8ff5dc';
+    ctx.fillRect(x, y - lift - 2, w, 2);
+    // Chevrons above the plate say "up", so the cue does not rely on colour alone.
+    const bob = Math.round(Math.sin(s.time * 5) * 1.5);
+    ctx.fillStyle = 'rgba(143,245,220,0.75)';
+    for (let k = Math.floor(w / 2) - 2; k <= Math.floor(w / 2) + 2; k += 4) {
+      const cx = x + k,
+        cy = y - 10 + bob;
+      ctx.fillRect(cx, cy, 1, 1);
+      ctx.fillRect(cx - 1, cy + 1, 3, 1);
+      ctx.fillRect(cx - 2, cy + 2, 2, 1);
+      ctx.fillRect(cx + 1, cy + 2, 2, 1);
+    }
+  });
+}
 function drawPadLabels(ctx, s, active, env) {
   const cam = s.camera;
   PADS[s.course - 1].forEach((pad) => {
@@ -279,6 +311,7 @@ export function drawRun(ctx, s, env) {
   c.solids.forEach((o, i) => drawBuilding(ctx, o, i, look, cam));
   c.solids.forEach((o) => drawFaces(ctx, o, cam, s.time));
   drawPads(ctx, s, cam, pad);
+  drawSprings(ctx, s, cam);
   drawGoal(ctx, c.goal, cam, s.time);
   drawTrail(ctx, s, cam);
   drawRunner(ctx, s, cam);

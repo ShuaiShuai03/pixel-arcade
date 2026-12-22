@@ -1,6 +1,6 @@
 // Status lines shown under the chamber: the dock prompt and the chamber's tip.
 import { COURIER_ROOMS, LEVEL_COUNT } from './gravity-courier-rooms.js';
-import { carried, courierDockCue, room } from './gravity-courier-physics.js';
+import { carried, courierDockCue, courierField, room } from './gravity-courier-physics.js';
 
 const DOCK_LABELS = (cue) => ({
   align: ['ALIGN WITH THE PAD', '请对准装卸台'],
@@ -35,6 +35,8 @@ export function prompt(s, env) {
         ? env.t('WALL IMPACT · COUNTER-THRUST TO BRAKE', '撞到隔板 · 反向推进制动')
         : env.t('HARD LANDING · REVERSE FIELD EARLIER', '着陆冲击 · 提前反转动力场');
   }
+  if (courierField(s) === 0)
+    return env.t('STILL AIR · NO FIELD · YOU DRIFT', '静止气流 · 没有动力场 · 惯性漂移');
   if (!carried(s)) return env.t('SOURCE PAD · STOP · X TO COLLECT', '起点装卸台 · 停稳后X收取');
   return env.t('CARRYING · HEAD FOR THE DELIVER PAD', '运送中 · 前往终点装卸台');
 }

@@ -16,7 +16,8 @@ const EPS = 1e-8,
   BUFFER_TIME = 0.3,
   SOFT_INTERVAL = 0.045,
   LOCK_RESETS = 15,
-  PREVIEW_SIZE = 3;
+  PREVIEW_SIZE = 3,
+  HEAVE_TIME = 0.35;
 const NO_ACTION = Object.freeze({
   held: 0,
   move: 0,
@@ -58,6 +59,8 @@ const CHECKPOINT_FIELDS = [
   'injected',
   'discarded',
   'locks',
+  'riseIn',
+  'risen',
 ];
 
 const occupied = (board) => board.reduce((sum, row) => sum + row.filter(Boolean).length, 0);
@@ -133,6 +136,28 @@ function spawn(s, name) {
   s.maxDropY = 0;
   if (!canPlace(s.board, s.piece.matrix, s.piece.x, s.piece.y)) lose(s, 'roof');
 }
+/**
+ * A rising floor: after every `rise.every` locked pieces the ground pushes up one plain rubble
+ * row with a single gap. Returns false when the push would shove blocks through the roof.
+ */
+function heave(s) {
+  const rise = levelOf(s).rise;
+  if (!rise || s.riseIn > 0) return true;
+  if (s.board[0].some(Boolean)) {
+    lose(s, 'roof');
+    return false;
+  }
+  const row = Array(10).fill(9);
+  row[Number(rise.gaps[s.risen % rise.gaps.length])] = 0;
+  s.board = [...s.board.slice(1), row];
+  s.injected += 9;
+  s.risen++;
+  s.riseIn = rise.every;
+  s.heaveFx = HEAVE_TIME;
+  return true;
+}
+/** Pieces until the next rising row, or null on a level without one. */
+export const riseLeft = (s) => (levelOf(s).rise ? s.riseIn : null);
 function capture(s) {
   s.checkpoint = Object.fromEntries(CHECKPOINT_FIELDS.map((k) => [k, structuredClone(s[k])]));
 }
@@ -153,6 +178,7 @@ function transient(s) {
   s.repeat = REPEAT_DELAY;
   s.lastDir = 0;
   s.flash = 0;
+  s.heaveFx = 0;
 }
 /** Sets up a level: its preset board, its piece supply, and a short reading pause. */
 function beginLevel(s, level) {
@@ -161,6 +187,8 @@ function beginLevel(s, level) {
   s.board = levelBoard(LEVELS[level - 1]);
   s.injected += occupied(s.board);
   s.levelLines = 0;
+  s.riseIn = LEVELS[level - 1].rise?.every ?? 0;
+  s.risen = 0;
   s.hold = null;
   s.preview = [];
   const queue = LEVELS[level - 1].queue;
@@ -191,6 +219,9 @@ export function createBlockState(seed = 1, level = 1) {
     injected: 0,
     discarded: 0,
     locks: 0,
+    riseIn: 0,
+    risen: 0,
+    heaveFx: 0,
     retries: 0,
     time: 0,
     checkpoint: null,
@@ -269,6 +300,7 @@ function commitClear(s) {
     return;
   }
   s.holdUsed = false;
+  if (!heave(s)) return;
   spawn(s);
   if (!s.buffer) return;
   const buffered = s.buffer;
@@ -292,13 +324,14 @@ function lockPiece(s) {
   );
   s.placed += 4;
   s.locks++;
+  if (levelOf(s).rise) s.riseIn--;
   s.piece = null;
   s.fall = 0;
   s.clearing = s.board.flatMap((r, y) => (r.every(Boolean) ? [y] : []));
   if (s.clearing.length) s.clearTimer = CLEAR_TIME;
   else {
     s.holdUsed = false;
-    spawn(s);
+    if (heave(s)) spawn(s);
   }
 }
 function sample(input) {
@@ -387,6 +420,7 @@ function fallStep(s, a, remaining) {
   const t = Math.max(0, Math.min(remaining, fallIn, lockIn, repeatIn, deadlineIn));
   s.time += t;
   s.flash = Math.max(0, s.flash - t);
+  s.heaveFx = Math.max(0, s.heaveFx - t);
   if (s.touched) s.contactAge += t;
   if (onFloor) s.groundedTime += t;
   else s.fall += t / interval;

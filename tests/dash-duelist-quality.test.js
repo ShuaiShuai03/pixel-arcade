@@ -24,6 +24,7 @@ import {
   TIP_WIDTH,
   TIP_SIZE,
 } from '../src/games/dash-duelist.js';
+import { onPillar } from '../src/games/dash-duelist-geometry.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 // ------------------------------------------------------------ test pilots
@@ -58,9 +59,12 @@ const inArena = (x, y) => [
   Math.min(Math.max(y, ARENA.y0), ARENA.y1),
 ];
 // A walker cannot pass through the rival, so such escape routes are not real options.
-const pathBlocked = (me, vx, vy, rv) =>
-  [11, 22, 33, 44].some(
-    (k) => Math.abs(me.x + vx * k - rv.x) < 20 && Math.abs(me.y + vy * k - rv.y) < 28,
+// Pillars stop a walker too.
+const pathBlocked = (me, vx, vy, rv, pillars = [], reach = 44) =>
+  Array.from({ length: Math.round(reach / 11) }, (_, i) => (i + 1) * 11).some(
+    (k) =>
+      (Math.abs(me.x + vx * k - rv.x) < 20 && Math.abs(me.y + vy * k - rv.y) < 28) ||
+      onPillar({ x: me.x + vx * k, y: me.y + vy * k }, pillars),
   );
 const towards = (dx, dy, dead = 5) => {
   const keys = [];
@@ -90,22 +94,31 @@ function strafe(me, rv, memory) {
 
 // One decision from a delayed view of the screen (`seen`) and the player's own live position
 // (`now`). Nothing hidden is read: only getState().
-function decide(seen, now, memory, lagEstimate) {
+function decide(seen, now, memory, lagEstimate, pillarsOn = true) {
   const me = now.player,
     rv = seen.rival;
   if (!rv) return [];
   const tg = rv.telegraph;
   if (tg && !tg.active) {
     const id = `${tg.ox}:${tg.oy}:${tg.angle}:${tg.windup}`;
-    const inside = shapeHitsBody(tg, me);
+    const cover = pillarsOn ? seen.pillars : [];
+    const inside = shapeHitsBody(tg, me, cover);
     let best = null;
     if (inside)
       for (const keys of DIRS8) {
         const [vx, vy] = vec(keys);
-        const [x, y] = inArena(me.x + vx * 44, me.y + vy * 44);
-        const d = Math.hypot(x - rv.x, y - rv.y);
-        if (!shapeHitsBody(tg, { x, y }) && !pathBlocked(me, vx, vy, rv) && (!best || d < best.d))
-          best = { keys, d };
+        // The nearest safe spot along this direction that can be walked to before the shape fires.
+        for (const k of [44, 66, 88]) {
+          if (k > 44 && k / PLAYER.speed > tg.remaining - lagEstimate) break;
+          const [x, y] = inArena(me.x + vx * k, me.y + vy * k);
+          const d = Math.hypot(x - rv.x, y - rv.y) + k;
+          if (
+            !shapeHitsBody(tg, { x, y }, cover) &&
+            !pathBlocked(me, vx, vy, rv, seen.pillars, k) &&
+            (!best || d < best.d)
+          )
+            best = { keys, d };
+        }
       }
     // Dash when no walkable way out exists or there is no time to walk, pressing it about a tenth
     // of a second before the shape fires (a human judges the growing outline).
@@ -128,7 +141,7 @@ function decide(seen, now, memory, lagEstimate) {
  * Play one level with a reaction-limited pilot. It sees the world `lag` seconds late, decides every
  * 0.08-0.16 s, strikes only an open rival it is next to and dashes only on a visible shape.
  */
-function pilot({ level, hz, seed, lag, dash = true, maxSeconds = 240, watch }) {
+function pilot({ level, hz, seed, lag, dash = true, cover = true, maxSeconds = 240, watch }) {
   const { h, game } = startAt(level, { seed });
   const random = seeded(seed * 131 + hz),
     dt = 1 / hz,
@@ -155,7 +168,7 @@ function pilot({ level, hz, seed, lag, dash = true, maxSeconds = 240, watch }) {
     if (t >= next) {
       next = t + 0.08 + random() * 0.08;
       const seen = [...history].reverse().find((o) => o.t <= t - (lag + random() * 0.05));
-      keys = decide((seen ?? history[0]).s, s, memory, lag + 0.025);
+      keys = decide((seen ?? history[0]).s, s, memory, lag + 0.025, cover);
     }
     const rv = s.rival;
     if (rv?.vulnerable && t - lastPress > 0.25) {
@@ -177,20 +190,37 @@ const range = (n) => Array.from({ length: n }, (_, i) => i + 1);
 
 // ----------------------------------------------------------- level data
 
-test('quality: 20 distinct data-driven levels on a teaching, combination and mastery curve', () => {
-  assert.equal(LEVEL_COUNT, 20);
-  assert.equal(LEVELS.length, 20);
+test('quality: 30 distinct data-driven levels on a teaching, combination and mastery curve', () => {
+  assert.equal(LEVEL_COUNT, 30);
+  assert.equal(LEVELS.length, 30);
   assert.deepEqual(
     ['teach', 'combo', 'master'].map((tier) => LEVELS.filter((l) => l.tier === tier).length),
-    [7, 7, 6],
+    [12, 7, 11],
   );
+  // Pillars: none before level 21; 21-25 teach them (three dashes, then one, then two), 26-30
+  // are mastery halls; the finale has four pillars and every heavy Kade has.
+  assert.ok(LEVELS.slice(0, 20).every((l) => l.pillars.length === 0 && l.dashes === 3));
+  assert.ok(LEVELS.slice(20).every((l) => l.pillars.length >= 2));
+  assert.deepEqual(
+    LEVELS.slice(20).map((l) => l.dashes),
+    [3, 1, 3, 3, 2, 1, 2, 2, 2, 2],
+  );
+  assert.ok(LEVELS.slice(20, 25).every((l) => l.tier === 'teach'));
+  assert.ok(LEVELS.slice(25).every((l) => l.tier === 'master'));
+  assert.equal(levelOf(30).pillars.length, 4);
+  for (const l of LEVELS.slice(20))
+    for (const [x, y] of l.pillars) {
+      assert.ok(x - 16 > ARENA.x0 + 30 && x + 16 < ARENA.x1 - 30, `${l.name.en}: pillar ${x}`);
+      assert.ok(y >= ARENA.y0 && y <= ARENA.y1, `${l.name.en}: pillar ${y}`);
+      assert.ok(Math.abs(y - 168) > 30 || Math.abs(x - 100) > 60, 'clear of the player start');
+    }
   const signature = (l) =>
     JSON.stringify([
       l.rival.id,
       l.rival.hp,
       l.rival.patterns.map((p) => p.steps.map((s) => [s.label[0], s.windup])),
     ]);
-  assert.equal(new Set(LEVELS.map(signature)).size, 20, 'no two levels are the same fight');
+  assert.equal(new Set(LEVELS.map(signature)).size, 30, 'no two levels are the same fight');
   LEVELS.forEach((l, i) => {
     assert.ok(Object.isFrozen(l) && Object.isFrozen(l.rival) && Object.isFrozen(l.tip));
     assert.ok(Object.isFrozen(l.rival.patterns) && Object.isFrozen(l.rival.patterns[0].steps));
@@ -481,7 +511,8 @@ test('quality: junk progress values are clamped, and a broken store never stops 
     ['abc', 1],
     [Infinity, 1],
     [-Infinity, 1],
-    [99, 20],
+    [99, LEVEL_COUNT],
+    [LEVEL_COUNT + 1, LEVEL_COUNT],
     [{}, 1],
     [[], 1],
     [true, 1],
@@ -528,11 +559,37 @@ test('quality: clearing a level unlocks the next one, and a throwing store canno
   }
 });
 
+test('quality: an old save that finished the 20-level campaign opens on level 20, one step from the pillar halls', () => {
+  // before this expansion a full clear saved 20; the select starts there and level 21 is one step away
+  const old = startAt(1, { progress: store(20) }).game.getState();
+  assert.equal(old.menu.cursor, 20);
+  assert.equal(old.completed, false);
+  const finished = createGame({ ...harness().env, progress: store(LEVEL_COUNT + 1) });
+  const s = finished.getState();
+  assert.equal(s.unlocked, LEVEL_COUNT);
+  assert.equal(s.completed, true);
+  assert.deepEqual(s.menu, {
+    cursor: LEVEL_COUNT,
+    unlocked: LEVEL_COUNT,
+    total: LEVEL_COUNT,
+    columns: MENU_COLUMNS,
+  });
+  finished.update(1 / 60, input([], ['ArrowRight']));
+  assert.equal(finished.getState().menu.cursor, LEVEL_COUNT, 'no level past the last');
+  finished.update(1 / 60, input([], ['Enter']));
+  assert.equal(finished.getState().level, LEVEL_COUNT);
+  // the 30-cell grid fits the canvas above the level name
+  for (let n = 1; n <= LEVEL_COUNT; n++) {
+    const c = menuCell(n);
+    assert.ok(c.x >= 0 && c.x + c.w <= 480 && c.y >= 28 && c.y + c.h <= 258, `cell ${n}`);
+  }
+});
+
 test('quality: the select continues at the highest unlocked level and never lowers it', () => {
   const progress = store(5);
   const { game } = startAt(1, { progress });
   let s = game.getState();
-  assert.deepEqual(s.menu, { cursor: 5, unlocked: 5, total: 20, columns: MENU_COLUMNS });
+  assert.deepEqual(s.menu, { cursor: 5, unlocked: 5, total: LEVEL_COUNT, columns: MENU_COLUMNS });
   assert.equal(s.level, 1, 'the world has not started yet');
   game.update(1 / 60, input([], ['ArrowLeft']));
   assert.equal(game.getState().menu.cursor, 4);
@@ -697,20 +754,25 @@ test('quality: a loss ends the run once, in English and Chinese, and the state f
   }
 });
 
-test('quality: clearing level 20 reports a win exactly once, in both languages, then freezes', () => {
+test('quality: clearing the last level reports a win exactly once, in both languages, then freezes', () => {
   for (const lang of ['en', 'zh']) {
     let result;
     for (const seed of range(8)) {
-      const { h, game } = startAt(LEVEL_COUNT, { seed, lang, progress: store(LEVEL_COUNT) });
+      const progress = store(LEVEL_COUNT);
+      const { h, game } = startAt(LEVEL_COUNT, { seed, lang, progress });
       result = null;
       const r = pilotOn(game, h);
       if (r) {
-        result = { h, game };
+        result = { h, game, progress };
         break;
       }
     }
-    assert.ok(result, 'one of eight seeds wins level 20');
-    const { h, game } = result;
+    assert.ok(result, 'one of eight seeds wins the last level');
+    const { h, game, progress } = result;
+    // a finished campaign stores one past the last level, so a later expansion opens its first new level
+    assert.deepEqual(progress.log.writes, [LEVEL_COUNT + 1]);
+    assert.equal(game.getState().completed, true);
+    assert.equal(game.getState().unlocked, LEVEL_COUNT);
     assert.equal(h.ends.length, 1);
     assert.equal(h.ends[0].won, true);
     assert.equal(/[一-鿿]/.test(h.ends[0].message), lang === 'zh');
@@ -839,12 +901,13 @@ test('quality: the tip, message and HUD text fit the canvas in both languages', 
 });
 
 test('quality: scores and HUD pips agree with the rules', () => {
-  const s = startAt(20).game.getState();
-  assert.equal(s.rival.maxHp, levelOf(20).rival.hp);
-  assert.ok(levelOf(20).rival.hp <= 9);
+  const s = startAt(LEVEL_COUNT).game.getState();
+  assert.equal(s.rival.maxHp, levelOf(LEVEL_COUNT).rival.hp);
+  for (let n = 1; n <= LEVEL_COUNT; n++) assert.ok(levelOf(n).rival.hp <= 9, `level ${n}`);
   assert.equal(s.player.maxHp, PLAYER.maxHp);
-  assert.ok(s.status.en.startsWith('Level 20/20'));
-  assert.ok(s.status.zh.startsWith('第20/20关'));
+  assert.equal(s.player.maxCharges, levelOf(LEVEL_COUNT).dashes);
+  assert.ok(s.status.en.startsWith(`Level ${LEVEL_COUNT}/${LEVEL_COUNT}`));
+  assert.ok(s.status.zh.startsWith(`第${LEVEL_COUNT}/${LEVEL_COUNT}关`));
 });
 
 test('quality: every danger prompt fits 480 px at 16 px, in English and Chinese', () => {

@@ -4,6 +4,7 @@ import { STAGES, STAGE_COUNT, TIER_LABEL, RULES, stageTags } from './ember-knigh
 import { drawArena, drawMenuEmbers } from './ember-knights-arenas.js';
 import { menuCell } from './ember-knights-menu.js';
 import { bannerText } from './ember-knights-text.js';
+import { drawGrates } from './ember-knights-grates.js';
 
 const BODY = [
   '....aaaa....',
@@ -302,26 +303,32 @@ function drawHud(ctx, s, env) {
       .join(' · ');
     drawPixelText(ctx, tags, 240, 74, '#e8c9a0', 10, 'center');
   }
-  const teaching = s.hint > 0;
-  ctx.fillStyle = teaching ? '#6e1f1af2' : '#120d0be6';
+  const teaching = s.hint > 0,
+    snuffed = !teaching && s.notice > 0;
+  ctx.fillStyle = teaching ? '#6e1f1af2' : snuffed ? '#2b211df2' : '#120d0be6';
   ctx.fillRect(0, 301, 480, 19);
-  if (teaching) {
-    ctx.fillStyle = Math.floor(s.elapsed * 4) % 2 ? '#ffd27a' : '#ff8a3a';
+  if (teaching || snuffed) {
+    ctx.fillStyle = snuffed ? '#8f8780' : Math.floor(s.elapsed * 4) % 2 ? '#ffd27a' : '#ff8a3a';
     ctx.fillRect(0, 300, 480, 1);
   }
   drawPixelText(
     ctx,
     teaching
       ? kindleHint(env)
-      : env.mode === 2
+      : snuffed
         ? env.t(
-            'HOLD ATTACK · TAP GUARD TO PARRY · RELEASE TO RECOVER',
-            '按住攻击 · 轻按举盾招架 · 松盾恢复体力',
+            'EMBERS SNUFFED · BEING HIT, PARRIED OR BURNED PUTS THEM OUT',
+            '余烬熄灭 · 被击中、被招架或被火烧都会熄灭',
           )
-        : env.t(s.champion.lesson.en, s.champion.lesson.zh),
+        : env.mode === 2
+          ? env.t(
+              'HOLD ATTACK · TAP GUARD TO PARRY · RELEASE TO RECOVER',
+              '按住攻击 · 轻按举盾招架 · 松盾恢复体力',
+            )
+          : env.t(s.champion.lesson.en, s.champion.lesson.zh),
     240,
     305,
-    teaching ? '#ffe9a8' : '#e0d2bc',
+    teaching ? '#ffe9a8' : snuffed ? '#cfc4b8' : '#e0d2bc',
     10,
     'center',
   );
@@ -370,19 +377,19 @@ function drawMenu(ctx, s, env) {
       ctx,
       String(n),
       q.x + q.w / 2,
-      q.y + 10,
+      q.y + 9,
       open ? '#fff1c7' : '#5e4d42',
       14,
       'center',
     );
     if (n < s.unlocked)
-      drawPixelText(ctx, env.t('CLEAR', '已通'), q.x + q.w / 2, q.y + 28, '#e8b85a', 9, 'center');
+      drawPixelText(ctx, env.t('CLEAR', '已通'), q.x + q.w / 2, q.y + 26, '#e8b85a', 9, 'center');
     else if (!open)
       drawPixelText(
         ctx,
         env.t('LOCKED', '未解锁'),
         q.x + q.w / 2,
-        q.y + 28,
+        q.y + 26,
         '#5e4d42',
         9,
         'center',
@@ -390,7 +397,7 @@ function drawMenu(ctx, s, env) {
     else {
       // The saved record cannot say whether the last duel was won, so it is never called "next".
       const label = n === STAGE_COUNT ? env.t('FINAL', '最终战') : env.t('NEXT', '下一场');
-      drawPixelText(ctx, label, q.x + q.w / 2, q.y + 28, '#ff8a3a', 9, 'center');
+      drawPixelText(ctx, label, q.x + q.w / 2, q.y + 26, '#ff8a3a', 9, 'center');
     }
   });
   const c = STAGES[s.menu.cursor - 1];
@@ -463,6 +470,7 @@ export function drawScene(ctx, s, env) {
       Math.round(Math.cos(s.elapsed * 71) * quake * 0.6),
     );
   drawArena(ctx, s.champion, s.elapsed);
+  drawGrates(ctx, s.grates ?? [], s.elapsed);
   s.fighters.forEach((f, i) => drawFighter(ctx, f, i, s.elapsed));
   if (s.fx.flare > 0) drawHeat(ctx, s.fx, s.elapsed);
   for (const p of s.sparks) {

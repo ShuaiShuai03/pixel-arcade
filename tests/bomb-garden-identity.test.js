@@ -10,6 +10,13 @@ import {
   ACTIVE,
   CAN_USES,
   SOAK_RATIO,
+  REGROW,
+  SPROUT,
+  WET_REGROW,
+  ROOT_RATIO,
+  ESCAPE_WALK,
+  HEDGE,
+  walkingDistances,
 } from '../src/games/bomb-garden-rules.js';
 import { voiceProblems, voiceSounds } from '../src/shared/audio.js';
 import { harness, input, mockContext, seeded } from './harness.js';
@@ -201,10 +208,11 @@ test('identity: the signature and the voice are declared, well formed and as ass
   assert.ok(en.length >= 60 && en.length <= 140, `description is ${en.length} characters`);
   assert.ok(/[一-鿿]/.test(zh) && !/[一-鿿]/.test(en) && en !== zh);
   assert.ok(/\bE\b/.test(en) && zh.includes('E'), 'the description names the key');
+  assert.ok(/hedge roots/.test(en) && zh.includes('树篱'), 'and what it does to hedge roots');
   assert.deepEqual(voiceProblems(meta.audio), []);
   assert.equal(meta.audio.wave, 'triangle');
   assert.equal(meta.audio.pitch, 0.9);
-  for (const cue of ['plip', 'dry', 'sizzle', 'crate'])
+  for (const cue of ['plip', 'dry', 'sizzle', 'crate', 'rustle'])
     assert.ok(Array.isArray(meta.audio.cues[cue]), `cue ${cue}`);
   assert.ok(Object.keys(meta.audio.cues).length <= 12);
   const can = meta.keys.find((k) => /watering can/i.test(k.label.en));
@@ -317,6 +325,44 @@ test('identity: watering a live bomb stretches the fuse it has left by 3 / 2.4, 
   assert.equal(g.getState().bombs.length, 0);
   assert.ok(h.sounds.includes('sizzle'));
 });
+
+function until(g, reached, seconds = 30) {
+  const limit = g.getState().elapsed + seconds;
+  while (!reached(g.getState())) {
+    const s = g.getState();
+    assert.ok(s.phase === 'playing' && s.elapsed < limit, 'the awaited moment arrives');
+    g.update(TICK, input());
+  }
+}
+function hedgeGarden(options = {}) {
+  const { g, h } = openAt(25, options);
+  walkTo(g, 0, 3, 1);
+  press(g, 'Space');
+  walkTo(g, 0, 1, 2);
+  until(g, (s) => s.board[1][4] === 0);
+  wait(g, 0.7);
+  return { g, h, initial: openAt(25, options).g.getState() };
+}
+function burnHedge(g, soakFirst = false) {
+  walkTo(g, 0, 3, 3);
+  press(g, ...(soakFirst ? ['KeyE', 'Space'] : ['Space']));
+  const fuse = g.getState().bombs[0].fuse;
+  walkTo(g, 0, 2, 1);
+  until(g, (s) => s.board[3][4] === 0);
+  const cut = g.getState();
+  wait(g, 0.7);
+  return { cut, fuse };
+}
+const rootAt = (s, x, y) => s.sprouts.find((r) => r.x === x && r.y === y);
+function assertRoomForAll(s, x, y, where) {
+  for (const a of [...s.players, ...s.enemies].filter((e) => e.alive)) {
+    assert.ok(a.x !== x || a.y !== y, `${where}: never over an actor`);
+    assert.ok(!a.moving || a.moving.x !== x || a.moving.y !== y, `${where}: nor where one steps`);
+    const room = Math.max(...walkingDistances(s.board, a.x, a.y).values());
+    assert.ok(room >= ESCAPE_WALK, `${where}: actor ${a.id} keeps ${room} steps of room`);
+  }
+  assert.ok(!s.bombs.some((b) => b.x === x && b.y === y), `${where}: never over a bomb`);
+}
 
 function laneDuel(soak) {
   const { g, h } = duel();
@@ -638,8 +684,15 @@ test('identity: every cue of the voice is reached in play and nothing undeclared
   wait(upgrade.g, 0.5);
   assert.equal(upgrade.g.getState().players[0].range, 3);
   assert.ok(upgrade.h.sounds.includes('coin'), 'an upgrade chimes');
+  const hedge = hedgeGarden();
+  burnHedge(hedge.g);
+  assert.ok(!hedge.h.sounds.includes('rustle'), 'a crate breaking beside it speaks for both');
+  walkTo(hedge.g, 0, 4, 1);
+  until(hedge.g, (s) => s.board[3][4] === HEDGE);
+  burnHedge(hedge.g);
+  assert.equal(hedge.h.sounds.at(-1), 'rustle', 'a hedge burning alone rustles');
   const long = clearGardenOne(5, true);
-  for (const h of [soak.h, damp.h, authored.h, upgrade.h, long.h])
+  for (const h of [soak.h, damp.h, authored.h, upgrade.h, hedge.h, long.h])
     for (const n of h.sounds) heard.add(n);
   const declared = voiceSounds(meta.audio);
   for (const name of heard) assert.ok(declared.includes(name), `${name} is declared`);
@@ -834,7 +887,11 @@ test('identity: long seeded runs that water at random stay finite, bounded and e
         }
         const spent = s.can.uses.reduce((n, uses) => n + CAN_USES - uses, 0);
         assert.equal(s.soakedCells.length, spent, 'one soaked cell per use spent');
-        assert.ok(s.soakedCells.every(([x, y]) => has(s.wetCells, x, y) && s.board[y][x] === 0));
+        assert.ok(
+          s.soakedCells.every(
+            ([x, y]) => has(s.wetCells, x, y) && [0, HEDGE].includes(s.board[y][x]),
+          ),
+        );
         if (s.level === level) assert.equal(s.wetCells.length, authored + spent);
         assert.ok(s.bombs.length < 40 && s.fronts.length < 400 && s.flames.length < 135);
         assert.ok(s.can.prompt >= 0 && s.can.prompt <= 4);
@@ -892,4 +949,253 @@ test('identity: blind play that also mashes the can still clears no more than a 
     }
     t.diagnostic(`${name.padEnd(14)} wins of ${RUNS}, gardens 3-${GARDEN_COUNT}: ${row.join(' ')}`);
   }
+});
+
+function regrowth(water) {
+  const { g, h } = hedgeGarden(),
+    { cut } = burnHedge(g),
+    cutAt = cut.elapsed;
+  assert.equal(cut.board[3][4], 0);
+  assert.ok(Math.abs(rootAt(cut, 4, 3).in - REGROW) < 0.01, 'a dry root starts at 7 s');
+  walkTo(g, 0, 4, 3);
+  const left = rootAt(g.getState(), 4, 3).in;
+  let due = g.getState().elapsed + left;
+  if (water) {
+    press(g, 'KeyE');
+    let s = g.getState();
+    assert.ok(Math.abs(rootAt(s, 4, 3).in - (left - TICK) * ROOT_RATIO) < 1e-9);
+    assert.deepEqual(s.can.uses, [2]);
+    assert.deepEqual(s.soakedCells, [[4, 3]]);
+    assert.ok(has(s.wetCells, 4, 3));
+    assert.equal(h.sounds.at(-1), 'plip');
+    due = s.elapsed + rootAt(s, 4, 3).in;
+    press(g, 'KeyE');
+    s = g.getState();
+    assert.equal(s.can.refused, 'wet');
+    assert.deepEqual(s.can.uses, [2]);
+    assert.ok(
+      Math.abs(s.elapsed + rootAt(s, 4, 3).in - due) < 1e-9,
+      'a second soak changes nothing',
+    );
+  }
+  walkTo(g, 0, 4, 1);
+  until(g, (s) => s.board[3][4] === HEDGE);
+  const grown = g.getState();
+  assert.ok(Math.abs(grown.elapsed - due) < 3 * TICK, `grew at ${grown.elapsed}, due ${due}`);
+  assert.equal(rootAt(grown, 4, 3), undefined);
+  assertRoomForAll(grown, 4, 3, water ? 'watered' : 'dry');
+  const again = burnHedge(g).cut;
+  return { g, h, took: grown.elapsed - cutAt, grown, again };
+}
+
+test('identity: a watered hedge root grows back in 4/7 of the time and its soil stays wet under the hedge', () => {
+  assert.equal(REGROW, 7);
+  assert.equal(WET_REGROW, 4);
+  assert.ok(Math.abs(ROOT_RATIO - 4 / 7) < 1e-12);
+  const dry = regrowth(false),
+    wet = regrowth(true);
+  assert.ok(Math.abs(dry.took - REGROW) < 0.02, `a dry root took ${dry.took} s`);
+  assert.ok(wet.took < dry.took - 2 && wet.took > WET_REGROW, `a watered root took ${wet.took} s`);
+  assert.deepEqual(dry.grown.wetCells, []);
+  assert.deepEqual(dry.grown.can.uses, [3]);
+  assert.ok(has(wet.grown.wetCells, 4, 3), 'the regrown hedge stands on wet soil');
+  assert.deepEqual(wet.grown.soakedCells, [[4, 3]]);
+  assert.equal(wet.grown.board[3][4], HEDGE);
+  assert.ok(Math.abs(rootAt(dry.again, 4, 3).in - REGROW) < 0.01, 'dry soil: 7 s again');
+  assert.ok(Math.abs(rootAt(wet.again, 4, 3).in - WET_REGROW) < 0.01, 'wet soil: 4 s from now on');
+  assert.deepEqual(wet.again.can.uses, [2], 'the quick regrowth costs no further water');
+  assert.equal(wet.g.getState().score, dry.g.getState().score, 'and it never scores');
+});
+
+test('identity: watering beside a hedge slows the bomb there, not the hedge it burns', () => {
+  const { g, h } = hedgeGarden(),
+    { cut, fuse } = burnHedge(g, true);
+  assert.ok(Math.abs(fuse - WET_FUSE) < 1e-9);
+  assert.ok(has(cut.wetCells, 3, 3) && !has(cut.wetCells, 4, 3));
+  assert.deepEqual(cut.soakedCells, [[3, 3]]);
+  assert.equal(cut.board[3][4], 0, 'the hedge burns all the same');
+  assert.ok(Math.abs(rootAt(cut, 4, 3).in - REGROW) < 0.01, 'its dry root still takes 7 s');
+  assert.ok(h.sounds.includes('sizzle'));
+  const hedged = openAt(25).g.getState();
+  assert.equal(hedged.board[3][4], HEDGE);
+  assert.ok(!has(hedged.wetCells, 4, 3));
+});
+
+test('identity: a retry in a hedge garden restores the hedges, the dry soil and a full can together', () => {
+  const { g, h, initial } = hedgeGarden();
+  assert.equal(initial.level, 25);
+  assert.ok(initial.board.flat().filter((cell) => cell === HEDGE).length >= 6);
+  burnHedge(g);
+  walkTo(g, 0, 4, 3);
+  press(g, 'KeyE');
+  walkTo(g, 0, 3, 3);
+  press(g, 'KeyE', 'Space');
+  let s = g.getState();
+  assert.deepEqual(s.can.uses, [1]);
+  assert.equal(s.sprouts.length, 1);
+  assert.equal(s.board[3][4], 0);
+  assert.equal(s.soakedCells.length, 2);
+  while (g.getState().lives === 3) g.update(TICK, input());
+  while (g.getState().respawn > 0) g.update(TICK, input());
+  s = g.getState();
+  assert.equal(s.lives, 2);
+  assert.deepEqual(s.board, initial.board, 'hedges and crates are back');
+  assert.deepEqual(s.sprouts, []);
+  assert.deepEqual(s.can.uses, [3]);
+  assert.deepEqual(s.soakedCells, []);
+  assert.deepEqual(s.wetCells, initial.wetCells);
+  assert.equal(s.score, 0);
+  assert.equal(h.ends.length, 0);
+  burnHedge(g);
+  assert.ok(
+    Math.abs(rootAt(g.getState(), 4, 3).in - (REGROW - 0.7)) < 0.02,
+    'the once-watered cell is dry again: the root is back on the 7 s clock',
+  );
+});
+
+function hedger() {
+  return (s) => {
+    const p = s.players[0];
+    if (!p.alive || p.moving || s.respawn > 0 || s.transition > 0) return [];
+    const danger = new Set(s.danger.map(([x, y]) => K(x, y))),
+      thirsty = (x, y, least) =>
+        s.can.uses[0] > 0 &&
+        !has(s.wetCells, x, y) &&
+        s.sprouts.some((r) => r.x === x && r.y === y && r.in > least);
+    const free = (x, y) =>
+      s.board[y]?.[x] === 0 &&
+      !s.bombs.some((b) => b.x === x && b.y === y) &&
+      !s.enemies.some((e) => e.alive && e.x === x && e.y === y);
+    const target = (x, y) =>
+      MOVES.some(
+        ([dx, dy]) =>
+          s.board[y + dy]?.[x + dx] === 2 ||
+          s.board[y + dy]?.[x + dx] === HEDGE ||
+          s.enemies.some((e) => e.alive && e.x === x + dx && e.y === y + dy),
+      );
+    const fleeing = danger.has(K(p.x, p.y));
+    if (!fleeing && thirsty(p.x, p.y, 0.5)) return ['KeyE'];
+    if (!fleeing && s.bombs.some((b) => b.owner === 0)) return [];
+    const errand = s.sprouts.some((r) => thirsty(r.x, r.y, 2));
+    if (!fleeing && !errand && target(p.x, p.y)) return ['Space'];
+    const queue = [{ x: p.x, y: p.y, first: null }],
+      seen = new Set([K(p.x, p.y)]);
+    for (let i = 0; i < queue.length; i++) {
+      const n = queue[i];
+      if (
+        n.first &&
+        (fleeing ? !danger.has(K(n.x, n.y)) : thirsty(n.x, n.y, 2) || target(n.x, n.y))
+      )
+        return [n.first];
+      for (const [dx, dy, code] of MOVES) {
+        const x = n.x + dx,
+          y = n.y + dy;
+        if (!free(x, y) || seen.has(K(x, y)) || (!fleeing && danger.has(K(x, y)))) continue;
+        seen.add(K(x, y));
+        queue.push({ x, y, first: n.first ?? code });
+      }
+    }
+    return !fleeing && target(p.x, p.y) ? ['Space'] : [];
+  };
+}
+
+test('identity: a gardener who waters roots in the hedge gardens never gets anyone boxed in', (t) => {
+  const totals = { cut: 0, regrown: 0, watered: 0 };
+  for (const level of [24, 27, 31, 32]) {
+    const { g, h } = openAt(level),
+      decide = hedger();
+    let before = g.getState();
+    for (let f = 0; f < 30 * 90; f++) {
+      const s = g.getState();
+      if (s.phase !== 'playing' || s.level !== level) break;
+      const steady = s.respawn === 0 && before.respawn === 0;
+      for (let y = 0; steady && y < s.board.length; y++)
+        for (let x = 0; x < s.board[y].length; x++) {
+          const was = before.board[y][x],
+            now = s.board[y][x];
+          if (was === HEDGE && now === 0) {
+            totals.cut++;
+            const expected = has(s.wetCells, x, y) ? WET_REGROW : REGROW;
+            assert.ok(Math.abs(rootAt(s, x, y).in - expected) < 0.05, `root at ${x},${y}`);
+          }
+          if (was === 0 && now === HEDGE) {
+            totals.regrown++;
+            if (has(s.soakedCells, x, y)) totals.watered++;
+            assert.ok(rootAt(before, x, y).in < 0.05, 'only a ripe root grows');
+            assertRoomForAll(s, x, y, `garden ${level} f=${f}`);
+          }
+        }
+      for (const r of s.sprouts) {
+        assert.ok(r.in >= 0 && r.in <= REGROW + 1e-9);
+        if (has(s.wetCells, r.x, r.y)) assert.ok(r.in <= WET_REGROW + 1e-9, 'wet roots are quick');
+      }
+      assert.ok(s.soakedCells.every(([x, y]) => [0, HEDGE].includes(s.board[y][x])));
+      assert.ok(s.can.uses[0] >= 0 && s.soakedCells.length === CAN_USES - s.can.uses[0]);
+      if (f % 30 === 0) g.draw(mockContext());
+      before = s;
+      const keys = decide(s);
+      g.update(
+        1 / 30,
+        input(
+          keys,
+          keys.filter((k) => k === 'Space' || k === 'KeyE'),
+        ),
+      );
+    }
+    assert.ok(h.ends.length <= 1);
+  }
+  t.diagnostic(
+    `hedges cut ${totals.cut}, regrown ${totals.regrown}, of which on watered soil ${totals.watered}`,
+  );
+  assert.ok(totals.cut >= 20 && totals.regrown >= 10);
+  assert.ok(totals.watered >= 3, 'watered roots really did grow back');
+});
+
+test('identity: hedge gardens draw roots, watered sprouts and the can line in both languages', () => {
+  for (const lang of ['en', 'zh']) {
+    const { g } = hedgeGarden({ lang });
+    burnHedge(g);
+    walkTo(g, 0, 4, 3);
+    press(g, 'KeyE');
+    walkTo(g, 0, 3, 3);
+    g.draw(mockContext());
+    until(g, (s) => rootAt(s, 4, 3).in < SPROUT - 0.1 && rootAt(s, 4, 3).in > 1.1);
+    const sprouting = drawnText(g),
+      count = sprouting.find((b) => b.text === '2' && b.size === 9);
+    assert.ok(count, 'the sprout shows its countdown');
+    assert.ok(count.left > 15 + 4 * 30 && count.right < 15 + 5 * 30, 'above its own cell');
+    const words = assertOnCanvas(g, `${lang} sprout`);
+    assert.ok(
+      words.some((w) =>
+        lang === 'en' ? /HEDGES STOP JETS, THEN REGROW/.test(w) : /树篱可挡喷焰/.test(w),
+      ),
+    );
+    assert.ok(
+      words.some((w) =>
+        lang === 'en'
+          ? w === 'E / K: WATERING CAN · BOMBS BURN 3s · ROOTS REGROW IN 4s'
+          : w === 'E / K：浇水壶 · 炸弹烧3秒 · 树根4秒重长',
+      ),
+      words.join(' | '),
+    );
+    walkTo(g, 0, 4, 1);
+    until(g, (s) => s.board[3][4] === HEDGE);
+    g.draw(mockContext());
+    assertOnCanvas(g, `${lang} regrown`);
+  }
+  for (const lang of ['en', 'zh'])
+    for (let level = 23; level <= GARDEN_COUNT; level++) {
+      const { g } = openAt(level, { lang });
+      g.draw(mockContext());
+      for (let i = 0; i < 60 * 5; i++) g.update(1 / 60, input());
+      const strip = drawnText(g).filter((b) => b.top >= 280);
+      assert.ok(
+        strip.every((b) => b.left >= 15 && b.right <= 465),
+        `${lang} garden ${level} strip`,
+      );
+      assert.ok(strip.some((b) => /ROOTS REGROW IN 4s|树根4秒重长/.test(b.text)));
+    }
+  const plain = openAt(22).g;
+  for (let i = 0; i < 60 * 5; i++) plain.update(1 / 60, input());
+  assert.ok(!drawnText(plain).some((b) => /ROOTS REGROW/.test(b.text)), 'no hedges, no root line');
 });

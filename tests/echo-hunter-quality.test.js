@@ -479,6 +479,10 @@ const HUNTED = [
   'whisper-maze',
   'roused-depths',
   'last-beacon',
+  'crystal-lure',
+  'lure-line',
+  'crystal-hunt',
+  'crystal-heart',
 ].map((id) => E.CAVERNS.findIndex((c) => c.id === id));
 
 test('quality: every bite, including one from a crawler back from an earlier bite, follows at least 0.6 s of tremor or prompt warning', () => {
@@ -657,24 +661,25 @@ test('quality: the whole campaign is clearable, ends once, freezes afterwards an
     seed: 1,
     level: 1,
     campaign: true,
-    maxSeconds: 4000,
+    maxSeconds: 7000,
     build: (lag) => makePolicy(lag),
   });
   assert.equal(h.ends.length, 1);
   assert.equal(h.ends[0].won, true);
-  assert.ok(h.ends[0].score >= 20 * 150 + 20, `score ${h.ends[0].score}`);
+  const count = E.CAVERNS.length;
+  assert.ok(h.ends[0].score >= count * 150 + count, `score ${h.ends[0].score}`);
   assert.ok(h.sounds.includes('win'));
   assert.equal(g.getState().cavern, E.CAVERNS.length);
   const frozen = JSON.stringify(g.getState());
   for (let i = 0; i < 120; i++) g.update(1 / 60, input(['ArrowLeft'], ['Space', 'KeyX']));
   assert.equal(JSON.stringify(g.getState()), frozen);
   assert.equal(h.ends.length, 1);
-  // Every cleared cavern was saved, one at a time, ending on the last.
+  // Every cleared cavern was saved, one at a time; the last clear stores one past the end, so a later
+  // expansion opens its first new cavern for a finished save.
   assert.deepEqual(
-    saved.slice(0, 19),
-    Array.from({ length: 19 }, (_, n) => n + 2),
+    saved,
+    Array.from({ length: count }, (_, n) => n + 2),
   );
-  assert.equal(saved.at(-1), E.CAVERNS.length);
   const fresh = harness({ seed: 1 });
   const again = createGame(fresh.env).getState();
   assert.equal(again.phase, 'playing');
@@ -689,13 +694,34 @@ test('quality: a progress store that throws on read and on save never stops a ca
   assert.equal(r.g.getState().cavern, 2);
 });
 
-test('quality: the twenty cavern shapes all differ and the curve adds hunters and tightens the budget', () => {
+test('quality: every cavern shape differs and the curve adds hunters and tightens the budget', () => {
   const walls = new Set(E.CAVERNS.map((c) => c.map.join('')));
-  assert.equal(walls.size, 20);
+  assert.equal(walls.size, E.CAVERNS.length);
   const hunters = E.CAVERNS.map((c) => c.threats.length),
     mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   assert.ok(mean(hunters.slice(-5)) > mean(hunters.slice(4, 9)), 'later caverns have more hunters');
   assert.ok(mean(hunters.slice(4, 9)) > mean(hunters.slice(0, 4)));
   const budget = E.CAVERNS.map((c) => c.charges);
   assert.ok(mean(budget.slice(-5)) < mean(budget.slice(0, 5)), 'the ping budget tightens');
+});
+
+test('quality: echo crystals ring in real play in every crystal cavern', () => {
+  // Over three seeds the planning bot's own pings make every cavern's crystals echo.
+  for (const level of LEVELS.filter((n) => E.CAVERNS[n - 1].crystals?.length)) {
+    let rung = 0;
+    for (let seed = 1; seed <= 3; seed++) {
+      let prev = 0;
+      playPolicy({
+        hz: 60,
+        seed,
+        level,
+        maxSeconds: 300,
+        watch: (s) => {
+          rung += Math.max(0, s.echoes.length - prev);
+          prev = s.echoes.length;
+        },
+      });
+    }
+    assert.ok(rung >= 2, `cavern ${level}: crystals echoed ${rung} times`);
+  }
 });

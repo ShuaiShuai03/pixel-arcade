@@ -12,9 +12,15 @@ import {
   meta,
 } from '../src/games/crate-keeper.js';
 import { LEVEL_COUNT, PAR_PUSHES, TITLES, LESSONS } from '../src/games/crate-keeper-levels.js';
-import { reach, walkPath } from '../src/games/crate-keeper-solver.js';
+import {
+  reach,
+  walkPath,
+  adjacent,
+  roomDone,
+  DIRECTIONS,
+} from '../src/games/crate-keeper-solver.js';
 import { roomScore } from '../src/games/crate-keeper-levels.js';
-import { menuCell } from '../src/games/crate-keeper-menu.js';
+import { MENU_COLUMNS, menuCell } from '../src/games/crate-keeper-menu.js';
 import { harness, input, mockContext } from './harness.js';
 
 const STEP = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -49,13 +55,13 @@ function start(level, { progress = memoryStore(level), lang = 'en' } = {}) {
   return { g, h, progress };
 }
 
-test('Crate Keeper ships twenty well-formed, original, solvable warehouses', () => {
-  assert.equal(LEVEL_COUNT, 20);
-  assert.equal(LEVELS.length, 20);
-  assert.equal(PAR_PUSHES.length, 20);
-  assert.equal(TITLES.length, 20);
-  assert.equal(LESSONS.length, 20);
-  assert.equal(new Set(LEVELS.map((rows) => rows.join('/'))).size, 20);
+test('Crate Keeper ships thirty well-formed, original, solvable warehouses', () => {
+  assert.equal(LEVEL_COUNT, 30);
+  assert.equal(LEVELS.length, 30);
+  assert.equal(PAR_PUSHES.length, 30);
+  assert.equal(TITLES.length, 30);
+  assert.equal(LESSONS.length, 30);
+  assert.equal(new Set(LEVELS.map((rows) => rows.join('/'))).size, 30);
   assert.ok(Object.isFrozen(LEVELS) && Object.isFrozen(LEVELS[0]) && Object.isFrozen(PAR_PUSHES));
   assert.ok(Object.isFrozen(TITLES) && Object.isFrozen(LESSONS) && Object.isFrozen(LESSONS[0]));
   LEVELS.forEach((rows, i) => {
@@ -66,10 +72,12 @@ test('Crate Keeper ships twenty well-formed, original, solvable warehouses', () 
       label,
     );
     assert.ok(
-      rows.every((r) => /^[# $.*@+]+$/.test(r)),
+      rows.every((r) => /^[# $.*@+^]+$/.test(r)),
       label,
     );
-    assert.equal(s.crates.length, s.goals.length, label);
+    // Rooms 1-20 have no pits; from room 21 every pit comes with one spare crate to fill it.
+    assert.equal(s.pits.length > 0, i >= 20, label);
+    assert.equal(s.crates.length, s.goals.length + s.pits.length, label);
     assert.ok(s.player >= 0, label);
     assert.equal(new Set(rows.join('').match(/[@+]/g)).size > 0, true, label);
     assert.equal(rows.join('').match(/[@+]/g).length, 1, label);
@@ -100,7 +108,8 @@ test('Crate Keeper solver proves every level and the par is the push-optimal cou
     const width = rows[0].length,
       floor = new Set(),
       goals = new Set(),
-      boxes = new Set();
+      boxes = new Set(),
+      pits = new Set();
     let player;
     rows.forEach((row, y) =>
       [...row].forEach((c, x) => {
@@ -109,27 +118,30 @@ test('Crate Keeper solver proves every level and the par is the push-optimal cou
         if ('.+*'.includes(c)) goals.add(n);
         if ('$*'.includes(c)) boxes.add(n);
         if ('@+'.includes(c)) player = n;
+        if (c === '^') pits.add(n);
       }),
     );
     let pushes = 0;
     for (const key of result.path) {
       const [dx, dy] = STEP[key],
         dest = player + dx + dy * width;
-      assert.ok(floor.has(dest));
+      assert.ok(floor.has(dest) && !pits.has(dest));
       if (boxes.has(dest)) {
         const beyond = dest + dx + dy * width;
         assert.ok(floor.has(beyond) && !boxes.has(beyond));
         boxes.delete(dest);
-        boxes.add(beyond);
+        if (pits.has(beyond)) pits.delete(beyond);
+        else boxes.add(beyond);
         pushes++;
       }
       player = dest;
     }
     assert.equal(pushes, PAR_PUSHES[i]);
-    assert.deepEqual(
-      [...boxes].sort((a, b) => a - b),
-      [...goals].sort((a, b) => a - b),
+    assert.ok(
+      [...goals].every((n) => boxes.has(n)),
+      `level ${i + 1} fills every dock`,
     );
+    assert.equal(pits.size, 0, `level ${i + 1} fills every pit`);
   });
   // The curve rises: later levels are longer and branch more.
   for (let i = 3; i < 20; i++) {
@@ -137,6 +149,9 @@ test('Crate Keeper solver proves every level and the par is the push-optimal cou
     assert.ok(nodes[i] > nodes[i - 1], `search size ${i + 1}`);
   }
   assert.ok(PAR_PUSHES[19] >= 5 * PAR_PUSHES[2] && nodes[19] > 1000 * nodes[1]);
+  // The pit rooms restart small and climb to a finale that searches wider than room 20.
+  for (let i = 21; i < 30; i++) assert.ok(nodes[i] > nodes[i - 1], `pit search size ${i + 1}`);
+  assert.ok(nodes[20] < nodes[9] && nodes[29] > nodes[19]);
 });
 test('Crate Keeper lesson tips state the real crate count and docked starts', () => {
   const words = ['One', 'Two', 'Three', 'Four', 'Five'];
@@ -391,18 +406,18 @@ test('Crate Keeper touch controls cover every action with both languages', () =>
     assert.ok(c.label.en);
     assert.match(c.label.zh, CJK);
   }
-  assert.match(meta.description.en, /twenty/);
+  assert.match(meta.description.en, /thirty/);
   assert.match(meta.description.zh, CJK);
 });
 test('Crate Keeper warehouse select moves, denies locked rooms and starts the chosen one', () => {
   const menuOnly = () => createGame(Object.assign(harness().env, { progress: memoryStore(9) }));
   const m = menuOnly();
   assert.equal(m.getState().menu.cursor, 9);
-  assert.equal(m.getState().menu.total, 20);
+  assert.equal(m.getState().menu.total, 30);
   m.update(1 / 60, input([], ['ArrowLeft']));
   assert.equal(m.getState().menu.cursor, 8);
   m.update(1 / 60, input([], ['ArrowUp']));
-  assert.equal(m.getState().menu.cursor, 3);
+  assert.equal(m.getState().menu.cursor, 8 - MENU_COLUMNS);
   m.update(1 / 60, input([], ['ArrowDown']));
   m.update(1 / 60, input([], ['ArrowRight']));
   m.update(1 / 60, input([], ['ArrowRight']));
@@ -456,13 +471,13 @@ test('Crate Keeper tolerates broken, throwing and junk progress stores', () => {
     },
     {},
   ];
-  const expected = [1, 1, 1, 1, 3, 21, 7, 1, 1, 1];
+  const expected = [1, 1, 1, 1, 3, 31, 7, 1, 1, 1];
   stores.forEach((progress, i) => {
     const h = harness();
     h.env.progress = progress;
     const g = createGame(h.env);
     assert.equal(g.getState().unlocked, expected[i], `store ${i}`);
-    assert.equal(g.getState().menu?.cursor ?? 1, Math.min(expected[i], 20));
+    assert.equal(g.getState().menu?.cursor ?? 1, Math.min(expected[i], 30));
     g.update(1 / 60, input([], ['Enter']));
     const first = solveLevel(g.getState());
     for (const code of first) tap(g, code);
@@ -667,8 +682,8 @@ test('Crate Keeper room score grows with room size and is not flat for long room
   assert.ok(roomScore(11, 69) > 100 && roomScore(19, 145) > 100);
   assert.equal(roomScore(5, 10000), 100);
 });
-test('Crate Keeper shows room 20 as cleared after the final win and explains par', () => {
-  const store = memoryStore(20),
+test('Crate Keeper shows room 30 as cleared after the final win and explains par', () => {
+  const store = memoryStore(30),
     h = harness();
   h.env.progress = store;
   const g = createGame(h.env);
@@ -676,17 +691,120 @@ test('Crate Keeper shows room 20 as cleared after the final win and explains par
   for (const code of solveLevel(g.getState())) tap(g, code);
   tap(g, 'Enter');
   assert.equal(g.getState().phase, 'won');
-  assert.equal(store.value, 21);
+  assert.equal(store.value, 31);
   const again = createGame(Object.assign(harness().env, { progress: store })),
     drawn = [];
-  assert.equal(again.getState().menu.cursor, 20);
+  assert.equal(again.getState().menu.cursor, 30);
   const ctx = mockContext();
   ctx.fillText = (t) => drawn.push(t);
   again.draw(ctx);
-  assert.equal(drawn.filter((t) => t === 'CLEARED').length, 20);
+  assert.equal(drawn.filter((t) => t === 'CLEARED').length, 30);
   assert.ok(drawn.some((t) => /fewest pushes/.test(t)));
   const play = createGame(harness().env);
   drawn.length = 0;
   play.draw(ctx);
   assert.ok(drawn.some((t) => /PAR 1 = best pushes/.test(t)));
+});
+
+// Pits --------------------------------------------------------------------------------------------
+test('Crate Keeper pits stop the worker, swallow a pushed crate and become floor', () => {
+  const room = ['#######', '#@$^ .#', '#  $  #', '#     #', '#######'],
+    s = parseLevel(room);
+  assert.deepEqual(s.pits, [10]);
+  assert.equal(moveState(moveState(s, 0, 1), 1, 0).player, 16);
+  const blocked = { ...s, player: 9, crates: [17] };
+  assert.equal(moveState(blocked, 1, 0), blocked, 'an open pit stops the worker');
+  const filled = moveState(s, 1, 0);
+  assert.deepEqual(filled.pits, []);
+  assert.deepEqual(filled.filled, [10]);
+  assert.deepEqual(filled.crates, [17]);
+  assert.deepEqual(s.pits, [10], 'the earlier state is untouched');
+  assert.equal(moveState(filled, 1, 0).player, 10, 'a filled pit is floor');
+  assert.ok(!deadSquares(s).includes(10), 'a pit is a place a crate may go');
+  const result = searchLevel(room);
+  assert.equal(result.status, 'solved');
+  assert.equal(result.pushes, 4, 'the pit must be filled as well as the dock');
+  assert.equal(roomDone({ ...s, crates: [12, 17] }), false, 'a covered dock beside an open pit');
+});
+
+test('Crate Keeper a crate sinks into a pit with one push, draws while sinking and undo lifts it out', () => {
+  const { g } = start(21, { progress: memoryStore(21) }),
+    before = g.getState();
+  assert.equal(before.pits.length, 1);
+  const path = solveLevel(before);
+  let k = 0;
+  for (; k < path.length && g.getState().pits.length; k++) {
+    g.update(1 / 120, input([], [path[k]]));
+    if (!g.getState().pits.length) {
+      const drawn = [],
+        ctx = mockContext();
+      ctx.fillRect = (...a) => drawn.push(a);
+      g.draw(ctx);
+      assert.ok(drawn.length > 0);
+    }
+    settle(g);
+  }
+  const sunk = g.getState();
+  assert.equal(sunk.pits.length, 0);
+  assert.equal(sunk.filled.length, 1);
+  assert.equal(sunk.crates.length, before.crates.length - 1);
+  assert.doesNotThrow(() => JSON.stringify(sunk));
+  tap(g, 'KeyZ');
+  const lifted = g.getState();
+  assert.deepEqual(lifted.pits, before.pits);
+  assert.equal(lifted.crates.length, before.crates.length);
+  assert.deepEqual(lifted.filled, []);
+  for (const code of solveLevel(lifted)) tap(g, code);
+  assert.equal(g.getState().solved, true);
+});
+
+test('Crate Keeper an old save that cleared all twenty rooms opens the select on room 21', () => {
+  const g = createGame(Object.assign(harness().env, { progress: memoryStore(21) }));
+  assert.equal(g.getState().menu.cursor, 21);
+  tap(g, 'Enter');
+  assert.equal(g.getState().level, 21);
+  assert.ok(g.getState().pits.length > 0);
+});
+
+test('Crate Keeper pit-room pars match a search with no dead-square pruning', () => {
+  for (let i = 20; i < LEVEL_COUNT; i++) {
+    let frontier = [parseLevel(LEVELS[i])],
+      depth = 0,
+      found = null;
+    const seen = new Set();
+    while (frontier.length && found === null) {
+      const next = [];
+      for (const st of frontier) {
+        if (roomDone(st)) {
+          found = depth;
+          break;
+        }
+        const paths = reach(st),
+          sig = `${st.crates}|${st.pits}|${Math.min(...paths.keys())}`;
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        for (const c of st.crates)
+          for (const [, dx, dy] of DIRECTIONS) {
+            const behind = adjacent(st, c, -dx, -dy),
+              to = adjacent(st, c, dx, dy);
+            if (to < 0 || !paths.has(behind) || st.walls.includes(to) || st.crates.includes(to))
+              continue;
+            const pit = st.pits.includes(to);
+            next.push({
+              ...st,
+              player: c,
+              crates: pit
+                ? st.crates.filter((x) => x !== c)
+                : st.crates.map((x) => (x === c ? to : x)).sort((a, b) => a - b),
+              pits: pit ? st.pits.filter((p) => p !== to) : st.pits,
+            });
+          }
+      }
+      if (found === null) {
+        frontier = next;
+        depth++;
+      }
+    }
+    assert.equal(found, PAR_PUSHES[i], `room ${i + 1}`);
+  }
 });

@@ -53,7 +53,7 @@ function podKind(s) {
   }
   return POD_CYCLE[start];
 }
-function hitEnemy(s, env, enemy, damage, part, credit, coreAvailable = openCore(enemy)) {
+export function hitEnemy(s, env, enemy, damage, part, credit, coreAvailable = openCore(enemy)) {
   if (enemy.dead) return;
   if (enemy.parts && ['l', 'r'].includes(part) && enemy.parts[part] > 0) {
     enemy.parts[part] = Math.max(0, enemy.parts[part] - damage);

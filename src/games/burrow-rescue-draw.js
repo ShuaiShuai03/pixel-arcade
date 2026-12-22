@@ -163,6 +163,44 @@ function drawCracks(ctx, s, warns) {
   }
 }
 
+// A lit charge: red sticks in the rock, a sparking fuse, a countdown and its blast square,
+// outlined in dashes (not colour alone) so the safe distance reads at a glance.
+function drawBlasts(ctx, s) {
+  for (const b of s.blasts) {
+    const x = b.c * TILE,
+      y = TOP + b.r * TILE,
+      flash = (s.ticks >> 3) % 2;
+    ctx.fillStyle = flash ? 'rgba(255,80,40,0.20)' : 'rgba(255,80,40,0.10)';
+    ctx.fillRect(x - TILE, y - TILE, TILE * 3, TILE * 3);
+    ctx.fillStyle = flash ? '#ffd23a' : '#ff6a3a';
+    for (let k = 0; k < 9; k++) {
+      ctx.fillRect(x - TILE + k * 8, y - TILE, 5, 2);
+      ctx.fillRect(x - TILE + k * 8, y + 2 * TILE - 2, 5, 2);
+      ctx.fillRect(x - TILE, y - TILE + k * 8, 2, 5);
+      ctx.fillRect(x + 2 * TILE - 2, y - TILE + k * 8, 2, 5);
+    }
+    ctx.fillStyle = '#c8322a';
+    for (let k = 0; k < 3; k++) ctx.fillRect(x + 6 + k * 4, y + 8, 3, 12);
+    ctx.fillStyle = '#f4e2c0';
+    ctx.fillRect(x + 6, y + 12, 11, 2);
+    ctx.fillStyle = '#3a2410';
+    ctx.fillRect(x + 11, y + 4, 1, 4);
+    ctx.fillStyle = flash ? '#fff6a8' : '#ffb347';
+    ctx.fillRect(x + 10 + flash, y + 2, 3, 3);
+    // The countdown sits beside the charge, so the player sprite above it never hides it.
+    const side = b.c < COLS - 1 ? 1 : -1;
+    text(
+      ctx,
+      String(Math.ceil(b.t * STEP)),
+      x + TILE / 2 + side * TILE,
+      y + 4,
+      '#fff2b0',
+      14,
+      'center',
+    );
+  }
+}
+
 // Underground is dim; helmet lamps lift the dark in soft stepped discs.
 function shade(ctx) {
   ctx.fillStyle = 'rgba(6,8,16,0.32)';
@@ -227,6 +265,7 @@ function drawWorld(ctx, s, env, warns) {
     halo(ctx, pos.x + 12, pos.y + 11, i ? 44 : 64, i ? '#b8ffc8' : '#fff0a0'),
   );
   drawCracks(ctx, s, warns);
+  drawBlasts(ctx, s);
   const right = s.lift.c > 15;
   const label = s.boardFlash > 0 ? `+${RULES.minerScore}` : env.t('LIFT', '升降梯');
   const labelX = right ? s.lift.c * TILE - 2 : s.lift.c * TILE + TILE + 2;
@@ -318,18 +357,26 @@ function drawHud(ctx, s, env, prompt, warns) {
   ctx.fillRect(0, FIELD_BOTTOM, 480, 320 - FIELD_BOTTOM);
   const saved = s.miners.filter((m) => m.state === 'rescued').length;
   text(ctx, `${env.t('Lv', '关')} ${s.level + 1}/${LEVEL_COUNT}`, 6, 6, '#ffe36a', 14);
-  text(ctx, `${env.t('Miners', '矿工')} ${saved}/${s.miners.length}`, 76, 6, '#ffb070', 14);
+  text(ctx, `${env.t('Miners', '矿工')} ${saved}/${s.miners.length}`, 82, 6, '#ffb070', 14);
   const low = s.oxygen < RULES.lowAir;
-  text(ctx, env.t('Air', '氧气'), 168, 6, low ? '#ff8a70' : '#7fe0ff', 14);
+  text(ctx, env.t('Air', '氧气'), 174, 6, low ? '#ff8a70' : '#7fe0ff', 14);
   ctx.fillStyle = '#1b2a3a';
   ctx.fillRect(206, 7, 62, 12);
   ctx.fillStyle = low ? '#ff5a3c' : '#35c7e8';
   ctx.fillRect(207, 8, Math.round((60 * s.oxygen) / 100), 10);
   text(ctx, `-${drainRate(s).toFixed(1)}`, 272, 6, '#9aa4b2', 14);
-  text(ctx, `${env.t('Beams', '支架')} ${s.beams}`, 330, 6, '#e0a850', 14);
+  text(ctx, `${env.t('Beams', '支架')} ${s.beams}`, 326, 6, '#e0a850', 14);
+  if (levelOf(s).charges) {
+    // Charges: a stick of three red cartridges, then the count.
+    ctx.fillStyle = '#c8322a';
+    for (let k = 0; k < 3; k++) ctx.fillRect(392 + k * 3, 9, 2, 10);
+    ctx.fillStyle = '#ffb347';
+    ctx.fillRect(395, 6, 2, 3);
+    text(ctx, String(s.charges), 402, 6, '#ff8a6a', 14);
+  }
   for (let i = 0; i < RULES.lives; i++) {
     ctx.fillStyle = i < s.lives ? '#ff4d6d' : '#3a2a30';
-    const hx = 410 + i * 18;
+    const hx = 416 + i * 18;
     ctx.fillRect(hx, 7, 5, 6);
     ctx.fillRect(hx + 7, 7, 5, 6);
     ctx.fillRect(hx, 10, 12, 3);

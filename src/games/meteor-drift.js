@@ -20,8 +20,8 @@ export const meta = {
     { code: 'ShiftLeft', side: 'right', label: { en: 'Burst', zh: '蓄能弹' } },
   ],
   description: {
-    en: 'Clear twenty-two asteroid sectors, from slow stone to fast mixed belts. Turn jets retain spin; counter-turn or hold Down to brake. Fire with Space; Shift launches a charged round. Each sector has limited ammunition, and your progress is saved.',
-    zh: '清理二十二个陨石星区，从缓慢的岩石到高速混合陨石带。转向后会保持旋转，可反向转动或按下键制动。空格射击，Shift发射蓄能弹。每个星区弹药有限，进度会自动保存。',
+    en: 'Clear thirty-two asteroid sectors, from slow stone to fast belts bent by gravity wells. Turn jets retain spin; counter-turn or hold Down to brake. Fire with Space; Shift launches a charged round. Each sector has limited ammunition, and your progress is saved.',
+    zh: '清理三十二个陨石星区，从缓慢的岩石到被重力井扭曲的高速陨石带。转向后会保持旋转，可反向转动或按下键制动。空格射击，Shift发射蓄能弹。每个星区弹药有限，进度会自动保存。',
   },
   keys: [
     { label: { en: 'Turn', zh: '转向' }, keys: 'Left / Right or A / D' },
@@ -115,8 +115,8 @@ export function createGame(env) {
       message:
         s.phase === 'won'
           ? env.t(
-              'All twenty-two sectors secured. Welcome home, pilot.',
-              '二十二个星区已清理。欢迎归航，飞行员。',
+              'All thirty-two sectors secured. Welcome home, pilot.',
+              '三十二个星区已清理。欢迎归航，飞行员。',
             )
           : s.reason === 'ammo'
             ? env.t(

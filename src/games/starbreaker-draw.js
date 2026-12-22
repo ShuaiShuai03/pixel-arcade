@@ -36,7 +36,26 @@ export function wrapText(text, size, maxWidth = TEXT_WIDTH) {
   return lines;
 }
 
+function drawSteel(ctx, b) {
+  ctx.fillStyle = '#7c8797';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  ctx.fillStyle = '#b9c3cf';
+  ctx.fillRect(b.x, b.y, b.w, 2);
+  ctx.fillRect(b.x, b.y, 2, b.h);
+  ctx.fillStyle = '#4a5260';
+  ctx.fillRect(b.x, b.y + b.h - 2, b.w, 2);
+  ctx.fillRect(b.x + b.w - 2, b.y, 2, b.h);
+  ctx.fillStyle = '#d6dde6';
+  for (const rx of [5, b.w - 7]) ctx.fillRect(b.x + rx, b.y + 5, 2, 2);
+  ctx.fillRect(b.x + 6, b.y + 9, b.w - 12, 1);
+  if (b.drift) {
+    ctx.fillStyle = '#2b3240';
+    const tip = b.drift > 0 ? b.x + b.w - 4 : b.x + 4;
+    ctx.fillRect(tip - 1, b.y + 4, 2, 6);
+  }
+}
 function drawBrick(ctx, b) {
+  if (b.kind === 'steel') return drawSteel(ctx, b);
   ctx.fillStyle = COLORS[b.color];
   ctx.fillRect(b.x, b.y, b.w, b.h);
   ctx.fillStyle = '#ffffff66';
@@ -97,6 +116,16 @@ function drawUpgrades(ctx, s) {
     const glyph = p.type === 'wide' ? 'W' : p.type === 'life' ? '+' : 'D';
     drawPixelText(ctx, glyph, p.x, p.y - 5, '#182436', 10, 'center');
   }
+  for (const p of s.shards) {
+    ctx.fillStyle = COLORS[p.color] || '#fef4b6';
+    ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 3, 3);
+  }
+  for (const b of s.blasts) {
+    const r = 76 * (1 - b.life / 0.45);
+    ctx.strokeStyle = '#ffea9c';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.x - r, b.y - r * 0.6, r * 2, r * 1.2);
+  }
   for (const p of s.particles) {
     ctx.strokeStyle = '#fef4b6';
     ctx.lineWidth = 2;
@@ -123,6 +152,53 @@ function drawHud(ctx, s, env) {
   );
   drawPixelText(ctx, '● '.repeat(Math.max(0, s.lives)), 466, 12, '#f5c276', 13, 'right');
   drawPixelText(ctx, env.t('CATCH', '接球') + ' ' + s.catches, 240, 12, '#c7a2e8', 11, 'center');
+  if (s.combo >= 3)
+    drawPixelText(ctx, env.t('COMBO', '连击') + ' x' + s.combo, 330, 12, '#ffdc83', 11, 'center');
+}
+function drawPopups(ctx, s, env) {
+  for (const p of s.popups) {
+    const text = typeof p.text === 'string' ? p.text : env.t(p.text.en, p.text.zh);
+    drawPixelText(ctx, text, p.x, Math.round(p.y), p.color, 11, 'center');
+  }
+}
+/** The launch ray for a still paddle: where a docked ball will fly, up to its first brick. */
+export function launchGuide(s) {
+  const points = [{ x: s.ball.x, y: s.ball.y }];
+  let x = s.ball.x,
+    y = s.ball.y,
+    vx = 95;
+  const vy = -195;
+  for (let i = 0; i < 240; i++) {
+    x += vx / 120;
+    y += vy / 120;
+    if (x < 12 || x > 468) {
+      x = x < 12 ? 12 : 468;
+      vx = -vx;
+      points.push({ x, y });
+    }
+    const hit = s.bricks.some(
+      (b) => x >= b.x - 4 && x <= b.x + b.w + 4 && y >= b.y - 4 && y <= b.y + b.h + 4,
+    );
+    if (hit || y < 36) {
+      points.push({ x, y: Math.max(36, y) });
+      break;
+    }
+  }
+  return points;
+}
+function drawGuide(ctx, s) {
+  const points = launchGuide(s);
+  ctx.fillStyle = '#e7dcb699';
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i],
+      length = Math.hypot(b.x - a.x, b.y - a.y);
+    for (let d = 10; d < length; d += 9) {
+      const px = a.x + ((b.x - a.x) * d) / length,
+        py = a.y + ((b.y - a.y) * d) / length;
+      ctx.fillRect(Math.round(px) - 1, Math.round(py) - 1, 2, 2);
+    }
+  }
 }
 function drawStars(ctx) {
   background(ctx, '#0c162b');
@@ -155,16 +231,16 @@ function drawSelect(ctx, env, menu) {
       ctx,
       String(n),
       q.x + q.w / 2,
-      q.y + 6,
+      q.y + 4,
       locked ? '#5d6f86' : '#f0f6e5',
-      15,
+      14,
       'center',
     );
-    drawPixelText(ctx, label, q.x + q.w / 2, q.y + 26, locked ? '#5d6f86' : '#9fe8ea', 9, 'center');
+    drawPixelText(ctx, label, q.x + q.w / 2, q.y + 22, locked ? '#5d6f86' : '#9fe8ea', 9, 'center');
   }
   const field = LEVELS[menu.cursor - 1],
     rows = Math.ceil(LEVEL_COUNT / MENU_COLUMNS),
-    top = menuCell(rows * MENU_COLUMNS).y + 46;
+    top = menuCell(rows * MENU_COLUMNS).y + 44;
   drawPixelText(ctx, `${menu.cursor}. ${field.name[lang]}`, 240, top, '#aee1e5', 13, 'center');
   wrapText(field.tip[lang], TIP_SIZE).forEach((line, i) =>
     drawPixelText(ctx, line, 240, top + 18 + i * 13, '#c9d8e6', TIP_SIZE, 'center'),
@@ -182,6 +258,9 @@ function drawSelect(ctx, env, menu) {
 
 export function drawBreaker(ctx, s, env, menu) {
   if (menu) return drawSelect(ctx, env, menu);
+  const jolt = s.shake > 0 ? Math.round(Math.sin(s.time * 90) * 3 * s.shake) : 0;
+  ctx.save();
+  ctx.translate(jolt, 0);
   drawStars(ctx);
   ctx.fillStyle = '#192b43';
   ctx.fillRect(4, 32, 4, 288);
@@ -195,6 +274,13 @@ export function drawBreaker(ctx, s, env, menu) {
   drawUpgrades(ctx, s);
   drawPaddle(ctx, s);
   drawBall(ctx, s);
+  if (s.docked) drawGuide(ctx, s);
+  drawPopups(ctx, s, env);
+  ctx.restore();
+  if (s.flash > 0) {
+    ctx.fillStyle = `rgba(255, 244, 214, ${Math.min(0.35, s.flash * 0.7).toFixed(3)})`;
+    ctx.fillRect(0, 0, 480, 320);
+  }
   drawHud(ctx, s, env);
   if (s.intro || s.banner > 0) drawLesson(ctx, s, env);
   if (s.docked)

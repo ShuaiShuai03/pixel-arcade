@@ -24,6 +24,7 @@ import {
   rescue,
   finish,
   cutRope,
+  snapAnchor,
 } from './grapnel-gorge-core.js';
 import {
   prepareWall,
@@ -209,6 +210,8 @@ export function stepPhysics(s, h, controls, env) {
         'slack',
         null,
       );
+    if (s.rope?.snapAt !== undefined && s.rope.snapAt - s.routeTime <= horizon + 1e-10)
+      pick(Math.max(0, s.rope.snapAt - s.routeTime), 'snap', null);
     if (s.rope?.taut && next.winchWork > s.charge + EPS)
       pick(
         crossingTime((t) => predict(s, t).winchWork - s.charge, horizon),
@@ -401,6 +404,7 @@ export function stepPhysics(s, h, controls, env) {
         '绞盘电量耗尽，可放绳、松开或救援，石台可充电。',
       );
     } else if (kind === 'cut') cutRope(s, env, hit);
+    else if (kind === 'snap') snapAnchor(s, env);
     else if (kind === 'water') {
       rescue(s, env);
       if (s.phase === 'playing') {

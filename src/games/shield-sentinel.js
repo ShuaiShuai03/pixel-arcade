@@ -32,8 +32,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Defend the stone observatory through 20 levels, from a single turret to the Grand Guardian. Hold Space to raise your shield: it covers only the bright arc in front of you, and you cannot move while it is up. Cyan orbs bounce straight back into the turrets; orange slugs are only blocked; red lances ignore the shield, so step out of the red lane. Press X for a short bash against crawlers. A Guardian’s purple-circle slam breaks your shield, so run out of the circle. Progress is saved: pick any cleared level.',
-    zh: '穿过20个关卡保卫石砌天文台，从单座炮台一路打到终极巨像。按住空格举盾：盾只覆盖面前明亮的弧形，举盾时不能移动。青色光球会被原路弹回，打中炮台；橙色弹只能被挡下；红色长矛无视护盾，请离开红色通道。按X短距重击爬虫。守护巨像的紫圈重击会击碎护盾，请跑出圆圈。进度会保存，可选择任何已通关的关卡。',
+    en: 'Defend the stone observatory through 30 levels, from a single turret to the Warded Colossus. Hold Space to raise your shield: it covers only the bright arc in front of you, and you cannot move while it is up. Cyan orbs bounce straight back into the turrets; orange slugs are only blocked; red lances ignore the shield, so step out of the red lane. Press X for a short bash against crawlers. A Guardian’s purple-circle slam breaks your shield, so run out of the circle. A green ward makes reflected orbs glance off its foe: walk to its crystal and bash it with X. Progress is saved: pick any cleared level.',
+    zh: '穿过30个关卡保卫石砌天文台，从单座炮台一路打到护罩巨像。按住空格举盾：盾只覆盖面前明亮的弧形，举盾时不能移动。青色光球会被原路弹回，打中炮台；橙色弹只能被挡下；红色长矛无视护盾，请离开红色通道。按X短距重击爬虫。守护巨像的紫圈重击会击碎护盾，请跑出圆圈。绿色护罩会让反射的光球从目标上弹开：走到它的水晶旁按X击碎。进度会保存，可选择任何已通关的关卡。',
   },
   keys: [
     { label: { en: 'Move / aim facing', zh: '移动 / 瞄准朝向' }, keys: 'WASD / Arrows' },
@@ -60,7 +60,8 @@ export const meta = {
 function readUnlocked(progress) {
   try {
     const n = Math.floor(Number(progress.unlocked()));
-    return Number.isFinite(n) ? clamp(n, 1, LEVEL_COUNT) : 1;
+    // One past the last level records a finished campaign; the select still opens on the last.
+    return Number.isFinite(n) ? clamp(n, 1, LEVEL_COUNT + 1) : 1;
   } catch {
     return 1;
   }
@@ -87,19 +88,21 @@ const SOUND_FOR = {
   slam: 'hit',
   hit: 'hit',
   block: 'coin',
+  ward: 'coin',
+  warded: 'move',
   coin: 'coin',
   win: 'win',
 };
 
 export function createGame(env) {
   let unlocked = env.progress ? readUnlocked(env.progress) : 1;
-  let menu = unlocked > 1 ? { cursor: unlocked } : null;
+  let menu = unlocked > 1 ? { cursor: Math.min(unlocked, LEVEL_COUNT) } : null;
   let w = createWorld(env.random, 1);
   let ended = false;
   let lastLevel = 1;
 
   function menuStep(input) {
-    const target = menuTarget(input, menu.cursor, unlocked);
+    const target = menuTarget(input, menu.cursor, Math.min(unlocked, LEVEL_COUNT));
     menu = { cursor: target.cursor };
     if (target.denied) env.sound('hit');
     else if (target.moved) env.sound('move');
@@ -113,6 +116,10 @@ export function createGame(env) {
     ended = true;
     const won = w.phase === 'won',
       [en, zh] = END_TEXT[w.phase];
+    if (won && unlocked <= LEVEL_COUNT) {
+      unlocked = LEVEL_COUNT + 1;
+      if (env.progress) saveUnlocked(env.progress, unlocked);
+    }
     env.sound(won ? 'win' : 'lose');
     env.end({ won, score: w.score, message: env.t(en, zh) });
   }
@@ -130,15 +137,22 @@ export function createGame(env) {
       if (w.phase !== 'playing') finish();
     },
     draw(ctx) {
-      if (menu) drawMenu(ctx, env, { cursor: menu.cursor, unlocked });
+      if (menu)
+        drawMenu(ctx, env, { cursor: menu.cursor, unlocked: Math.min(unlocked, LEVEL_COUNT) });
       else drawWorld(ctx, w, env);
     },
     getState() {
       return {
         ...snapshot(w),
-        unlocked,
+        unlocked: Math.min(unlocked, LEVEL_COUNT),
+        completed: unlocked > LEVEL_COUNT,
         menu: menu
-          ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
+          ? {
+              cursor: menu.cursor,
+              unlocked: Math.min(unlocked, LEVEL_COUNT),
+              total: LEVEL_COUNT,
+              columns: MENU_COLUMNS,
+            }
           : null,
       };
     },

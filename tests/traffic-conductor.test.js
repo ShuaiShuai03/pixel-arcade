@@ -28,6 +28,8 @@ import {
   autoplay,
   runPrompted,
   safeSchedule,
+  railState,
+  railLine,
   createGame,
   wrapText,
 } from '../src/games/traffic-conductor.js';
@@ -172,8 +174,10 @@ test('levels compile into lanes, links and signal plans', () => {
   assert.equal(tee.junctions[0].inLane[2], -1);
 });
 
-// How much a level asks: ambulances, surges, pedestrians, buses, linked junctions, tight limits.
+// How much a level asks: ambulances, surges, pedestrians, buses, linked junctions, tight limits
+// and trains at a level crossing.
 const stress = (l) =>
+  (l.rail ? 2 + l.rail.trains.length : 0) +
   (l.emerg?.length ?? 0) * 2 +
   (l.pulses ?? []).reduce((n, p) => n + (p.mult * p.len) / 60, 0) +
   (l.peds ? 2 + (l.peds.length - 1) : 0) +
@@ -184,14 +188,26 @@ const stress = (l) =>
 test('difficulty never drops for long and the last level asks the most', () => {
   const values = LEVELS.map(stress);
   assert.equal(Math.max(...values), values.at(-1), 'the grand finale is the hardest');
-  // Every block of five levels asks more, on average, than the block before it.
+  // Within each arc (shifts 1-20, then the railway shifts 21-30) every block of five levels asks
+  // more, on average, than the block before it, and each arc ends on its hardest shift.
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-  for (let i = 5; i < LEVEL_COUNT; i += 5)
-    assert.ok(mean(values.slice(i, i + 5)) > mean(values.slice(i - 5, i)), `block ${i / 5}`);
+  for (const [from, to] of [
+    [0, 20],
+    [20, LEVEL_COUNT],
+  ]) {
+    for (let i = from + 5; i < to; i += 5)
+      assert.ok(mean(values.slice(i, i + 5)) > mean(values.slice(i - 5, i)), `block ${i / 5}`);
+    assert.equal(Math.max(...values.slice(from, to)), values[to - 1], `arc ending at ${to}`);
+  }
   assert.ok(values[0] < values[2] && values[2] < values[19]);
   // The finale also has the biggest cast: ambulances, surges, pupils, buses and two junctions.
   const totals = COMPILED.map((L) => buildSchedule(L, seeded(L.seed)).cars.length);
-  assert.ok(totals.at(-1) >= totals[13] * 0.9, 'finale is not lighter than level 14');
+  assert.ok(totals[19] >= totals[13] * 0.9, 'shift 20 is not lighter than level 14');
+  // The railway arm sends no traffic in, so the finale is compared with the other railway shifts.
+  assert.ok(
+    totals.at(-1) >= Math.max(...totals.slice(20, -1)) * 0.9,
+    'the finale is not lighter than the other railway shifts',
+  );
 });
 
 test('there are at least 20 distinct, authored levels with bilingual text and a growing difficulty', () => {
@@ -220,7 +236,15 @@ test('there are at least 20 distinct, authored levels with bilingual text and a 
   assert.ok(first((l) => l.peds) < first((l) => l.busWait !== undefined));
   assert.ok(first((l) => l.busWait !== undefined) < first((l) => l.layout === 'row2'));
   assert.ok(first((l) => l.layout === 'row2') < first((l) => l.platoon));
-  assert.ok(LEVELS.at(-1).pulses && LEVELS.at(-1).emerg.length >= 3 && LEVELS.at(-1).peds);
+  assert.ok(LEVELS[19].pulses && LEVELS[19].emerg.length >= 3 && LEVELS[19].peds);
+  // The railway arrives at shift 21 and the finale combines it with everything before.
+  assert.equal(
+    first((l) => l.rail),
+    21,
+  );
+  const last = LEVELS.at(-1);
+  assert.ok(last.pulses && last.emerg.length >= 2 && last.peds && last.busWait && last.rail);
+  assert.equal(last.layout, 'row2');
   assert.ok(LEVELS.filter((l) => l.layout === 'row2').length >= 7);
   assert.ok(COMPILED.every((L, i) => L.index === i));
 });
@@ -1099,6 +1123,176 @@ test('tapping a junction selects it, tapping again advances its signal and tappi
   assert.equal(st.stats.calls + st.stats.refused >= 1, true);
 });
 
+// ---------------------------------------------------------------------------------------------
+// Level crossing (shifts 21-30)
+// ---------------------------------------------------------------------------------------------
+const railLevel = (over = {}) =>
+  compileLevel(
+    def({
+      rates: [[6, 0, 6, 6]],
+      rail: { jn: 0, d: 1, trains: [[16, 7]], jitter: 0 },
+      ...over,
+    }),
+  );
+
+test('a level crossing arm takes no traffic in, and its exit has a barrier', () => {
+  const L = railLevel();
+  const J = L.junctions[0];
+  assert.equal(J.inLane[1], -1);
+  assert.equal(L.lanes[J.outLane[1]].bar, RULES.railBar);
+  assert.deepEqual([L.rail.jn, L.rail.d], [0, 1]);
+  assert.equal(compileLevel(def({})).rail, null ?? compileLevel(def({})).rail);
+  // No schedule sends a vehicle in from the rail arm or an ambulance towards it.
+  const sched = buildSchedule(L, seeded(3));
+  assert.ok(sched.trains.length === 1 && sched.trains[0].at === 16);
+  for (const v of sched.cars) {
+    assert.notEqual(v.d, 1);
+    if (v.k === 'amb') assert.ok(!v.moves.some((m, i) => i === 0 && pathOf(v.d, m).e === 1));
+  }
+  // Every railway shift starts its arc: the rail is on the advertised junction and direction.
+  for (let i = 20; i < LEVEL_COUNT; i++) {
+    const R = COMPILED[i].rail;
+    assert.ok(R && COMPILED[i].junctions[R.jn].inLane[R.d] === -1, `shift ${i + 1}`);
+  }
+});
+
+test('the crossing warns, closes while the train passes, then opens; the banner says so in both languages', () => {
+  const L = railLevel();
+  const w = newWorld(L, buildSchedule(L, seeded(1)));
+  assert.equal(railState(w, 0).state, 'open');
+  assert.equal(railLine({ ...w, t: 0 }), null);
+  const warn = railState(w, 16 - RULES.railWarn + 0.5);
+  assert.equal(warn.state, 'warn');
+  assert.ok(Math.abs(warn.eta - (RULES.railWarn - 0.5)) < 1e-9);
+  const down = railState(w, 18);
+  assert.deepEqual([down.state, down.left], ['down', 5]);
+  assert.equal(railState(w, 23.5).state, 'open');
+  w.t = 14;
+  assert.match(railLine(w)[0], /^Train in 2 s: the east exit closes/);
+  assert.match(railLine(w)[1], /火车 2 秒后到：东向出口将关闭/);
+  w.t = 18;
+  assert.match(railLine(w)[0], /^Train passing: the east exit is closed/);
+  assert.match(railLine(w)[1], /火车通过中/);
+  // A level without a railway has no crossing state at all.
+  const plain = compileLevel(def({ rates: [[6, 6, 6, 6]] }));
+  assert.equal(railState(newWorld(plain, buildSchedule(plain, seeded(1)))), null);
+});
+
+test('nobody turns towards a closed crossing, and nobody drives through a lowered barrier', () => {
+  for (const level of [21, 25, 27, 30]) {
+    const L = COMPILED[level - 1];
+    const R = L.rail;
+    const s = newPlay(L, buildSchedule(L, seeded(L.seed)), true);
+    const follow = autoplay(0.2);
+    const out = s.w.lanes[L.junctions[R.jn].outLane[R.d]];
+    const seen = new Map(out.vs.map((v) => [v.id, v.pos]));
+    let closedFrames = 0;
+    let through = 0;
+    for (let f = 0; f < 60 * L.time && s.phase === 'playing'; f++) {
+      advancePlay(s, 1 / 60, pressedOf(follow(s, f / 60)), () => {});
+      const r = railState(s.w);
+      const shut = r.state === 'down';
+      if (shut) closedFrames++;
+      for (const v of out.vs) {
+        const before = seen.get(v.id);
+        if (shut && before !== undefined && before < out.bar && v.pos >= out.bar)
+          assert.fail(`shift ${level}: vehicle ${v.id} ran the barrier`);
+        if (before === undefined && shut) assert.ok(v.commit, `shift ${level}: ${v.id} turned in`);
+        if (before !== undefined && before < out.bar && v.pos >= out.bar) through++;
+        seen.set(v.id, v.pos);
+      }
+    }
+    assert.ok(closedFrames > 60 * 10, `shift ${level} saw trains`);
+    assert.ok(through >= 2, `shift ${level}: traffic used the crossing between trains`);
+  }
+});
+
+test('whatever the signals do, nobody is on the rails while a train passes', () => {
+  // Drivers only start towards the crossing when they can clear the rails before the barrier falls,
+  // so slow trucks and buses that would still be crossing wait at the stop line instead.
+  let downFrames = 0;
+  for (let level = 21; level <= LEVEL_COUNT; level++) {
+    const L = COMPILED[level - 1];
+    const R = L.rail;
+    for (let seed = 1; seed <= 3; seed++)
+      for (const every of [0, 120, 360]) {
+        const s = newPlay(L, buildSchedule(L, seeded(seed)), true);
+        const out = s.w.lanes[L.junctions[R.jn].outLane[R.d]];
+        for (let f = 0; f < 60 * L.time && s.phase === 'playing'; f++) {
+          const keys = every && f % every === 30 ? ['Space'] : [];
+          advancePlay(s, 1 / 60, pressedOf(keys), () => {});
+          if (railState(s.w).state !== 'down') continue;
+          downFrames++;
+          for (const v of out.vs)
+            assert.ok(
+              v.pos <= out.bar - RULES.railTrack || v.pos - v.len >= out.bar + RULES.railTrack,
+              `shift ${level} seed ${seed} every ${every}: ${v.k} ${v.id} on the rails at ${v.pos.toFixed(1)}`,
+            );
+        }
+      }
+  }
+  assert.ok(downFrames > 60 * 60 * 10);
+});
+
+test('an ambulance queued behind a driver waiting for the train keeps its clock still', () => {
+  let held = 0;
+  for (const level of [22, 23, 25, 28, 29]) {
+    const L = COMPILED[level - 1];
+    const R = L.rail;
+    const railOut = L.junctions[R.jn].outLane[R.d];
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = newPlay(L, buildSchedule(L, seeded(seed)), true);
+      const lanes = s.w.lanes.filter((x) => x.kind === 'in' && x.jn === R.jn);
+      for (let f = 0; f < 60 * L.time && s.phase === 'playing'; f++) {
+        const before = new Map();
+        for (const x of lanes) {
+          const head = x.vs[0];
+          if (!head?.path || L.junctions[R.jn].outLane[head.path.e] !== railOut) continue;
+          if (railState(s.w).state !== 'down') continue;
+          for (const v of x.vs) if (v.k === 'amb' && v.v < 1) before.set(v, v.wait);
+        }
+        advancePlay(s, 1 / 60, pressedOf(f % 240 === 30 ? ['Space'] : []), () => {});
+        // The train may have cleared during the step; then the clock rightly runs again.
+        if (railState(s.w).state !== 'down') continue;
+        for (const [v, wait] of before) {
+          held++;
+          assert.equal(v.wait, wait, `shift ${level} seed ${seed}: the held ambulance's clock ran`);
+        }
+      }
+    }
+  }
+  assert.ok(held > 0, 'some ambulance was queued behind a driver waiting for a train');
+  // Shift 28 sends four ambulances past a crossing; the controller clears it at every lag.
+  const L = COMPILED[27];
+  const sched = buildSchedule(L, seeded(L.seed));
+  for (const lag of [0, 0.3, 0.6]) {
+    const s = runPrompted(L, sched, lag, 60);
+    assert.equal(s.phase, 'cleared', `lag ${lag}`);
+    assert.equal(s.strikes, 0, `lag ${lag}`);
+  }
+});
+
+test('the snapshot and the screen show the crossing', () => {
+  const { g } = open(21);
+  let st = g.getState();
+  assert.deepEqual([st.rail.junction, st.rail.dir, st.rail.state], [0, 'E', 'open']);
+  assert.ok(st.junctions[0].signals.every((sg) => sg.dir !== 'E'));
+  let warned = false;
+  let closed = false;
+  for (let f = 0; f < 60 * 40 && !(warned && closed); f++) {
+    g.update(1 / 60, input());
+    st = g.getState();
+    if (st.rail.state === 'warn') warned = /Train in \d+ s/.test(st.rail.line.en);
+    if (st.rail.state === 'down') {
+      closed = /Train passing/.test(st.rail.line.en) && /火车通过中/.test(st.rail.line.zh);
+      const ctx = mockContext();
+      g.draw(ctx);
+    }
+  }
+  assert.ok(warned && closed);
+  assert.equal(JSON.parse(JSON.stringify(st)).rail.state, st.rail.state);
+});
+
 test('the level select opens when levels are unlocked, supports keys and taps, and starts the chosen level', () => {
   const { g, unlocks } = open(6, { progress: undefined });
   assert.equal(g.getState().level, 6);
@@ -1108,8 +1302,8 @@ test('the level select opens when levels are unlocked, supports keys and taps, a
   const m = createGame(h.env);
   let st = m.getState();
   assert.deepEqual(st.menu, { sel: 7, unlocked: 7 });
-  assert.match(st.status.en, /7\/20 shifts open/);
-  assert.match(st.status.zh, /已开放 7\/20 班/);
+  assert.match(st.status.en, /7\/30 shifts open/);
+  assert.match(st.status.zh, /已开放 7\/30 班/);
   m.update(1 / 60, input([], ['ArrowLeft']));
   m.update(1 / 60, input([], ['ArrowUp']));
   assert.equal(m.getState().menu.sel, 1);
@@ -1120,8 +1314,8 @@ test('the level select opens when levels are unlocked, supports keys and taps, a
   assert.equal(m.getState().menu.sel, 7, 'locked levels cannot be chosen');
   // A tap selects, a second tap on the same cell starts it.
   const cell = (i) => ({
-    x: MENU.x + (i % 5) * MENU.w + 10,
-    y: MENU.y + Math.floor(i / 5) * MENU.h + 10,
+    x: MENU.x + (i % RULES.menuCols) * MENU.w + 10,
+    y: MENU.y + Math.floor(i / RULES.menuCols) * MENU.h + 10,
     clicked: true,
     down: true,
   });
@@ -1414,7 +1608,7 @@ test('clearing every level plays the whole campaign to one final win', () => {
   assert.equal(h.ends[0].won, true);
   assert.match(h.ends[0].message, /well conducted/);
   assert.match(st.status.en, /Every junction is running/);
-  assert.equal(Math.max(...unlocks), LEVEL_COUNT);
+  assert.equal(Math.max(...unlocks), LEVEL_COUNT + 1);
   assert.ok(h.ends[0].score > 3000);
   const frozen = JSON.stringify(g.getState());
   drive(g, 3, 60, () => ['Space']);

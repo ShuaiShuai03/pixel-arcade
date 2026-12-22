@@ -66,7 +66,10 @@ function finish(s, env, won) {
     won,
     score: s.score,
     message: won
-      ? env.t('Every fragile shipment delivered!', '所有易碎邮件均已送达！')
+      ? env.t(
+          'All thirty chambers: every fragile shipment delivered!',
+          '三十座舱室：所有易碎邮件均已送达！',
+        )
       : env.t(
           'No spare packaging remains. Start a new courier shift.',
           '备用包装已用完。请开始新的信使任务。',

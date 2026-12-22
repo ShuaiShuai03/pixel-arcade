@@ -2,8 +2,8 @@
 import { clamp } from '../shared/utils.js';
 import { LEVEL_COUNT } from './starbreaker-levels.js';
 
-export const MENU_COLUMNS = 6;
-const CELL = { w: 70, h: 40, gap: 6, x: 15, y: 30 };
+export const MENU_COLUMNS = 8;
+const CELL = { w: 54, h: 36, gap: 4, x: 10, y: 28 };
 
 export const menuCell = (n) => {
   const i = n - 1;

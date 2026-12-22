@@ -2,8 +2,8 @@
 import { clamp } from '../shared/utils.js';
 import { LEVEL_COUNT } from './orbit-invaders-waves.js';
 
-export const MENU_COLUMNS = 5;
-const CELL = { w: 86, h: 40, gapX: 8, gapY: 6, x: 9, y: 30 };
+export const MENU_COLUMNS = 8;
+const CELL = { w: 52, h: 36, gapX: 6, gapY: 6, x: 11, y: 30 };
 
 export const menuCell = (n) => {
   const i = n - 1;

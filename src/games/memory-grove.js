@@ -19,8 +19,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Restore twenty woodland clearings: match pairs, follow numbered lanterns, find triples and repeat lit echoes. Watch the timing strip, keep your leaves, and pick up where you left off.',
-    zh: '修复二十片林间空地：配对、按编号灯笼顺序配对、寻找三张一组，并重复亮起的回声顺序。留意计时条，保住叶子，并可从上次进度继续。',
+    en: 'Restore thirty woodland clearings: match pairs, follow numbered lanterns, find triples, repeat lit echoes, and track the cards the wind swaps. Watch the timing strip, keep your leaves, and pick up where you left off.',
+    zh: '修复三十片林间空地：配对、按编号灯笼顺序配对、寻找三张一组、重复亮起的回声顺序，并盯住被风交换的牌。留意计时条，保住叶子，并可从上次进度继续。',
   },
   keys: [
     { label: { en: 'Move focus', zh: '移动焦点' }, keys: 'Arrows / WASD' },
@@ -64,6 +64,7 @@ function publicCopy(s) {
   const copy = structuredClone(s);
   delete copy.deck;
   delete copy.sequence;
+  delete copy.rolls;
   return copy;
 }
 
@@ -81,7 +82,7 @@ export function createGame(env) {
       score: s.score,
       message:
         s.phase === 'won'
-          ? env.t('All twenty clearings restored!', '二十片林间空地全部修复！')
+          ? env.t('All thirty clearings restored!', '三十片林间空地全部修复！')
           : env.t('The clearing fell asleep. Visit again.', '林间空地睡着了。再来探访一次吧。'),
     });
   }
@@ -95,11 +96,12 @@ export function createGame(env) {
     menu = null;
   }
   function record() {
-    const reached = Math.min(LEVEL_COUNT, s.level + 1);
+    // The store keeps LEVEL_COUNT + 1 once the last clearing is done, so a later expansion opens
+    // its first new clearing; reading clamps it back into range.
     if (savedFor === s.level) return;
     savedFor = s.level;
-    unlocked = Math.max(unlocked, reached);
-    if (env.progress) saveUnlocked(env.progress, reached);
+    unlocked = Math.max(unlocked, Math.min(LEVEL_COUNT, s.level + 1));
+    if (env.progress) saveUnlocked(env.progress, s.level + 1);
   }
   return {
     update(dt, input) {

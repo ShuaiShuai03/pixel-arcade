@@ -25,8 +25,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Fly a motorless fabric glider through twenty ridge courses, from a gentle meadow glide to gusty needle crests. Pass the gates in order, then land on the marked pad. Pitch trades altitude for speed; pull too far and the wing stalls. Thermals and ridge lift are the only energy sources, crosswinds push you sideways, and a flare slows you for touchdown. A hard landing or terrain strike costs one of three attempts per course. Cleared courses unlock in the course select.',
-    zh: '驾驶无动力织物滑翔翼飞越二十条山脊赛道，从平缓草甸到多阵风的针峰。依次穿过检查门，再降落在标记的着陆台上。俯仰可用高度换速度，拉得过猛机翼会失速。只有热气流和山脊上升气流能补充能量，侧风会把你吹偏，拉平可在触地前减速。硬着陆或撞山会消耗该赛道三次机会之一。通关的赛道会在选择界面解锁。',
+    en: 'Fly a motorless fabric glider through thirty ridge courses, from a gentle meadow glide to gusty needle crests and thunder ridges. Pass the gates in order, then land on the marked pad. Pitch trades altitude for speed; pull too far and the wing stalls. Thermals and ridge lift are the only energy sources, crosswinds push you sideways, rain cells pour sinking air that you fly around, and a flare slows you for touchdown. A hard landing or terrain strike costs one of three attempts per course. Cleared courses unlock in the course select.',
+    zh: '驾驶无动力织物滑翔翼飞越三十条山脊赛道，从平缓草甸到多阵风的针峰和雷暴山脊。依次穿过检查门，再降落在标记的着陆台上。俯仰可用高度换速度，拉得过猛机翼会失速。只有热气流和山脊上升气流能补充能量，侧风会把你吹偏，阵雨云下的下沉气流要绕着飞，拉平可在触地前减速。硬着陆或撞山会消耗该赛道三次机会之一。通关的赛道会在选择界面解锁。',
   },
   keys: [
     { label: { en: 'Pitch: nose up / nose down', zh: '俯仰：抬头 / 低头' }, keys: 'Up Down / W S' },
@@ -55,7 +55,7 @@ export const meta = {
 // Progress counts the next course to unlock; one past the last means every course is cleared.
 const ALL_CLEARED = LEVEL_COUNT + 1;
 const SOUND_FOR_EVENT = Object.freeze({
-  gate: 'gate',
+  gate: 'coin',
   coin: 'coin',
   win: 'win',
   lose: 'lose',
@@ -115,7 +115,7 @@ export function createGame(env) {
       won,
       score: s.score,
       message: won
-        ? env.t('All twenty ridges flown with precise landings!', '二十条山脊飞行完成，着陆精准！')
+        ? env.t('All thirty ridges flown with precise landings!', '三十条山脊飞行完成，着陆精准！')
         : env.t(
             'Out of attempts. Fly smoother and use the lift.',
             '机会用完了。飞得更平稳，并利用好上升气流。',

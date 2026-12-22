@@ -30,6 +30,8 @@ const spawnAt = (x, top) => ({ x, y: top - PLAYER_HEIGHT });
 const keyAt = (x, top) => ({ x, y: top - KEY_HEIGHT });
 const doorAt = (x, top) => ({ x, y: top - DOOR_HEIGHT, w: 20, h: DOOR_HEIGHT });
 const padAt = (x, top, w) => ({ x, y: top, w });
+// A weight plate on a floor: it drives its decks while the player or a dropped key rests on it.
+const plateAt = (id, x, top, w, drives) => ({ id, x, y: top, w, drives });
 
 const LEVEL_LIST = [
   {
@@ -554,6 +556,207 @@ const LEVEL_LIST = [
     ],
     keys: [keyAt(456, 140)],
     door: doorAt(20, 260),
+    pads: [],
+  },
+  {
+    name: { en: 'Pressure Plate', zh: '压力板' },
+    tip: {
+      en: 'Stand on the plate to call the lift, then step onto it.',
+      zh: '站上压板召唤升降台，再走上去。',
+    },
+    theme: THEMES.verdigris,
+    spawn: spawnAt(16, 260),
+    solids: [block(0, 260, 120, 60), block(180, 170, 300, 150)],
+    bridges: [deck(0, 'lift', 60, 120, 260, 120, 170, 0.4)],
+    gears: [],
+    plates: [plateAt(0, 94, 260, 26, [[0, 1]])],
+    keys: [keyAt(44, 260)],
+    door: doorAt(440, 170),
+    pads: [],
+  },
+  {
+    name: { en: 'Gate Weight', zh: '闸门配重' },
+    tip: {
+      en: 'A key left on the plate holds the gate open. Find another.',
+      zh: '把钥匙留在压板上可撑住闸门，再去找另一把。',
+    },
+    theme: THEMES.verdigris,
+    spawn: spawnAt(8, 260),
+    solids: [ground(0, 260, 480), block(200, 20, 80, 160)],
+    bridges: [bridge(0, 'press', 40, 56, 220, 180, 220, 204, 0.5)],
+    gears: [],
+    plates: [plateAt(0, 100, 260, 30, [[0, 1]])],
+    keys: [keyAt(40, 260), keyAt(330, 260)],
+    door: doorAt(440, 260),
+    pads: [],
+  },
+  {
+    name: { en: 'Plate Ferry', zh: '压板渡台' },
+    tip: {
+      en: 'The plate calls the first ferry; a gear works the second.',
+      zh: '压板召来第一台渡台；齿轮驱动第二台。',
+    },
+    theme: THEMES.steel,
+    spawn: spawnAt(8, 250),
+    solids: [ground(0, 250, 80), ground(216, 250, 76), ground(428, 250, 52)],
+    bridges: [
+      deck(0, 'slide', 56, 80, 250, 160, 250, 0.5),
+      deck(1, 'slide', 56, 292, 250, 372, 250, 0.5),
+    ],
+    gears: [gearAt(0, 278, 250, [[1, 0]])],
+    plates: [plateAt(0, 54, 250, 26, [[0, 1]])],
+    keys: [keyAt(26, 250)],
+    door: doorAt(448, 250),
+    pads: [],
+  },
+  {
+    name: { en: 'Two Gates', zh: '双闸门' },
+    tip: {
+      en: 'Two plates, two gates, three keys: weigh each plate in turn.',
+      zh: '两块压板、两道闸门、三把钥匙：依次压住每块压板。',
+    },
+    theme: THEMES.steel,
+    spawn: spawnAt(4, 260),
+    solids: [ground(0, 260, 480), block(150, 20, 60, 160), block(320, 20, 60, 160)],
+    bridges: [
+      bridge(0, 'press', 40, 56, 160, 180, 160, 204, 0.5),
+      bridge(1, 'press', 40, 56, 330, 180, 330, 204, 0.5),
+    ],
+    gears: [],
+    plates: [plateAt(0, 60, 260, 30, [[0, 1]]), plateAt(1, 238, 260, 30, [[1, 1]])],
+    keys: [keyAt(30, 260), keyAt(212, 260), keyAt(396, 260)],
+    door: doorAt(450, 260),
+    pads: [],
+  },
+  {
+    name: { en: 'Lift Gate', zh: '升降闸门' },
+    tip: {
+      en: 'Ride the lift up, then weigh the plate to open the gate.',
+      zh: '乘升降台上去，再压住压板打开闸门。',
+    },
+    theme: THEMES.copper,
+    spawn: spawnAt(16, 260),
+    solids: [block(0, 260, 120, 60), block(180, 170, 300, 150), block(290, 20, 60, 70)],
+    bridges: [
+      deck(0, 'lift', 60, 120, 260, 120, 170, 0.4),
+      bridge(1, 'press', 40, 56, 300, 90, 300, 114, 0.5),
+    ],
+    gears: [gearAt(0, 108, 260, [[0, 0]]), gearAt(1, 192, 170, [[0, 0]])],
+    plates: [plateAt(0, 210, 170, 30, [[1, 1]])],
+    keys: [keyAt(40, 260), keyAt(380, 170)],
+    door: doorAt(440, 170),
+    pads: [],
+  },
+  {
+    name: { en: 'Gate Ferry', zh: '闸门渡台' },
+    tip: {
+      en: 'Crank the ferry over, then pin the gate open with the key.',
+      zh: '转齿轮渡过去，再用钥匙压住压板撑开闸门。',
+    },
+    theme: THEMES.copper,
+    spawn: spawnAt(4, 250),
+    solids: [ground(0, 250, 84), ground(216, 250, 264), block(310, 20, 60, 150)],
+    bridges: [
+      deck(0, 'slide', 56, 84, 250, 160, 250, 0.5),
+      bridge(1, 'press', 40, 56, 320, 170, 320, 194, 0.5),
+    ],
+    gears: [gearAt(0, 66, 250, [[0, 0]])],
+    plates: [plateAt(0, 226, 250, 26, [[1, 1]])],
+    keys: [keyAt(30, 250), keyAt(390, 250)],
+    door: doorAt(448, 250),
+    pads: [],
+  },
+  {
+    name: { en: 'Call and Hold', zh: '召唤与压住' },
+    tip: {
+      en: 'One plate calls the lift; the key must hold the other.',
+      zh: '一块压板召唤升降台；另一块要用钥匙压住。',
+    },
+    theme: THEMES.steel,
+    spawn: spawnAt(16, 260),
+    solids: [block(0, 260, 120, 60), block(180, 170, 300, 150), block(300, 20, 60, 70)],
+    bridges: [
+      deck(0, 'lift', 60, 120, 260, 120, 170, 0.4),
+      bridge(1, 'press', 40, 56, 310, 90, 310, 114, 0.5),
+    ],
+    gears: [],
+    plates: [plateAt(0, 94, 260, 26, [[0, 1]]), plateAt(1, 214, 170, 28, [[1, 1]])],
+    keys: [keyAt(44, 260), keyAt(392, 170)],
+    door: doorAt(440, 170),
+    pads: [],
+  },
+  {
+    name: { en: 'Long Gate', zh: '长闸门' },
+    tip: {
+      en: 'Call the ferry, pin the gate, then crank the last ferry.',
+      zh: '召来渡台，压住闸门，再转动最后一台渡台。',
+    },
+    theme: THEMES.verdigris,
+    spawn: spawnAt(4, 250),
+    solids: [
+      ground(0, 250, 60),
+      ground(164, 250, 180),
+      ground(436, 250, 44),
+      block(256, 20, 60, 150),
+    ],
+    bridges: [
+      deck(0, 'slide', 44, 60, 250, 120, 250, 0.5),
+      bridge(1, 'press', 40, 56, 266, 170, 266, 194, 0.5),
+      deck(2, 'slide', 44, 344, 250, 392, 250, 0.5),
+    ],
+    gears: [gearAt(0, 336, 250, [[2, 0]])],
+    plates: [plateAt(0, 34, 250, 26, [[0, 1]]), plateAt(1, 172, 250, 26, [[1, 1]])],
+    keys: [keyAt(14, 250), keyAt(314, 250)],
+    door: doorAt(450, 250),
+    pads: [],
+  },
+  {
+    name: { en: 'Counterweight Key', zh: '钥匙配重' },
+    tip: {
+      en: 'The plate lifts the deck and opens the gate: weigh it first.',
+      zh: '压板会升起台面并打开闸门：先把它压住。',
+    },
+    theme: THEMES.violet,
+    spawn: spawnAt(4, 260),
+    solids: [block(0, 260, 120, 60), block(180, 170, 300, 150), block(300, 20, 60, 70)],
+    bridges: [
+      deck(0, 'lift', 60, 120, 260, 120, 170, 0.4),
+      bridge(1, 'press', 40, 56, 310, 90, 310, 114, 0.5),
+    ],
+    gears: [gearAt(0, 108, 260, [[0, 0]])],
+    plates: [
+      plateAt(0, 42, 260, 28, [
+        [0, 0],
+        [1, 1],
+      ]),
+    ],
+    keys: [keyAt(20, 260), keyAt(392, 170)],
+    door: doorAt(440, 170),
+    pads: [],
+  },
+  {
+    name: { en: 'Grand Weights', zh: '总配重' },
+    tip: {
+      en: 'Gear, plate and key: lift up, call the ferry, pin the gate.',
+      zh: '齿轮、压板和钥匙：乘台上行，召来渡台，压住闸门。',
+    },
+    theme: THEMES.violet,
+    spawn: spawnAt(4, 260),
+    solids: [
+      block(0, 260, 70, 60),
+      block(120, 170, 80, 150),
+      block(300, 170, 180, 150),
+      block(376, 20, 60, 70),
+    ],
+    bridges: [
+      deck(0, 'lift', 50, 70, 260, 70, 170, 0.45),
+      deck(1, 'slide', 44, 200, 170, 256, 170, 0.5),
+      bridge(2, 'press', 40, 56, 386, 90, 386, 114, 0.5),
+    ],
+    gears: [gearAt(0, 58, 260, [[0, 0]])],
+    plates: [plateAt(0, 174, 170, 26, [[1, 1]]), plateAt(1, 306, 170, 26, [[2, 1]])],
+    keys: [keyAt(24, 260), keyAt(426, 170)],
+    door: doorAt(448, 170),
     pads: [],
   },
 ];

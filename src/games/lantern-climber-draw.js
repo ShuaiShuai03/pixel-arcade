@@ -1,5 +1,6 @@
 import { clamp, background, drawPixelText as text, pixelSprite } from '../shared/utils.js';
-import { SECTIONS, stepHint } from './lantern-climber-layout.js';
+import { CHAIN_WINDOW, SECTIONS, medalFor, stepHint } from './lantern-climber-layout.js';
+const PACE_COLORS = { gold: '#f2d16b', silver: '#d0d6dc', bronze: '#d89c6c' };
 export function revealed(s, l) {
   const x = s.player.x + s.player.w / 2,
     y = s.player.y + 10;
@@ -162,6 +163,19 @@ export function drawClimb(ctx, s, env, view) {
       text(ctx, String(l.id / 6), l.x + l.w - 11, y - 16, '#d8d4b1', 12, 'center');
     }
   }
+  for (const e of s.embers) {
+    const y = e.y - s.camera;
+    if (e.taken || y < 52 || y > 300) continue;
+    const bob = Math.round(Math.sin(s.time * 4 + e.id) * 2),
+      flick = Math.floor(s.time * 10 + e.id) % 2;
+    ctx.fillStyle = '#f0a04a22';
+    ctx.fillRect(e.x - 9, y - 9 + bob, 18, 18);
+    ctx.fillStyle = '#e8873a';
+    ctx.fillRect(e.x - 4, y - 2 + bob, 8, 5);
+    ctx.fillRect(e.x - 2, y - 5 + bob, 4, 10);
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillRect(e.x - 1, y - 6 - flick + bob, 2, 7);
+  }
   if (s.respawn === 0) {
     const py = p.y - s.camera,
       grip = p.grip !== null,
@@ -212,11 +226,21 @@ export function drawClimb(ctx, s, env, view) {
       ctx.lineWidth = 1;
       ctx.strokeRect(p.x - 2, py - 2, p.w + 4, p.h + 4);
     }
+    const cx = p.x + p.w / 2;
+    if (s.chain > 1 && s.chainTimer > 0) {
+      text(ctx, `×${s.chain}`, cx, py - 26, '#ffd98a', 12, 'center');
+      ctx.fillStyle = '#ffd98a';
+      ctx.fillRect(cx - 10, py - 12, Math.round((20 * s.chainTimer) / CHAIN_WINDOW), 2);
+    }
+    if (s.feedback?.type === 'ember' && s.feedback.life > 0)
+      text(ctx, env.t('LAMP +20', '灯油+20'), cx, py - 40, '#f0a04a', 12, 'center');
   }
   ctx.fillStyle = '#18223b';
   ctx.fillRect(0, 0, 480, 43);
   text(ctx, `${s.level}/3 ${env.t(section.en, section.zh)}`, 10, 5, '#d7d7b1', 14);
   text(ctx, `${env.t('LIVES', '生命')} ${s.lives}`, 470, 5, '#d6dfc5', 14, 'right');
+  const pace = medalFor(s.time);
+  text(ctx, `${s.time.toFixed(1)}s`, 318, 5, PACE_COLORS[pace?.id] ?? '#8c8f9e', 14, 'center');
   for (const [x, value, label, color] of [
     [10, s.stamina, env.t('GRIP', '体力'), '#b7c1d1'],
     [246, s.light, env.t('LAMP', '灯油'), s.light < 20 ? '#edb084' : '#d8c18d'],

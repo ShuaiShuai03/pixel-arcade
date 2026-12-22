@@ -22,7 +22,7 @@ export function courierField(s, axis = 0) {
   const direction = Math.abs(s.player.vx) > EPS ? Math.sign(s.player.vx) : axis,
     x = s.player.x + direction * GEOM;
   return (
-    room(s).zones.find((z) => x >= z.from - GEOM / 2 && x < z.to - GEOM / 2)?.g ||
+    room(s).zones.find((z) => x >= z.from - GEOM / 2 && x < z.to - GEOM / 2)?.g ??
     room(s).zones.at(-1).g
   );
 }

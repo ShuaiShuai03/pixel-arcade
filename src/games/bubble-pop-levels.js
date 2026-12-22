@@ -1,5 +1,5 @@
-// Authored caverns. Rows: 0-3 symbols (rotated per run), . empty, # bolt, a crab. Even rows hold 12, odd rows 11.
-// tier: teach / combo / master. goal: clear every symbol, or free every crab. misses: failed shots before the pusher moves.
+// Authored caverns. Rows: 0-3 symbols (rotated per run), . empty, # bolt, a crab, p puffer. Even rows hold 12, odd rows 11.
+// tier: teach / combo / master / puffer. goal: clear every symbol, or free every crab. misses: failed shots before the pusher moves.
 // shots: capsule budget (0 = unlimited). drop: rows the pusher starts lowered.
 /** Recursively freeze plain data so exported tables cannot be edited at run time. */
 export const deepFreeze = (v) => {
@@ -435,6 +435,221 @@ export const LEVELS = deepFreeze([
       '00333003300',
       '222332233000',
       '33112220003',
+    ],
+  },
+  {
+    name: {
+      en: 'Puffer Pop',
+      zh: '河豚泡',
+    },
+    tip: {
+      en: 'A puffer bursts when a match touches it, popping every bubble around it.',
+      zh: '相邻的泡泡被消除时，河豚会胀开爆裂，炸掉周围一圈泡泡。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 6,
+    shots: 0,
+    drop: 0,
+    rows: ['001122001122', '0p1122p0011', '220011220011', '22001p11002'],
+  },
+  {
+    name: {
+      en: 'Puffer Chain',
+      zh: '河豚连爆',
+    },
+    tip: {
+      en: 'Puffers side by side burst in a chain: set off the first one.',
+      zh: '并排的河豚会连环爆开：先引爆第一只。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 5,
+    shots: 0,
+    drop: 0,
+    rows: ['110022110022', '1pp02211pp0', '002211002211', '00221pp1022', '221100221100'],
+  },
+  {
+    name: {
+      en: 'Puffer Crabs',
+      zh: '河豚救蟹',
+    },
+    tip: {
+      en: 'Burst a puffer beside a crab to free it with one blast.',
+      zh: '在螃蟹旁引爆河豚，一次爆炸就能放出它。',
+    },
+    tier: 'puffer',
+    goal: 'free',
+    misses: 4,
+    shots: 0,
+    drop: 0,
+    rows: [
+      '112200112200',
+      '11220011220',
+      '20a0011pa002',
+      '22001100221',
+      '00a2011220a0',
+      '11220p11220',
+    ],
+  },
+  {
+    name: {
+      en: 'Puffer Bolts',
+      zh: '河豚与栓',
+    },
+    tip: {
+      en: 'Bolts survive a puffer burst, but the bubbles around them do not.',
+      zh: '固定栓不怕河豚爆炸，但它周围的泡泡会被炸掉。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 4,
+    shots: 0,
+    drop: 0,
+    rows: [
+      '220011220011',
+      '22#001#2001',
+      '0011p2200211',
+      '00#11220#11',
+      '221100221100',
+      '1100p221100',
+    ],
+  },
+  {
+    name: {
+      en: 'Puffer Budget',
+      zh: '河豚预算',
+    },
+    tip: {
+      en: 'Capsules are limited: let the puffers clear more with each shot.',
+      zh: '泡泡数量有限：借助河豚，每发清除更多。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 4,
+    shots: 28,
+    drop: 0,
+    rows: ['001122001122', '00112200p11', '112200112200', '1p220011220', '002211002211'],
+  },
+  {
+    name: {
+      en: 'Deep Puffers',
+      zh: '深处河豚',
+    },
+    tip: {
+      en: 'The pusher starts two rows down. Burst puffers to win back room.',
+      zh: '推板一开始就下降两排。引爆河豚争取空间。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 3,
+    shots: 0,
+    drop: 2,
+    rows: [
+      '221100221100',
+      '2p110022110',
+      '002211002211',
+      '00122110221',
+      '110022110022',
+      '1100221p002',
+    ],
+  },
+  {
+    name: {
+      en: 'Puffer Swap',
+      zh: '河豚交换',
+    },
+    tip: {
+      en: 'Four symbols and puffers: swap with X for the capsule that sets one off.',
+      zh: '四种符号加上河豚：按 X 交换，挑出能引爆河豚的泡泡。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 3,
+    shots: 0,
+    drop: 0,
+    rows: [
+      '001133220011',
+      '0p113322011',
+      '332200113322',
+      '33220011332',
+      '220033112200',
+      '2200331p220',
+      '113322001133',
+    ],
+  },
+  {
+    name: {
+      en: 'Puffer Rescue',
+      zh: '河豚救援',
+    },
+    tip: {
+      en: 'Four crabs, bolts and puffers with a tight pusher.',
+      zh: '四只螃蟹、固定栓和河豚，推板很紧凑。',
+    },
+    tier: 'puffer',
+    goal: 'free',
+    misses: 3,
+    shots: 0,
+    drop: 0,
+    rows: [
+      '112233001122',
+      '11#22300#11',
+      '33221p000233',
+      '3a2210002a3',
+      '00a3311p3a00',
+      '00331122330',
+      '221133002211',
+    ],
+  },
+  {
+    name: {
+      en: 'Puffer Storm',
+      zh: '河豚风暴',
+    },
+    tip: {
+      en: 'Eight rows of symbols and puffers with limited capsules.',
+      zh: '八排符号和河豚，泡泡数量有限。',
+    },
+    tier: 'puffer',
+    goal: 'clear',
+    misses: 4,
+    shots: 24,
+    drop: 0,
+    rows: [
+      '001122330011',
+      '0p112233p01',
+      '223300112233',
+      '22p300p1223',
+      '110022331100',
+      '1p0022p3110',
+      '332211003322',
+      '33p2110p332',
+    ],
+  },
+  {
+    name: {
+      en: 'Reef Finale',
+      zh: '礁石终章',
+    },
+    tip: {
+      en: 'The final reef: crabs, bolts, puffers, a tight pusher and limited capsules.',
+      zh: '最终礁石：螃蟹、固定栓、河豚、紧凑的推板和有限的泡泡。',
+    },
+    tier: 'puffer',
+    goal: 'free',
+    misses: 3,
+    shots: 18,
+    drop: 0,
+    rows: [
+      '112200331122',
+      '11#2p033#11',
+      '22330p11p022',
+      '2a3300112a2',
+      '00a1p2#p3a00',
+      '0011p22p330',
+      '331100223311',
+      '3a1100220a3',
     ],
   },
 ]);

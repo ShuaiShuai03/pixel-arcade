@@ -4,7 +4,9 @@
 // A mass on a peg adds mass x distance to the beam's torque, so the sign of the torque says which
 // side is heavier. Beams are massless. A beam can hang from a peg of another beam (its whole mass
 // then acts at that peg) and can carry a tipper that drops a fixed mass onto a peg of another beam
-// when it tips to one side.
+// when it tips to one side. A balloon is a tray piece that pulls its peg up instead of down: its
+// force counts as minus its lift. A hanging beam whose net force points up floats on its slack rope
+// and pulls nothing from its hook.
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const GATES = new Set(['=', '<', '>']);
@@ -86,6 +88,7 @@ export function parseMachine(def) {
     for (const e of edges) if (e[0] === i && --waiting[e[1]] === 0) ready.push(e[1]);
   }
   if (order.length !== beams.length) fail(def, 'beams feed each other in a loop');
+  const startTaken = new Set();
   const weights = def.tray.map((entry) => {
     const spec = typeof entry === 'number' ? { m: entry } : entry;
     if (!(spec.m > 0) || !Number.isInteger(spec.m)) fail(def, `bad mass ${spec.m}`);
@@ -93,7 +96,12 @@ export function parseMachine(def) {
     if (rail >= beams.length) fail(def, 'a rail names a missing beam');
     const at = spec.at === undefined ? -1 : find(rail, spec.at, 'a rail mass');
     if (at >= 0 && blocked.has(at)) fail(def, 'a rail mass starts on a blocked peg');
-    return { m: spec.m, rail, at };
+    if (at >= 0 && startTaken.has(at)) fail(def, 'two rail masses start on one peg');
+    if (at >= 0) startTaken.add(at);
+    if (spec.lift !== undefined && spec.lift !== true) fail(def, 'a balloon needs lift: true');
+    const lift = spec.lift === true;
+    if (lift && rail >= 0) fail(def, 'a balloon cannot ride a rail');
+    return { m: spec.m, rail, at, lift, f: lift ? -spec.m : spec.m };
   });
   if (weights.length > MAX_WEIGHTS || !weights.length) fail(def, 'bad number of masses');
   return {
@@ -122,15 +130,15 @@ function loadBase(mach, where, tau, mass) {
   where.forEach((id, w) => {
     if (id < 0) return;
     const { beam, pos } = mach.slots[id];
-    tau[beam] += mach.weights[w].m * pos;
-    mass[beam] += mach.weights[w].m;
+    tau[beam] += mach.weights[w].f * pos;
+    mass[beam] += mach.weights[w].f;
   });
 }
 
 function propagate(mach, tau, mass) {
   for (const i of mach.order) {
     const b = mach.beams[i];
-    if (b.hang) {
+    if (b.hang && mass[i] > 0) {
       tau[b.hang.beam] += mass[i] * b.hang.pos;
       mass[b.hang.beam] += mass[i];
     }
@@ -192,8 +200,8 @@ export function solveMachine(mach) {
   loadBase(mach, where, baseTau, baseMass);
   const put = (w, id, sign) => {
     const { beam, pos } = mach.slots[id];
-    baseTau[beam] += sign * mach.weights[w].m * pos;
-    baseMass[beam] += sign * mach.weights[w].m;
+    baseTau[beam] += sign * mach.weights[w].f * pos;
+    baseMass[beam] += sign * mach.weights[w].f;
   };
   const dfs = (w) => {
     if (w === W) {
@@ -339,11 +347,20 @@ export function advise(mach, where, sel, cursor, movesLeft, canUndo) {
       weight: best.w,
       mass: w.m,
       rail: w.rail,
-      plain: w.rail < 0 && mach.weights[sel].m === w.m,
+      lift: w.lift,
+      plain: w.rail < 0 && !w.lift && mach.weights[sel].m === w.m,
       presses: presses(best),
     };
   const { row, col } = reach(best);
-  const target = { row, col, beam: row, pos: mach.slots[best.slot].pos, mass: w.m, weight: best.w };
+  const target = {
+    row,
+    col,
+    beam: row,
+    pos: mach.slots[best.slot].pos,
+    mass: w.m,
+    lift: w.lift,
+    weight: best.w,
+  };
   if (cursor.row === row && cursor.col === col) return { ...target, kind: best.kind, key: 'Space' };
   const vertical = cursor.row !== row;
   const dir = vertical
@@ -398,9 +415,11 @@ export function adviceLine(adv) {
             `${mass} slider (rail ${'ABC'[adv.rail]})`,
             `${massZh} 滑块（${'ABC'[adv.rail]} 梁滑轨）`,
           ]
-        : adv.plain
-          ? [`plain ${mass} mass`, `普通 ${massZh} 砝码`]
-          : [`${mass} mass`, `${massZh} 砝码`];
+        : adv.lift
+          ? [`${mass} balloon`, `${massZh} 气球`]
+          : adv.plain
+            ? [`plain ${mass} mass`, `普通 ${massZh} 砝码`]
+            : [`${mass} mass`, `${massZh} 砝码`];
     return [
       `X: rotate the tray to the ${what}${more ? ` (${adv.presses} presses)` : ''}`,
       `按 X：把托盘转到 ${whatZh}${more ? `（${adv.presses} 次）` : ''}`,
@@ -408,15 +427,16 @@ export function adviceLine(adv) {
   }
   const label = 'ABC'[adv.beam];
   const peg = signed(adv.pos);
+  const [piece, pieceZh] = adv.lift ? ['balloon', '气球'] : ['mass', '砝码'];
   if (adv.kind === 'place')
     return [
-      `Space: place the ${mass} mass on beam ${label} peg ${peg}`,
-      `按空格：把 ${massZh} 砝码放到 ${label} 梁 ${peg} 号孔`,
+      `Space: place the ${mass} ${piece} on beam ${label} peg ${peg}`,
+      `按空格：把 ${massZh} ${pieceZh}放到 ${label} 梁 ${peg} 号孔`,
     ];
   if (adv.kind === 'pick')
     return [
-      `Space: pick up the ${mass} mass from beam ${label} peg ${peg}`,
-      `按空格：从 ${label} 梁 ${peg} 号孔取下 ${massZh} 砝码`,
+      `Space: pick up the ${mass} ${piece} from beam ${label} peg ${peg}`,
+      `按空格：从 ${label} 梁 ${peg} 号孔取下 ${massZh} ${pieceZh}`,
     ];
   // A vertical step only reaches the beam; the peg is named by the horizontal step after it.
   const [to, toZh] =

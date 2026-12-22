@@ -15,6 +15,8 @@ const NEAR_FRAGILE = 100;
 const BLIND_SEEDS = [1, 2, 3];
 const BLIND_HORIZON = 60;
 const CLEAR_LIMIT = 240;
+const WELL_CLIMB = 55;
+const WELL_WATCH = 110;
 
 // ---------------------------------------------------------------------------------------------
 // Players. Every policy sees only getState(), the same public snapshot the host and a person see.
@@ -92,6 +94,19 @@ function pilot(now, seen, delay) {
     brake = dist <= 140 && speed > 10;
   }
   if (speed > 10 && (aligned || !rocks.length || speed > 70)) brake = true;
+  // Gravity wells: brake when falling toward a core, and climb straight out when close to one.
+  for (const w of now.wells ?? []) {
+    const dx = wrapDelta(ship.x - w.x, 480),
+      dy = wrapDelta(ship.y - w.y, 320),
+      dist = Math.hypot(dx, dy),
+      falling = -(dx * ship.vx + dy * ship.vy) / dist;
+    if (dist < w.core + WELL_CLIMB) {
+      want = Math.atan2(dy, dx);
+      aligned = false;
+      brake = falling > 20;
+      thrust = !brake && Math.abs(turnTo(want, ship.angle)) < 0.6;
+    } else if (dist < w.core + WELL_WATCH && falling > 15) brake = true;
+  }
   const keys = [];
   if (!brake && want !== null) {
     const desired = Math.max(-3.4, Math.min(3.4, 5 * turnTo(want, ship.angle)));
@@ -179,7 +194,10 @@ const kindsOf = (n) =>
   );
 test('there are at least twenty distinct sectors, each with a name and a bilingual tip', () => {
   assert.ok(LEVEL_COUNT >= 20);
-  assert.equal(new Set(LEVELS.map((l) => l.rocks + l.pace)).size, LEVEL_COUNT);
+  assert.equal(
+    new Set(LEVELS.map((l) => l.rocks + l.pace + JSON.stringify(l.wells))).size,
+    LEVEL_COUNT,
+  );
   assert.equal(new Set(LEVELS.map((l) => l.name.en)).size, LEVEL_COUNT);
   for (const l of LEVELS) {
     assert.ok(l.name.en && CJK.test(l.name.zh) && l.tip.en.length > 40 && CJK.test(l.tip.zh));
@@ -207,12 +225,38 @@ test('the curve teaches one material at a time, then combines, then masters', ()
   for (const n of SECTORS.slice(0, 9)) assert.equal(kindsOf(n).size, 1, `sector ${n}`);
   for (const n of SECTORS.slice(9, 16)) assert.ok(kindsOf(n).size >= 2, `sector ${n}`);
   assert.ok(
-    SECTORS.slice(14).every((n) => kindsOf(n).size >= 2 || LEVELS[n - 1].rocks.length >= 4),
+    SECTORS.slice(14, 22).every((n) => kindsOf(n).size >= 2 || LEVELS[n - 1].rocks.length >= 4),
   );
   assert.ok(LEVELS[0].hits < LEVELS[9].hits && LEVELS[9].hits < LEVELS[21].hits);
-  assert.ok(SECTORS.slice(16).every((n) => LEVELS[n - 1].pace >= 10));
+  assert.ok(SECTORS.slice(16, 22).every((n) => LEVELS[n - 1].pace >= 10));
   assert.ok(LEVELS[0].pace === 0 && LEVELS[16].pace > LEVELS[2].pace);
   assert.ok(LEVELS[17].rocks === LEVELS[17].rocks.toLowerCase(), 'the swarm is medium rocks');
+});
+test('gravity wells arrive after the classic sectors: alone first, then remixed into a finale', () => {
+  const classic = SECTORS.slice(0, 22),
+    gravity = SECTORS.slice(22);
+  assert.ok(gravity.length >= 10, 'at least ten gravity sectors');
+  assert.ok(classic.every((n) => LEVELS[n - 1].wells.length === 0));
+  assert.ok(gravity.every((n) => LEVELS[n - 1].wells.length >= 1));
+  const first = LEVELS[22];
+  assert.equal(first.wells.length, 1);
+  assert.equal(first.pace, 0);
+  assert.equal(kindsOf(23).size, 1, 'the first well comes with plain stone only');
+  assert.ok(gravity.every((n) => LEVELS[n - 1].wells.every((w) => w.mu >= first.wells[0].mu)));
+  assert.ok(
+    gravity.slice(0, 4).every((n) => kindsOf(n).size === 1),
+    'one rock kind per lesson',
+  );
+  const finale = LEVELS[LEVEL_COUNT - 1];
+  assert.equal(kindsOf(LEVEL_COUNT).size, 4, 'the finale mixes every rock kind');
+  assert.ok(finale.wells.length >= 2 && finale.pace > 0);
+  for (const n of gravity)
+    for (const w of LEVELS[n - 1].wells) {
+      assert.ok(Object.isFrozen(w));
+      assert.ok(w.y - w.core >= 60 && w.y + w.core <= 262 && w.x >= 60 && w.x <= 420);
+      assert.ok(Math.hypot(w.x - 240, w.y - 160) > 100, `sector ${n} well clear of the pilot`);
+      assert.match(LEVELS[n - 1].tip.en, /well|core|pull|orbit|gravity|horizon|curve/i);
+    }
 });
 test('hits needed follow each material, and the supply is always larger', () => {
   assert.equal(hitsToClear('stone', 3), 7);
@@ -315,7 +359,7 @@ test('one campaign run from the first sector wins, unlocking each sector once', 
   assert.equal(end.level, LEVEL_COUNT);
   assert.deepEqual(store.calls, SECTORS.slice(1));
   assert.equal(h.ends.length, 1);
-  assert.equal(h.ends[0].message, '二十二个星区已清理。欢迎归航，飞行员。');
+  assert.equal(h.ends[0].message, '三十二个星区已清理。欢迎归航，飞行员。');
   assert.ok(h.ends[0].won && h.ends[0].score === end.score && h.sounds.includes('win'));
   assert.ok(end.lives >= 1 && end.score > 10000);
 });
@@ -390,8 +434,8 @@ test('the sector select offers saved progress and starts the chosen sector', () 
   assert.equal(s.menu, null);
   assert.equal(s.level, 6);
   assert.equal(s.rocks.length, LEVELS[5].rocks.length);
-  assert.match(s.status.en, /Sector 6\/22/);
-  assert.match(s.status.zh, /星区 6\/22/);
+  assert.match(s.status.en, /Sector 6\/32/);
+  assert.match(s.status.zh, /星区 6\/32/);
 });
 test('tapping a cell starts it and tapping a locked cell is refused', () => {
   const { g, h } = open(4, { launch: false }),
@@ -582,7 +626,7 @@ test('the English win message is reported once and the state stays frozen', () =
   const run = playSector(LEVEL_COUNT, 60, { delay: 0.25, lang: 'en' });
   assert.equal(run.end.phase, 'won');
   assert.equal(run.h.ends.length, 1);
-  assert.equal(run.h.ends[0].message, 'All twenty-two sectors secured. Welcome home, pilot.');
+  assert.equal(run.h.ends[0].message, 'All thirty-two sectors secured. Welcome home, pilot.');
   const frozen = run.g.getState();
   for (let i = 0; i < 120; i++) run.g.update(1 / 60, input(['Space'], ['Space']));
   assert.deepEqual(run.g.getState(), frozen);

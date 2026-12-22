@@ -5,6 +5,7 @@ import { drawMenu } from './dungeon-dash-menu.js';
 import { WARNING_HALF_ARC, enemyBlade } from './dungeon-dash-foes.js';
 import { exitOpen, playerBlade } from './dungeon-dash-rules.js';
 import { weaponSegment } from './dungeon-dash-world.js';
+import { CRACKED, drawBlasts, drawCrack, drawKegs } from './dungeon-dash-kegs.js';
 
 const HERO = [
   '..1111..',
@@ -114,6 +115,7 @@ function drawTiles(ctx, s) {
       } else {
         ctx.fillStyle = '#34484c';
         ctx.fillRect(px + 2, py + 10, 16, 1);
+        if (tile === CRACKED) drawCrack(ctx, px, py);
       }
     }
 }
@@ -283,7 +285,9 @@ function drawHud(ctx, s, env) {
   text(ctx, hint, 240, 308, '#93b0b0', 10, 'center');
 }
 function drawParticles(ctx, s) {
+  drawBlasts(ctx, s.particles);
   for (const p of s.particles) {
+    if (p.kind === 'blast' || p.kind === 'rubble') continue;
     ctx.fillStyle = p.kind === 'hurt' ? '#e5a088' : '#efd59d';
     const d = (0.25 - p.life) * 25;
     for (let n = 0; n < 4; n++)
@@ -297,10 +301,17 @@ function drawParticles(ctx, s) {
 }
 export function drawDungeon(ctx, s, env, menu) {
   if (menu) return drawMenu(ctx, menu, env);
+  ctx.save();
+  if (s.shake > 0) {
+    const k = s.shake * 8;
+    ctx.translate(Math.round(Math.sin(s.time * 93) * k), Math.round(Math.cos(s.time * 71) * k));
+  }
   drawTiles(ctx, s);
   drawProps(ctx, s);
+  drawKegs(ctx, s);
   s.enemies.forEach((e) => drawEnemy(ctx, s, e));
   drawPlayer(ctx, s);
   drawParticles(ctx, s);
+  ctx.restore();
   drawHud(ctx, s, env);
 }

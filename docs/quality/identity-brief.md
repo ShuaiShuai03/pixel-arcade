@@ -7,14 +7,15 @@ Repo: `/Users/samshuai/projects/apps/games/pixel-arcade` (49 browser games, plai
 - `src/games/<id>.js` and `src/games/<id>-*.js` (you may add new `src/games/<id>-*.js` modules)
 - `tests/<id>.test.js`, `tests/<id>-quality.test.js`, and a new `tests/<id>-identity.test.js`
 
-Nothing else. Do not edit shared files (`src/shared/**`, `src/app.js`, `src/catalog.js`, `tests/catalog.test.js`, `tests/harness.js`, docs, package.json) or any other game. Do not run git commands that change state (no add, commit, stash, checkout, restore, reset, clean). Do not run the whole test suite (it takes 7 minutes and other games are mid-edit); run only the commands listed under Verify. Do not start a server or a browser; the parent does browser play.
+Nothing else. Do not edit shared files (`src/shared/**`, `src/app.js`, `src/catalog.js`, `tests/catalog.test.js`, `tests/harness.js`, docs, package.json) or any other game. Do not run git commands that change state (no add, commit, stash, checkout, restore, reset, clean). Do not run the whole test suite (it takes a long time and other games are mid-edit); run only the commands listed under Verify. Do not start a server or a browser; the parent does browser play.
 
 ## Read first
 
 1. `docs/GAME-CONTRACT.md` (short; the rules for every game, including the new `meta.audio` and `meta.signature`).
 2. `src/shared/audio.js` (the voice format and `voiceProblems`).
 3. `docs/quality/identity-ledger.md`: your game's row is your assignment; the other rows show what the other 48 games get, so you can stay distinct from them.
-4. All of your game's source modules and both of its test files. Understand the existing tests before changing anything: many contain scripted solutions, bots, exact scores and frame-rate equality checks.
+4. Your game's row in `docs/quality/expansion/README.md` and the batch `ACCEPTANCE.md` it links: the game recently gained ten levels and an expansion mechanic. Your signature mechanic must be different from it, must work on the new levels, and must fit together with it.
+5. All of your game's source modules and both of its test files. Understand the existing tests before changing anything: many contain scripted solutions, bots, exact scores and frame-rate equality checks.
 
 ## Deliver three things
 
@@ -61,6 +62,7 @@ Write `tests/<id>-identity.test.js` (Node `node:test` + `node:assert/strict`, he
 - it resets correctly on a new level, a retry and a new instance;
 - a player who never uses it gets the old behaviour (existing tests already check most of this; add one direct check);
 - same result at 30, 60 and 120 Hz if the game's other tests check that;
+- the mechanic used on at least one expansion level and together with the expansion mechanic (state the interplay rule you chose);
 - `meta.signature` and `meta.audio` are well formed (`voiceProblems` empty, assigned wave and pitch, your cues exist), and each new cue is actually emitted by some reachable event;
 - a draw smoke test with `mockContext()` in states where the mechanic and the new effects are active, in both languages;
 - long seeded run with the mechanic in use: finite state, bounded arrays, at most one `end`.

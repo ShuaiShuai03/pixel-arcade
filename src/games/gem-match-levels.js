@@ -1,5 +1,7 @@
-// Twenty conservatory gardens. Each goal list must be met inside the move budget:
-// score (points earned in this garden), collect (one gem kind) and soil (a count of marked beds).
+// Thirty conservatory gardens. Each goal list must be met inside the move budget:
+// score (points earned in this garden), collect (one gem kind), soil (a count of marked beds) and
+// pods (seed pods harvested). A pod garden lists the [x, y] cells its pods start on; that count is
+// also how many pods may be on the board at once, and a harvested pod is replaced from the top.
 import { SIZE } from './gem-match-rules.js';
 
 export const GEM_NAMES = Object.freeze([
@@ -17,8 +19,10 @@ const ROSE = 0,
 const score = (target) => Object.freeze({ kind: 'score', target });
 const collect = (color, target) => Object.freeze({ kind: 'collect', color, target });
 const soil = (target) => Object.freeze({ kind: 'soil', target });
+const harvest = (target) => Object.freeze({ kind: 'pods', target });
 const NO_BEDS = Object.freeze(Array(SIZE).fill('.......'));
-const garden = (en, zh, moves, kinds, beds, goals, tipEn, tipZh) =>
+const NO_PODS = Object.freeze([]);
+const garden = (en, zh, moves, kinds, beds, goals, tipEn, tipZh, pods = NO_PODS) =>
   Object.freeze({
     name: Object.freeze({ en, zh }),
     tip: Object.freeze({ en: tipEn, zh: tipZh }),
@@ -26,6 +30,7 @@ const garden = (en, zh, moves, kinds, beds, goals, tipEn, tipZh) =>
     kinds,
     beds: Object.freeze(beds),
     goals: Object.freeze(goals),
+    pods: Object.freeze(pods.map((cell) => Object.freeze(cell))),
   });
 
 export const LEVELS = Object.freeze([
@@ -229,6 +234,143 @@ export const LEVELS = Object.freeze([
     'Three goals: clear 10 beds, gather 21 roses and score 6000 points in 27 moves.',
     '三个目标：27步内清除10块土壤、收集21朵玫瑰并得到6000分。',
   ),
+  garden(
+    'Seed Nursery',
+    '种荚苗圃',
+    18,
+    4,
+    NO_BEDS,
+    [harvest(3)],
+    'Seed pods never match, but swap with any neighbour. Walk a pod to the bottom row to pick it. Harvest 3 in 18 moves.',
+    '种荚不能消除，但能和任意相邻宝石交换。把种荚移到最底行即可收获。18步内收获3个种荚。',
+    [[3, 2]],
+  ),
+  garden(
+    'Twin Pods',
+    '双生种荚',
+    26,
+    4,
+    NO_BEDS,
+    [harvest(5)],
+    'Two pods ripen at once, and a new pod drops in after each harvest. Harvest 5 in 26 moves.',
+    '两个种荚同时成熟，每收获一个就会落下新种荚。26步内收获5个种荚。',
+    [
+      [1, 1],
+      [5, 1],
+    ],
+  ),
+  garden(
+    'Pod and Bloom',
+    '种荚与繁花',
+    18,
+    4,
+    NO_BEDS,
+    [harvest(4), score(4000)],
+    'Cascades under a pod drop it fast. Harvest 4 pods and score 4000 points in 18 moves.',
+    '种荚下方的连锁能让它快速落下。18步内收获4个种荚并得到4000分。',
+    [
+      [2, 1],
+      [4, 2],
+    ],
+  ),
+  garden(
+    'Leaf Pods',
+    '绿叶种荚',
+    20,
+    4,
+    NO_BEDS,
+    [harvest(4), collect(LEAF, 30)],
+    'Harvest 4 pods and gather 30 leaves in 20 moves.',
+    '20步内收获4个种荚并收集30片绿叶。',
+    [
+      [3, 0],
+      [1, 2],
+    ],
+  ),
+  garden(
+    'Pod Beds',
+    '种荚苗床',
+    18,
+    4,
+    ['.......', '.......', '.......', '.......', '.31313.', '.02020.', '.......'],
+    [harvest(3), soil(8)],
+    'Pods fall through soil beds without clearing them. Harvest 3 pods and clear 8 beds in 18 moves.',
+    '种荚穿过土壤不会翻土。18步内收获3个种荚并清除8块土壤。',
+    [[3, 1]],
+  ),
+  garden(
+    'Free Fall',
+    '自由下落',
+    28,
+    4,
+    NO_BEDS,
+    [harvest(6)],
+    'Clearing gems under a pod drops it for free; a swap costs a move. Harvest 6 in 28 moves.',
+    '消掉种荚下方的宝石能让它免费下落，交换则要花一步。28步内收获6个种荚。',
+    [
+      [1, 1],
+      [5, 1],
+    ],
+  ),
+  garden(
+    'Three Pods',
+    '三株种荚',
+    22,
+    4,
+    NO_BEDS,
+    [harvest(7)],
+    'Three pods share the garden. Harvest 7 in 22 moves.',
+    '三个种荚同时在花园中。22步内收获7个种荚。',
+    [
+      [1, 0],
+      [3, 1],
+      [5, 0],
+    ],
+  ),
+  garden(
+    'Pod Terrace',
+    '种荚梯田',
+    22,
+    4,
+    ['.......', '.......', '.......', '.......', '.13131.', '.20202.', '.......'],
+    [harvest(4), soil(8), collect(DEW, 18)],
+    'Three goals: harvest 4 pods, clear 8 beds and gather 18 dew drops in 22 moves.',
+    '三个目标：22步内收获4个种荚、清除8块土壤并收集18颗露珠。',
+    [
+      [2, 0],
+      [4, 1],
+    ],
+  ),
+  garden(
+    'Pod Rush',
+    '种荚冲刺',
+    25,
+    4,
+    NO_BEDS,
+    [harvest(8), score(5000)],
+    'Harvest 8 pods and score 5000 points in 25 moves.',
+    '25步内收获8个种荚并得到5000分。',
+    [
+      [1, 1],
+      [3, 0],
+      [5, 1],
+    ],
+  ),
+  garden(
+    'Seed Conservatory',
+    '种子温室',
+    19,
+    4,
+    ['.......', '.......', '.......', '.......', '.31313.', '.02020.', '.......'],
+    [harvest(5), soil(9), collect(ROSE, 20)],
+    'Finale: harvest 5 pods, clear 9 beds and gather 20 roses in 19 moves.',
+    '终章：19步内收获5个种荚、清除9块土壤并收集20朵玫瑰。',
+    [
+      [1, 0],
+      [3, 1],
+      [5, 0],
+    ],
+  ),
 ]);
 export const LEVEL_COUNT = LEVELS.length;
 
@@ -245,6 +387,7 @@ export function levelObjective(level, s) {
   const goals = level.goals.map((g) => {
     if (g.kind === 'score') return { ...g, progress: s.levelScore };
     if (g.kind === 'collect') return { ...g, progress: s.collected[g.color] };
+    if (g.kind === 'pods') return { ...g, progress: s.harvested };
     return { ...g, progress: bedsTotal - bedsLeft };
   });
   return { goals, done: goals.every((g) => g.progress >= g.target) };

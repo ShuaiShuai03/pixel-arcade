@@ -18,8 +18,8 @@ export const meta = {
     { code: 'ArrowDown', side: 'right', label: { en: 'Catch', zh: '接球' } },
   ],
   description: {
-    en: 'Clear twenty orbital fields, from a plain lattice to chain reactors and drifting fleets. Steer with the paddle edge, catch upgrades, use emergency catches (Down), and pick up where you left off.',
-    zh: '清除二十片轨道砖阵，从简单晶格到连锁反应堆和漂移舰队。用球拍边缘控制反弹，接住强化，下键可紧急接球，并可从上次进度继续。',
+    en: 'Clear thirty orbital fields, from a plain lattice to chain reactors, drifting fleets and unbreakable steel vaults. Steer with the paddle edge, aim launches with the guide, catch upgrades, use emergency catches (Down), and pick up where you left off.',
+    zh: '清除三十片轨道砖阵，从简单晶格到连锁反应堆、漂移舰队和打不碎的钢铁金库。用球拍边缘控制反弹，按辅助线瞄准发球，接住强化，下键可紧急接球，并可从上次进度继续。',
   },
   keys: [
     { label: { en: 'Move paddle', zh: '移动球拍' }, keys: 'Left / Right or A / D; drag' },

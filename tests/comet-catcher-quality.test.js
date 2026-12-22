@@ -8,6 +8,7 @@ const FAST = [0.15, 0.35];
 const SLOW = [0.4, 0.6];
 const SEEDS = 10; // x 3 frame rates = 30 runs per contract and reaction speed
 const MASTERY_FROM = 16; // contracts 16-22 are the mastery tier: they ask for tighter execution
+const RAILS_FROM = 23; // contracts 23-32 teach shuttle bins, then remix them with everything else
 
 function begin(level, seed, lang = 'en') {
   const h = harness({ seed, lang });
@@ -109,7 +110,8 @@ function humanRun(
 
 const cleared = (r) => r.s.level > r.level || r.s.phase === 'won';
 
-// `minWins` is a number, or { early, mastery } for different floors in contracts 1-15 and 16-22.
+// `minWins` is a number, or { early, mastery, rails } for different floors in contracts 1-15,
+// 16-22 and 23-32.
 function contractRates(delay, minWins, opts = {}) {
   const report = [];
   const wins = [];
@@ -120,8 +122,8 @@ function contractRates(delay, minWins, opts = {}) {
         if (cleared(humanRun(seed + level * 100, hz, { level, delay, ...opts }))) won++;
     report.push(`${level}:${won}`);
     wins.push(won);
-    const floor =
-      typeof minWins === 'number' ? minWins : minWins[level < MASTERY_FROM ? 'early' : 'mastery'];
+    const tier = level < MASTERY_FROM ? 'early' : level < RAILS_FROM ? 'mastery' : 'rails';
+    const floor = typeof minWins === 'number' ? minWins : minWins[tier];
     assert.ok(
       won >= floor,
       `contract ${level}: only ${won}/30 runs cleared it (${report.join(' ')})`,
@@ -131,15 +133,15 @@ function contractRates(delay, minWins, opts = {}) {
 }
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 const earlyMean = (wins) => mean(wins.slice(0, MASTERY_FROM - 1));
-const masteryMean = (wins) => mean(wins.slice(MASTERY_FROM - 1));
+const masteryMean = (wins) => mean(wins.slice(MASTERY_FROM - 1, RAILS_FROM - 1));
 
 test('a delayed player (0.15-0.35 s) using the prompt and marker clears every contract in at least 25 of 30 runs at 30, 60 and 120 Hz', () => {
   const { report } = contractRates(FAST, 25);
   console.log(`per-contract wins, fast reactions: ${report.join(' ')}`);
 });
 
-test('a slow player (0.4-0.6 s with jitter) clears contracts 1-15 in at least 24 of 30 runs, and the mastery tier is measurably harder for them', () => {
-  const { report, wins } = contractRates(SLOW, { early: 24, mastery: 3 });
+test('a slow player (0.4-0.6 s with jitter) clears contracts 1-15 in at least 24 of 30 runs and 23-32 in at least 15, and the mastery tier is measurably harder for them', () => {
+  const { report, wins } = contractRates(SLOW, { early: 24, mastery: 3, rails: 15 });
   console.log(`per-contract wins, slow reactions: ${report.join(' ')}`);
   assert.ok(
     masteryMean(wins) <= earlyMean(wins) - 5,
@@ -147,11 +149,11 @@ test('a slow player (0.4-0.6 s with jitter) clears contracts 1-15 in at least 24
   );
 });
 
-test('the whole 22-contract campaign is won in at least 27 of 30 runs at each frame rate', () => {
+test(`the whole ${LEVEL_COUNT}-contract campaign is won in at least 27 of 30 runs at each frame rate`, () => {
   for (const hz of HZS) {
     let wins = 0;
     for (let seed = 1; seed <= 30; seed++) {
-      const r = humanRun(seed, hz, { campaign: true, seconds: 1500 });
+      const r = humanRun(seed, hz, { campaign: true, seconds: 2400 });
       if (r.s.phase === 'won') {
         wins++;
         assert.equal(r.ends.length, 1);
@@ -182,20 +184,21 @@ test('a scripted legal solution (an instant reader) clears every contract at eve
     }
 });
 
-test('a casual player (slow, drops keys, half the time ignores the cooling prompt) clears contracts 1-15 in at least 24 of 30 runs', () => {
+test('a casual player (slow, drops keys, half the time ignores the cooling prompt) clears contracts 1-15 in at least 24 of 30 runs and 23-32 in at least 15', () => {
   const casual = [0.3, 0.7];
-  contractRates(casual, { early: 24, mastery: 3 }, { drop: 0.1, ignoreClose: 0.5 });
+  contractRates(casual, { early: 24, mastery: 3, rails: 15 }, { drop: 0.1, ignoreClose: 0.5 });
 });
 
 test('perturbed input (dropped keys, irregular frame times) still clears representative contracts', () => {
   const cases = [{ drop: 0.1 }, { drop: 0.25 }, { jitterDt: true }];
   for (const c of cases)
-    for (const level of [1, 3, 6, 9, 13, 17, 20, 22]) {
+    for (const level of [1, 3, 6, 9, 13, 17, 20, 22, 23, 26, 29, 32]) {
       let wins = 0;
       for (const hz of HZS)
         for (let seed = 1; seed <= 4; seed++)
           if (cleared(humanRun(seed, hz, { level, ...c }))) wins++;
-      const floor = level < MASTERY_FROM ? 10 : 4; // mastery asks for tighter execution
+      // Mastery asks for tighter execution; the rail chapter eases off again.
+      const floor = level < MASTERY_FROM ? 10 : level < RAILS_FROM ? 4 : 8;
       assert.ok(wins >= floor, `${JSON.stringify(c)} contract ${level}: ${wins}/12`);
     }
 });
@@ -205,7 +208,7 @@ test('prompts name keys, are held at least half a second, rarely flip back and n
   let flips = 0;
   let minHold = Infinity;
   for (const hz of HZS)
-    for (const level of [1, 3, 5, 6, 9, 12, 14, 18, 20, 22]) {
+    for (const level of [1, 3, 5, 6, 9, 12, 14, 18, 20, 22, 23, 25, 29, 32]) {
       let last = null;
       let before = null;
       let changedAt = 0;
@@ -295,7 +298,7 @@ test('the drawn top line names a key, holds at least half a second without input
   const KEY = /^\[(Arrows|Space|X)\]|^Stand still|^\[(方向键|空格|X)\]|^站着别动/;
   let changes = 0;
   for (const lang of ['en', 'zh'])
-    for (const level of [1, 6, 9, 22])
+    for (const level of [1, 6, 9, 22, 23, 30])
       for (const hz of [30, 120]) {
         const seen = [];
         const state = {};

@@ -3,6 +3,7 @@ import {
   allDocked,
   cloneWorld,
   depthOf,
+  needOf,
   gateLevel,
   headOf,
   levelOf,
@@ -31,11 +32,15 @@ export function features(w) {
     const b = w.boats[k];
     add(b.docked);
     add(Boolean(b.cross));
-    add(!b.docked && depthOf(w, b.node) >= cb.d + w.margin - 1e-9);
+    add(!b.docked && depthOf(w, b.node) >= needOf(w, k) + w.margin - 1e-9);
   });
   c.valves.forEach((v, k) =>
     add(!v.pump && w.vopen[k] && Math.abs(headOf(w, v.a, v.b, v.sill)) < R.settle),
   );
+  // (last, so the bits of the locks without cargo stay where their solutions name them)
+  c.boats.forEach((cb, k) => {
+    if (cb.load) add(w.boats[k].laden);
+  });
   return f;
 }
 
@@ -50,7 +55,8 @@ export function signature(w, last) {
     if (!n.sea) key += `${Math.round(levelOf(w, i) * 7)},`;
   });
   key += w.vopen.map(Number).join('') + w.gates.map((g) => (g.open ? 1 : 0)).join('');
-  for (const b of w.boats) key += `|${b.node}${b.cross ? 'x' : ''}${b.docked ? 'd' : ''}`;
+  for (const b of w.boats)
+    key += `|${b.node}${b.cross ? 'x' : ''}${b.docked ? 'd' : ''}${b.laden ? 'l' : ''}`;
   return `${key}${Math.round(w.energy)}:${last}`;
 }
 

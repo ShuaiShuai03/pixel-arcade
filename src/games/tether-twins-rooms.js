@@ -1,5 +1,6 @@
 import { ROOMS_A } from './tether-twins-rooms-a.js';
 import { ROOMS_B } from './tether-twins-rooms-b.js';
+import { ROOMS_C } from './tether-twins-rooms-c.js';
 
 const deepFreeze = (value) => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -20,5 +21,5 @@ const normalize = (room) => ({
   ...room,
 });
 
-export const ROOMS = deepFreeze([...ROOMS_A, ...ROOMS_B].map(normalize));
+export const ROOMS = deepFreeze([...ROOMS_A, ...ROOMS_B, ...ROOMS_C].map(normalize));
 export const ROOM_COUNT = ROOMS.length;
