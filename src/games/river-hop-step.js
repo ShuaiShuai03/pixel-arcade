@@ -14,6 +14,7 @@ import {
   riverLanes,
   clampLevel,
 } from './river-hop-levels.js';
+import { FROGLET_REACH, FROGLET_CLIMB, createFroglet } from './river-hop-froglet.js';
 
 const STEP = 1 / 240,
   EPS = 1e-8;
@@ -66,6 +67,10 @@ export function createRiverState(level = 1) {
     feedback: null,
     ripples: [],
     lastImpulse: null,
+    froglet: createFroglet(start),
+    escorts: 0,
+    escortLesson: true,
+    events: [],
   };
 }
 function directions(input, method) {
@@ -145,6 +150,68 @@ export function riverSupport(s, f = s.frog) {
       return { kind: lane.kind, row: lane.row, lane, vx: laneVelocity(lane, s.time), rects };
   }
   return null;
+}
+export function frogletDeck(s) {
+  const lane = s.lanes.find((l) => l.water && l.row === s.froglet.row),
+    o = lane?.objects.find((x) => x.id === s.froglet.deck);
+  return o ? { lane, o } : null;
+}
+export function frogletContact(s) {
+  const q = s.froglet,
+    f = s.frog;
+  if (q?.state !== 'waiting' || !f.grounded || s.spawnDelay > 0 || s.transition > 0) return null;
+  const found = frogletDeck(s);
+  if (!found || found.o.under > 0 || turtleState(found.lane, s.time) === 'down') return null;
+  const rect = deck(found.lane, found.o);
+  if (!riverFeet(f).every((foot) => containingInterval([rect], foot))) return null;
+  const dx = found.o.x + q.offset - f.x;
+  return { dx, reach: Math.abs(dx) <= FROGLET_REACH + EPS };
+}
+function settleFroglet(s) {
+  const q = s.froglet;
+  if (!q) return;
+  if (q.state === 'riding') {
+    q.x = s.frog.x;
+    q.y = s.frog.y;
+    return;
+  }
+  if (q.state !== 'waiting') return;
+  const found = frogletDeck(s);
+  q.afloat = !!found && !found.o.under && turtleState(found.lane, s.time) !== 'down';
+  if (!found) return;
+  q.x = found.o.x + q.offset;
+  q.y = center(q.row);
+}
+function report(s, event) {
+  if (s.events.length < 8 && !s.events.includes(event)) s.events.push(event);
+}
+const frogletBeside = (s) =>
+  s.phase === 'playing' && s.froglet?.state === 'waiting' && !!frogletContact(s)?.reach;
+function tendFroglet(s) {
+  const q = s.froglet;
+  if (q?.state !== 'waiting') return;
+  if (!frogletBeside(s)) {
+    q.climb = 0;
+    return;
+  }
+  if (q.climb < FROGLET_CLIMB - EPS) return;
+  q.state = 'riding';
+  q.climb = 0;
+  q.afloat = true;
+  q.x = s.frog.x;
+  q.y = s.frog.y;
+  s.escortLesson = false;
+  note(s, 'pickup');
+  report(s, 'pickup');
+}
+function strandFroglet(s) {
+  const q = s.froglet;
+  if (q?.state === 'waiting') q.climb = 0;
+  if (q?.state !== 'riding') return;
+  q.state = 'lost';
+  q.x = s.frog.x;
+  q.y = s.frog.y;
+  report(s, 'stray');
 }
 function overlapRect(a, b) {
   return (
@@ -265,6 +332,7 @@ function hurt(s, cause) {
   if (s.spawnDelay > 0 || s.transition > 0 || s.phase !== 'playing') return;
   s.lives--;
   s.lastCause = cause;
+  strandFroglet(s);
   note(s, cause);
   s.pendingHop = null;
   s.needsRelease = true;
@@ -279,9 +347,21 @@ function rescue(s, home) {
     note(s, 'occupied');
     return;
   }
+  const pad = 250 + Math.max(0, Math.floor(s.timeLeft + EPS)) * 5,
+    q = s.froglet;
   s.homes.push(home);
   s.rescued++;
-  s.score += 250 + Math.max(0, Math.floor(s.timeLeft + EPS)) * 5;
+  s.score += pad;
+  if (q?.state === 'riding') {
+    q.state = 'home';
+    q.home = home;
+    q.bonus = pad;
+    q.x = home * 120 + 60;
+    q.y = center(0);
+    s.score += pad;
+    s.escorts++;
+    report(s, 'escort');
+  }
   note(s, 'home');
   s.pendingHop = null;
   s.needsRelease = true;
@@ -343,7 +423,9 @@ function launch(s, command, support) {
   recordImpulse(s, 'legs', before, f);
   s.pendingHop = null;
   s.repeatClock = 0.32;
+  if (s.froglet?.state === 'waiting') s.froglet.climb = 0;
   note(s, 'hop');
+  report(s, 'hop');
 }
 function surfaceLoss(s, support, vx, dt) {
   if (support.kind === 'ground' || support.kind === 'home' || support.kind === 'ferry') return null;
@@ -495,6 +577,7 @@ function advance(s, h, vx = 0, vy = 0, air = false, ax = 0, ay = 0, ferry = null
   }
   s.time = end;
   s.totalTime += h;
+  settleFroglet(s);
   s.repeatClock = Math.max(0, s.repeatClock - h);
   s.rest = Math.max(0, s.rest - h);
   if (s.feedback && (s.feedback.life -= h) <= 0) s.feedback = null;
@@ -513,6 +596,7 @@ function tick(s, h, held) {
         s.level++;
         s.homes = [];
         s.lanes = riverLanes(s.level);
+        s.froglet = createFroglet(s.level);
         s.time = 0;
         s.lives = Math.min(MAX_LIVES, s.lives + 1);
         resetFrog(s);
@@ -550,6 +634,7 @@ function tick(s, h, held) {
         rescue(s, support.home);
         continue;
       }
+      tendFroglet(s);
       if (s.pendingHop && s.pendingHop.expires < s.totalTime - EPS) s.pendingHop = null;
       const command =
         !s.needsRelease && s.rest <= EPS
@@ -560,7 +645,8 @@ function tick(s, h, held) {
         if (!f.grounded) support = null;
       }
     }
-    const air = !f.grounded;
+    const air = !f.grounded,
+      boarding = !air && frogletBeside(s);
     let ax = 0,
       ay = 0;
     if (air && held) {
@@ -595,13 +681,15 @@ function tick(s, h, held) {
       dive = nextDive(s, remaining),
       stone = nextStone(s, remaining),
       wrap = nextWrap(s, remaining),
+      aboard = boarding ? FROGLET_CLIMB - s.froglet.climb : null,
       timeout = Math.max(0, s.timeLeft),
       wallX = wallTime(f.x, vx, ax, MIN_X, MAX_X, remaining),
       wallY = wallTime(f.y, vy, ay, center(0), center(9), remaining);
     let t = remaining;
-    for (const event of [landing, traffic, loss, dive, stone, wrap, timeout, wallX, wallY])
+    for (const event of [landing, traffic, loss, dive, stone, wrap, aboard, timeout, wallX, wallY])
       if (event !== null && event >= -EPS && event < t) t = Math.max(0, event);
     advance(s, t, vx, vy, air, ax, ay, support?.kind === 'ferry' ? support.lane : null);
+    if (boarding) s.froglet.climb = Math.min(FROGLET_CLIMB, s.froglet.climb + t);
     remaining -= t;
     const at = (event) => event !== null && Math.abs(event - t) <= EPS;
     if (at(traffic)) {
@@ -630,7 +718,8 @@ function tick(s, h, held) {
       }
     }
     if (at(landing)) {
-      const landingVelocity = { vx: f.vx, vy: f.vy, vz: f.vz };
+      const landingVelocity = { vx: f.vx, vy: f.vy, vz: f.vz },
+        changedRow = (f.hop?.dy ?? 0) !== 0;
       f.z = 0;
       f.vz = 0;
       f.grounded = true;
@@ -650,6 +739,7 @@ function tick(s, h, held) {
       f.pose = 'landed';
       s.rest = 0.055;
       note(s, 'land');
+      if (support.lane && changedRow) report(s, 'deck');
       if (f.row < s.minRow) {
         s.score += (s.minRow - f.row) * 10;
         s.minRow = f.row;
@@ -674,6 +764,7 @@ function tick(s, h, held) {
 }
 export function stepRiver(s, dt, input) {
   if (s.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
+  s.events = [];
   const held = directions(input, 'held'),
     pressed = directions(input, 'pressed');
   if (
