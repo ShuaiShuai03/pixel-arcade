@@ -61,6 +61,10 @@ Give the game the look assigned in your task: its own palette, motion and effect
 - A held key must not trigger a second, different action as a side effect of the mechanic. Check held input against every action the same key has.
 - `meta.signature.description` must name every way the mechanic's resource is gained and lost, and stay within the length your own test allows.
 - The machine runs Node 26. Do not write tests or bots whose outcome depends on engine details, such as `array.sort(() => random() - 0.5)`; shuffle with an explicit Fisher-Yates loop over `env.random` or a seeded generator.
+- When the HUD says the mechanic will work now (a target in reach, a legal tile), using it on that same tick must work. Compute the prompt and the action from the same geometry and state, and test it over many positions and start ticks, not only where a searched seed happens to pass.
+- Do not pick test seeds by searching for one that passes. Assert over a stated range of seeds, or build the situation directly.
+- Anything the player places or changes must not be able to stall the game: enemies, timers and loss conditions must keep working whatever the player builds, blocks or holds. Test a greedy abuser of the mechanic on every level.
+- Put the mechanic's state in the status line (`getState().status`) as well as on the canvas, in both languages, so the host HUD shows whether it is ready, used or unavailable.
 - Blind play (idle, mashing, random keys, touring stations) must stay well under the existing win caps with your mechanic in use: measure over many seeds, not only the seeds a test happens to use.
 
 ## Tests
