@@ -52,6 +52,17 @@ Give the game the look assigned in your task: its own palette, motion and effect
 - The shelf thumbnail is the game's first `draw()` on a fresh instance at half scale, so the opening frame should already show the new look.
 - `draw(ctx)` must work with the proxy context in `tests/harness.js` (unknown methods are no-ops; do not rely on return values of ctx calls other than `measureText`, `createLinearGradient`, `createRadialGradient`).
 
+## Lessons from earlier batches (review findings to avoid)
+
+- Cosmetic effects must not freeze on screen when the run ends: `update` stops once the phase leaves `playing`, so either do not draw shake, flash or flare when the phase is not `playing`, or clear them when the game ends.
+- Per-object mechanic state (flags, timers, heat, "who is using it") must be cleared when the object moves, grows, resets or changes owner. Walk every transition of the object, not only the happy path.
+- If the mechanic changes a rule that existing copy states (the description, a prompt, a tip), update that copy in both languages so no text on screen is false. Some strings are pinned by existing tests: keep the pinned phrase and add to it.
+- Never tell the player to do something that cannot work: when the mechanic is unavailable (no room, wrong tile, no charges) say so once, with a refusal cue, and hide its prompts and pips.
+- A held key must not trigger a second, different action as a side effect of the mechanic. Check held input against every action the same key has.
+- `meta.signature.description` must name every way the mechanic's resource is gained and lost, and stay within the length your own test allows.
+- The machine runs Node 26. Do not write tests or bots whose outcome depends on engine details, such as `array.sort(() => random() - 0.5)`; shuffle with an explicit Fisher-Yates loop over `env.random` or a seeded generator.
+- Blind play (idle, mashing, random keys, touring stations) must stay well under the existing win caps with your mechanic in use: measure over many seeds, not only the seeds a test happens to use.
+
 ## Tests
 
 Write `tests/<id>-identity.test.js` (Node `node:test` + `node:assert/strict`, helpers from `tests/harness.js`) BEFORE or alongside the implementation. It must drive the game only through public input (`update(dt, input)`) and observe `getState()`, `harness().sounds` and `harness().ends`. Cover at least:
