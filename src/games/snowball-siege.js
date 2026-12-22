@@ -9,8 +9,8 @@ export const meta = {
   players: '1-2',
   touch: true,
   description: {
-    en: 'Clear 40 single-screen floors of the Cinder Keep, alone or with a friend (two players share the screen, with their own lives and keys). Throw snow: four hits pack an enemy into a snowball, but a half-coated enemy thaws and breaks free. Walk into a snowball to roll it: it defeats everything it touches, bounces off walls and heroes and breaks on the fourth hit, and shoves other snowballs into motion for chain bonuses. Jump up through planks, press Down + Jump to drop through them, grab fruit and power-ups, finish before the Ember Wraith hunts you, and beat three bosses with snowballs made from their minions. From floor 31 hot coals glow on some ledges: snow melts off a foe standing on them within moments and a snowball resting there breaks open sooner, so hit foes off the coals and roll balls away quickly, all the way to the return of the Furnace Queen on floor 40.',
-    zh: '清除烬石要塞的40层单屏关卡，可单人或双人同屏合作（各自的生命和按键）。投雪：命中四次把敌人裹成雪球，但只裹一半的敌人会融化脱身。走向雪球就能把它推动：滚动的雪球会击败路上的一切，撞墙或撞到英雄会反弹，第四次撞击时碎裂，还会撞动其他雪球形成连锁加分。可以从木板下方跳上去，按下加跳跃穿过木板；拾取水果和增益道具，赶在余烬幽灵出现前通关，并用三名首领召唤的小怪做成雪球来击败它们。从第31层起，部分平台上铺着炽热炭火：站在上面的敌人身上的雪转眼就会融化，停在上面的雪球也会更快裂开，所以要等敌人离开炭火再打，并尽快把雪球推走，直到第40层熔炉女王卷土重来。',
+    en: 'Clear 40 single-screen floors of the Cinder Keep, alone or with a friend (two players share the screen, with their own lives and keys). Throw snow: four hits pack an enemy into a snowball, but a half-coated enemy thaws and breaks free. Walk into a snowball to roll it: it defeats everything it touches, bounces off walls and heroes and breaks on the fourth hit (a packed giant lasts longer), and shoves other snowballs into motion for chain bonuses. Jump up through planks, press Down + Jump to drop through them, grab fruit and power-ups, finish before the Ember Wraith hunts you, and beat three bosses with snowballs made from their minions. From floor 31 hot coals glow on some ledges: snow melts off a foe standing on them within moments and a snowball resting there breaks open sooner, so hit foes off the coals and roll balls away quickly, all the way to the return of the Furnace Queen on floor 40.',
+    zh: '清除烬石要塞的40层单屏关卡，可单人或双人同屏合作（各自的生命和按键）。投雪：命中四次把敌人裹成雪球，但只裹一半的敌人会融化脱身。走向雪球就能把它推动：滚动的雪球会击败路上的一切，撞墙或撞到英雄会反弹，第四次撞击时碎裂（滚大的雪球更耐撞），还会撞动其他雪球形成连锁加分。可以从木板下方跳上去，按下加跳跃穿过木板；拾取水果和增益道具，赶在余烬幽灵出现前通关，并用三名首领召唤的小怪做成雪球来击败它们。从第31层起，部分平台上铺着炽热炭火：站在上面的敌人身上的雪转眼就会融化，停在上面的雪球也会更快裂开，所以要等敌人离开炭火再打，并尽快把雪球推走，直到第40层熔炉女王卷土重来。',
   },
   keys: [
     { label: { en: 'Move', zh: '移动' }, keys: 'A D / ← →' },
@@ -1415,6 +1415,7 @@ function packBall(s, b, gain, owner, emit) {
   b.w = b.h = room.w;
   b.stage = stage + 1;
   b.pack = 0;
+  b.heat = 0;
   s.stats.overpacked++;
   if (!s.pack.learned) {
     s.pack.learned = true;
@@ -1583,6 +1584,8 @@ function launch(s, b, dir, chain, emit) {
     powder(s, cx(b), b.y + b.h - 2, 8, { speed: 50, from: Math.PI, arc: Math.PI });
     emit('rumble');
   }
+  b.cramped = false;
+  for (const h of [s.hero, s.hero2]) if (h?.packing === b.id) h.packing = null;
   b.mode = 'roll';
   b.vx = dir * RULES.ballRoll;
   b.bounces = 0;
@@ -2647,7 +2650,10 @@ export const PROMPTS = freeze({
   throw: ['{throw}: throw snow, 4 hits = snowball', '{throw}：投雪，命中4次成雪球'],
   ball: ['Walk into a snowball to roll it', '走向雪球就能把它推走'],
   drop: ['Down + Jump: drop through a plank', '按下 + 跳跃：穿过木板下落'],
-  wall: ['Rolling balls bounce, then break on the 4th hit', '滚动的雪球会反弹，第4次撞击时碎裂'],
+  wall: [
+    'Balls bounce, break on 4th hit (packed: later)',
+    '雪球反弹，第4次撞击时碎裂（滚大的更耐撞）',
+  ],
   chain: ['Roll a ball into a ball for chains', '让雪球撞雪球可连锁加分'],
   hopper: ['Hoppers crouch first: snow them then', '跳蛙起跳前会蹲下：趁机投雪'],
   moth: ['Moths bob in a lane: throw when level', '蛾子上下飘：对齐时投雪'],
@@ -4042,7 +4048,7 @@ export function render(ctx, s, env) {
   const f = s.ticks / 2;
   const theme = themeOf(s);
   drawBackdrop(ctx, s, theme, f);
-  const shaking = s.shake > 0;
+  const shaking = s.shake > 0 && s.phase === 'playing';
   if (shaking) {
     const reach = Math.ceil((3 * s.shake) / SHAKE_TICKS);
     ctx.save();

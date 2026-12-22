@@ -267,6 +267,19 @@ test('play stays silent when disabled, locked or called again within 25 ms', () 
   });
 });
 
+test('the closing jingle is never dropped by the 25 ms throttle', () => {
+  const { FakeContext, log } = fakeAudioContext();
+  withWindow({ AudioContext: FakeContext }, () => {
+    const audio = new ArcadeAudio(true);
+    audio.unlock();
+    audio.play('hit');
+    audio.play('win');
+    audio.play('lose');
+    audio.play('hit');
+    assert.equal(log.oscillators.length, 3);
+  });
+});
+
 test('unlock tolerates a missing or failing audio engine and the webkit fallback', () => {
   withWindow({}, () => {
     const audio = new ArcadeAudio(true);

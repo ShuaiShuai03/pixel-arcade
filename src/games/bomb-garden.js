@@ -879,6 +879,7 @@ export function createGame(env) {
     draw(ctx) {
       const view = {
         env,
+        phase,
         duel,
         level,
         garden,

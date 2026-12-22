@@ -630,7 +630,10 @@ function drawMotes(ctx, v) {
 
 export function drawGame(ctx, v) {
   drawHud(ctx, v);
-  const quake = v.fx.shake > 0 ? Math.round(Math.sin(v.fx.clock * 95) * v.fx.shake * 9) : 0;
+  const quake =
+    v.phase === 'playing' && v.fx.shake > 0
+      ? Math.round(Math.sin(v.fx.clock * 95) * v.fx.shake * 9)
+      : 0;
   ctx.save();
   ctx.translate(quake, quake ? Math.round(Math.cos(v.fx.clock * 71) * 1) : 0);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) drawTile(ctx, v, x, y);

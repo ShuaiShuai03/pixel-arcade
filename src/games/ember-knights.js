@@ -139,8 +139,8 @@ export const meta = {
   signature: {
     name: { en: 'Kindled blade', zh: '燃刃' },
     description: {
-      en: 'Each parry banks an ember (max 3). Hold Guard and tap Heavy to spend them all on an unblockable strike; a clean hit or fire snuffs them.',
-      zh: '每次招架为剑刃存入一点余烬（最多3点）。按住举盾再点重击，耗尽余烬打出无法防御的燃刃一击；但被击中或被火栅烧到，余烬全灭。',
+      en: 'Parries bank embers (max 3). Hold Guard, tap Heavy: an unblockable strike. A hit, parry, guard break or fire snuffs them.',
+      zh: '每次招架为剑刃存入一点余烬（最多3点）。按住举盾再点重击，耗尽余烬打出无法防御的燃刃一击；但被击中、被招架、被破防或被火栅烧到，余烬全灭。',
     },
   },
 };

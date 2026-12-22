@@ -462,7 +462,8 @@ function drawHeat(ctx, fx, time) {
 
 export function drawScene(ctx, s, env) {
   if (s.menu) return drawMenu(ctx, s, env);
-  const quake = s.fx.shake > 0 ? Math.ceil(s.fx.shake * 12) : 0;
+  const live = s.phase === 'playing';
+  const quake = live && s.fx.shake > 0 ? Math.ceil(s.fx.shake * 12) : 0;
   ctx.save();
   if (quake)
     ctx.translate(
@@ -472,7 +473,7 @@ export function drawScene(ctx, s, env) {
   drawArena(ctx, s.champion, s.elapsed);
   drawGrates(ctx, s.grates ?? [], s.elapsed);
   s.fighters.forEach((f, i) => drawFighter(ctx, f, i, s.elapsed));
-  if (s.fx.flare > 0) drawHeat(ctx, s.fx, s.elapsed);
+  if (live && s.fx.flare > 0) drawHeat(ctx, s.fx, s.elapsed);
   for (const p of s.sparks) {
     const size = p.ember ? (p.life > 0.3 ? 3 : 2) : 3;
     ctx.fillStyle = p.ember

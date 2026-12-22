@@ -122,7 +122,7 @@ export class ArcadeAudio {
     if (!this.enabled || !this.context || this.context.state !== 'running') return;
     const ctx = this.context,
       now = ctx.currentTime;
-    if (now - this.last < 0.025) return;
+    if (name !== 'win' && name !== 'lose' && now - this.last < 0.025) return;
     this.last = now;
     for (const step of resolveSound(name, voice)) {
       const oscillator = ctx.createOscillator(),
