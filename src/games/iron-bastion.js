@@ -9,6 +9,7 @@ import {
   MAX_BEACON,
   MAX_DT,
   MAX_KITS,
+  MAX_SALVAGE,
   POINTER_ALIGNMENT,
   PLAYER_START,
   R,
@@ -17,6 +18,7 @@ import {
   SHELL_MASS,
   SHELL_R,
   START_KITS,
+  START_SALVAGE,
   STEP,
   TOP,
   coverFor,
@@ -25,6 +27,8 @@ import {
 } from './iron-bastion-data.js';
 import { spawn, stepEnemies } from './iron-bastion-ai.js';
 import { drawBastion } from './iron-bastion-draw.js';
+import { layBrick, noteRubble, salvageRubble } from './iron-bastion-engineer.js';
+import { clearFieldFx, stepFx } from './iron-bastion-fx.js';
 import { menuStep } from './iron-bastion-menu.js';
 import {
   circleHitsRect,
@@ -44,14 +48,15 @@ export const meta = deepFreeze({
   players: '1',
   touch: true,
   description: {
-    en: `Defend the beacon across ${FIELD_COUNT} battlefields, from a quiet Courtyard to the Mirror Bastion. Move and fire, break brick (steel is solid) and shoot down enemy shells. Blue ricochet plates bounce every shell, yours and theirs, so bank shots around cover and mind the rebound. Hold X to brake and turn the turret with Left/Right; touch the field to aim and fire. Rounds are limited and the cannon holds a four-shell magazine that recharges slowly, so aim every shot. Scouts weave, gunners shell from far off and heavies soak hits. H uses a repair kit: +2 armor and +1 nearby beacon. Pick a field from the level select; progress is saved.`,
-    zh: `保卫信标，闯过${FIELD_COUNT}座战场，从宁静的庭院一直打到镜面堡垒。移动射击，击碎砖墙（钢墙不可摧毁），并击落敌方炮弹。蓝色弹板会反弹所有炮弹，包括你的和敌人的，可借它绕过掩体打击，但要当心反弹。按住X刹车，左右键转动炮塔；触按场地瞄准射击。弹药有限，炮膛只装四发并缓慢回充，务必瞄准再打。侦察车会蛇形走位，炮手远程轰击，重型车能挨多发。按H使用维修包：装甲+2，附近信标+1。可在关卡选择中挑选战场，进度会被保存。`,
+    en: `Defend the beacon across ${FIELD_COUNT} battlefields, from a quiet Courtyard to the Mirror Bastion. Move and fire, break brick (steel is solid) and shoot down enemy shells. Blue ricochet plates bounce every shell, yours and theirs, so bank shots around cover and mind the rebound. Drive over glinting rubble to salvage bricks (you start with one and carry three at most), then press B to wall up the free tile ahead of the hull. Hold X to brake and turn the turret with Left/Right; touch the field to aim and fire. Rounds are limited and the cannon holds a four-shell magazine that recharges slowly, so aim every shot. Scouts weave, gunners shell from far off and heavies soak hits. H uses a repair kit: +2 armor and +1 nearby beacon. Pick a field from the level select; progress is saved.`,
+    zh: `保卫信标，闯过${FIELD_COUNT}座战场，从宁静的庭院一直打到镜面堡垒。移动射击，击碎砖墙（钢墙不可摧毁），并击落敌方炮弹。蓝色弹板会反弹所有炮弹，包括你的和敌人的，可借它绕过掩体打击，但要当心反弹。驶过闪光的瓦砾可回收砖块（开局自带一块，最多携带三块），按B在车头前方的空地砌起砖墙。按住X刹车，左右键转动炮塔；触按场地瞄准射击。弹药有限，炮膛只装四发并缓慢回充，务必瞄准再打。侦察车会蛇形走位，炮手远程轰击，重型车能挨多发。按H使用维修包：装甲+2，附近信标+1。可在关卡选择中挑选战场，进度会被保存。`,
   },
   keys: [
     { label: { en: 'Drive and face', zh: '行驶 / 朝向' }, keys: 'WASD / Arrows' },
     { label: { en: 'Fire', zh: '射击' }, keys: 'Space / J' },
     { label: { en: 'Hold brake; Left/Right aim', zh: '按住刹车；左右瞄准' }, keys: 'X / K' },
     { label: { en: 'Repair kit', zh: '维修包' }, keys: 'H / E' },
+    { label: { en: 'Lay a salvaged brick ahead', zh: '在车头前方砌回收砖' }, keys: 'B' },
     {
       label: { en: 'Level select: choose and start', zh: '关卡选择：选定并开始' },
       keys: 'Arrows + Space',
@@ -65,7 +70,56 @@ export const meta = deepFreeze({
     { code: 'Space', side: 'right', label: { en: 'Fire', zh: '射击' } },
     { code: 'KeyX', side: 'right', label: { en: 'Brake/Aim', zh: '刹车瞄准' } },
     { code: 'KeyH', side: 'right', label: { en: 'Repair', zh: '维修' } },
+    { code: 'KeyB', side: 'right', label: { en: 'Build', zh: '砌砖' } },
   ],
+  audio: {
+    wave: 'square',
+    pitch: 0.7,
+    cues: {
+      shoot: [
+        [150, 48, 0.1, 'square'],
+        [72, 36, 0.14, 'triangle', 0.02],
+      ],
+      hit: [
+        [240, 70, 0.08, 'sawtooth'],
+        [92, 40, 0.16, 'square', 0.05],
+      ],
+      diesel: [
+        [52, 64, 0.12, 'sawtooth'],
+        [64, 46, 0.14, 'sawtooth', 0.13],
+        [46, 38, 0.2, 'square', 0.28],
+      ],
+      salvage: [
+        [1480, 1976, 0.05, 'triangle'],
+        [2217, 1760, 0.08, 'triangle', 0.07],
+      ],
+      build: [
+        [196, 150, 0.04, 'square'],
+        [520, 300, 0.03, 'triangle', 0.07],
+        [165, 82, 0.1, 'square', 0.13],
+      ],
+      refuse: [
+        [104, 98, 0.09, 'sawtooth'],
+        [92, 86, 0.12, 'sawtooth', 0.12],
+      ],
+      crumble: [
+        [210, 70, 0.1, 'sawtooth'],
+        [120, 48, 0.12, 'square', 0.07],
+        [80, 34, 0.16, 'triangle', 0.16],
+      ],
+      ping: [
+        [2100, 2900, 0.03, 'triangle'],
+        [2900, 1500, 0.09, 'sine', 0.03],
+      ],
+    },
+  },
+  signature: {
+    name: { en: 'Field engineering', zh: '战地工程' },
+    description: {
+      en: 'You start with one brick; drive over rubble to salvage more (three at most) and press B to spend one on a wall ahead of the hull.',
+      zh: '开局自带一块砖；驶过瓦砾可回收更多（最多携带三块），按B消耗一块，在车头前方砌起一段砖墙。',
+    },
+  },
 });
 
 const TRANSITION_TIME = 2;
@@ -115,6 +169,7 @@ function loadField(s, n) {
   s.enemies = [];
   s.bullets = [];
   s.rubble = [];
+  clearFieldFx(s);
   s.toast = {
     en: `${field.name.en}: ${field.tip.en}`,
     zh: `${field.name.zh}：${field.tip.zh}`,
@@ -139,6 +194,9 @@ export function createBastionState(first = 1) {
     transition: 0,
     clearing: false,
     kits: START_KITS,
+    salvage: START_SALVAGE,
+    bricksLaid: 0,
+    rubbleSeen: false,
     defeated: 0,
     shellId: 0,
     unlocked: first,
@@ -306,6 +364,7 @@ function substep(s, h, ctl, env) {
     q.x += q.vx * h;
     q.y += q.vy * h;
   }
+  stepFx(s, h);
   const starts = new Map([s.player, ...s.enemies].map((a) => [a.id, { x: a.x, y: a.y }]));
   p.cooldown = Math.max(0, p.cooldown - h);
   p.flash = Math.max(0, p.flash - h);
@@ -328,6 +387,7 @@ function substep(s, h, ctl, env) {
   if (s.transition > 0) {
     s.transition = Math.max(0, s.transition - h);
     resolveTankContacts(s);
+    salvageRubble(s, env);
     if (s.transition === 0) advanceField(s);
     return;
   }
@@ -335,8 +395,11 @@ function substep(s, h, ctl, env) {
   spawn(s, h, env, field);
   stepEnemies(s, h, env, field);
   resolveTankContacts(s);
+  const rubble = s.rubble.length;
   stepShells(s, h, env, starts);
   if (s.phase !== 'playing') return;
+  if (s.rubble.length > rubble) noteRubble(s);
+  salvageRubble(s, env);
   s.pickups = s.pickups.filter((k) => {
     if (s.kits >= MAX_KITS || Math.hypot(k.x - p.x, k.y - p.y) > KIT_REACH) return true;
     s.kits++;
@@ -363,6 +426,7 @@ export function stepBastion(s, dt, i, env) {
   }
   if (frame === 0) return;
   if (i.pressed('KeyH', 'KeyE')) repair(s, env);
+  if (i.pressed('KeyB')) layBrick(s, env);
   s.pointerHeld = s.pointerHeld && Boolean(i.pointer?.down);
   const ctl = {
     ix: Number(i.held('ArrowRight', 'KeyD')) - Number(i.held('ArrowLeft', 'KeyA')),
@@ -386,8 +450,8 @@ function statusOf(s) {
     };
   const field = fieldOf(s.field);
   return {
-    en: `${field.name.en} ${s.field}/${FIELD_COUNT} · Armor ${s.lives}/${MAX_ARMOR} · Beacon ${s.baseHealth}/${MAX_BEACON} · ${s.kits} repair ${s.kits === 1 ? 'kit' : 'kits'} · ${s.player.rounds} rounds`,
-    zh: `${field.name.zh} ${s.field}/${FIELD_COUNT} · 装甲 ${s.lives}/${MAX_ARMOR} · 信标 ${s.baseHealth}/${MAX_BEACON} · ${s.kits}维修包 · ${s.player.rounds}发炮弹`,
+    en: `${field.name.en} ${s.field}/${FIELD_COUNT} · Armor ${s.lives}/${MAX_ARMOR} · Beacon ${s.baseHealth}/${MAX_BEACON} · ${s.kits} repair ${s.kits === 1 ? 'kit' : 'kits'} · ${s.salvage}/${MAX_SALVAGE} bricks · ${s.player.rounds} rounds`,
+    zh: `${field.name.zh} ${s.field}/${FIELD_COUNT} · 装甲 ${s.lives}/${MAX_ARMOR} · 信标 ${s.baseHealth}/${MAX_BEACON} · ${s.kits}维修包 · 砖块 ${s.salvage}/${MAX_SALVAGE} · ${s.player.rounds}发炮弹`,
   };
 }
 

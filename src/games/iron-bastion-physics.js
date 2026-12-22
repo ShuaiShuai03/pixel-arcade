@@ -1,6 +1,7 @@
 // Iron Bastion physics: swept circle geometry, tank contacts, driving, firing and shell chronology.
 import { clamp } from '../shared/utils.js';
 import { BASE, R, SHELL_MASS, SHELL_R, ARENA } from './iron-bastion-data.js';
+import { dustBurst, jolt } from './iron-bastion-fx.js';
 import { destroy, finish, sparks, toast } from './iron-bastion-rules.js';
 
 const EPSILON = 1e-10;
@@ -12,6 +13,11 @@ const SHELL_LIFE = 3.5;
 // A rebound only strikes its own tank once the shell has flown this long, so a point-blank
 // shot into a plate is visibly thrown back instead of vanishing inside the hull.
 const SHOOTER_GRACE = 0.12; // a shell that has already ricocheted this often is stopped by a plate
+const BRICK_SCORE = 10;
+const CHIP_DUST = 5;
+const CRUMBLE_DUST = 12;
+const CRUMBLE_JOLT = 0.1;
+const HIT_JOLT = 0.28;
 
 export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -335,6 +341,7 @@ export function stepShells(s, dt, env, starts = new Map()) {
         ricochet(b, e.target);
         bounced.add(b.id);
         sparks(s, b.x, b.y, 'steel');
+        env.sound('ping');
         continue;
       }
       if (e.kind === 'shell') {
@@ -349,6 +356,7 @@ export function stepShells(s, dt, env, starts = new Map()) {
       if (e.kind === 'tile') {
         sparks(s, b.x, b.y, e.target.steel ? 'steel' : 'brick');
         if (!e.target.steel) {
+          dustBurst(s, b.x, b.y, CHIP_DUST);
           const d = tileDamage.get(e.target.id) || { tile: e.target, count: 0, player: false };
           d.count++;
           d.player ||= b.owner === 'player';
@@ -382,8 +390,11 @@ export function stepShells(s, dt, env, starts = new Map()) {
     for (const d of tileDamage.values()) {
       d.tile.hp -= d.count;
       if (d.tile.hp <= 0) {
-        if (d.player) s.score += 10;
+        if (d.player && !d.tile.built) s.score += BRICK_SCORE;
         s.rubble.push({ x: d.tile.x, y: d.tile.y });
+        dustBurst(s, d.tile.x + d.tile.w / 2, d.tile.y + d.tile.h / 2, CRUMBLE_DUST, 60);
+        jolt(s, CRUMBLE_JOLT);
+        env.sound('crumble');
       }
     }
     s.tiles = s.tiles.filter((t) => t.steel || t.hp > 0);
@@ -395,7 +406,10 @@ export function stepShells(s, dt, env, starts = new Map()) {
     s.enemies = s.enemies.filter((e) => e.hp > 0);
     s.baseHealth = Math.max(0, s.baseHealth - baseHits);
     s.lives = Math.max(0, s.lives - playerHits);
-    if (baseHits || playerHits) env.sound('hit');
+    if (baseHits || playerHits) {
+      env.sound('hit');
+      jolt(s, HIT_JOLT);
+    }
     s.bullets = s.bullets.filter((b) => !used.has(b.id) && b.life > EPSILON);
     if (s.baseHealth === 0 || s.lives === 0) {
       finish(s, env, false);

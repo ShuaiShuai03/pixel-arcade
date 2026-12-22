@@ -36,7 +36,7 @@ export function sightBlock(s, a, b, r = R) {
 // The free-space grid depends only on which tiles still stand, so it is cached per tile count.
 const gridCache = new WeakMap();
 function navGrid(s) {
-  const key = `${s.field}:${s.tiles.length}`,
+  const key = `${s.field}:${s.tiles.length}:${s.bricksLaid}`,
     hit = gridCache.get(s);
   if (hit && hit.key === key) return hit.nodes;
   const nodes = [];
@@ -147,6 +147,7 @@ export function spawn(s, h, env, field) {
     if (p.warning > 0) return;
     if (arrivalSafe(s, p.x)) {
       s.enemies.push(newEnemy(s, p));
+      env.sound('diesel');
       s.spawned++;
       s.spawnClock = field.gap * (0.75 + 0.5 * env.random());
       s.pendingSpawn = null;

@@ -23,6 +23,9 @@ export const MAX_ARMOR = 4;
 export const MAX_BEACON = 5;
 export const MAX_KITS = 3;
 export const START_KITS = 2;
+export const MAX_SALVAGE = 3;
+export const START_SALVAGE = 1;
+export const BUILD_ROWS = 8;
 export const PLAYER_START = Object.freeze({ x: 166, y: 284 });
 // A magazine of shells that recharges slowly: bursts are fine, holding the trigger is not.
 export const MAGAZINE = 4;
@@ -58,26 +61,26 @@ export const ROLES = deepFreeze({
 
 // Ground themes: two floor tones, the central road and one accent. Drawing picks details by id.
 export const THEMES = deepFreeze([
-  { name: 'courtyard', floor: ['#39493e', '#455546'], road: '#4a544b', accent: '#9a9876' },
-  { name: 'foundry', floor: ['#46453c', '#535047'], road: '#55564b', accent: '#a18d5d' },
-  { name: 'siege', floor: ['#37434a', '#46525a'], road: '#46545b', accent: '#7f979c' },
-  { name: 'desert', floor: ['#5a5238', '#6a6143'], road: '#6d6547', accent: '#c1ad74' },
-  { name: 'frost', floor: ['#3f5559', '#4d666a'], road: '#58747a', accent: '#bfe0e2' },
+  { name: 'courtyard', floor: ['#474c2b', '#525733'], road: '#5b5437', accent: '#b9a75a' },
+  { name: 'foundry', floor: ['#553d2b', '#614732'], road: '#47372b', accent: '#d07a3a' },
+  { name: 'siege', floor: ['#48483a', '#545446'], road: '#3d3e32', accent: '#a3a880' },
+  { name: 'desert', floor: ['#6b5a34', '#77653b'], road: '#84713f', accent: '#e3c57c' },
+  { name: 'frost', floor: ['#566351', '#63705d'], road: '#75826f', accent: '#e2ead2' },
   {
     name: 'night',
-    floor: ['#2d3442', '#384050'],
-    road: '#3b4455',
-    accent: '#d69a6a',
+    floor: ['#2a2a1f', '#343326'],
+    road: '#3c3729',
+    accent: '#e08a3c',
   },
 ]);
 
 // Cover layouts are 19 columns by 6 rows of 22 px tiles on a 24 px pitch.
 //   column c sits at x = 12 + 24c, row r at y = 100 + 24r.  b brick (two hits)   s steel (solid)
 //   p ricochet plate: solid steel whose faces bounce shells instead of stopping them
-const GRID_X = 12;
-const GRID_Y = 100;
-const PITCH = 24;
-const TILE = 22;
+export const GRID_X = 12;
+export const GRID_Y = 100;
+export const PITCH = 24;
+export const TILE = 22;
 export const COLS = 19;
 export const ROWS = 6;
 

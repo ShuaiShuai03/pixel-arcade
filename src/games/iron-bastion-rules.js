@@ -1,9 +1,11 @@
 // Iron Bastion shared rules: toasts, sparks, kills and the single terminal result.
 import { FIELD_COUNT } from './iron-bastion-data.js';
+import { jolt } from './iron-bastion-fx.js';
 
 const MAX_PARTICLES = 120;
 const KILL_SCORE = 100;
 const FIELDS_PER_TIER = 8;
+const WRECK_JOLT = 0.2;
 
 export function toast(s, en, zh) {
   s.toast = { en, zh, time: 2 };
@@ -27,6 +29,7 @@ export function destroy(s, tank, byPlayer, env) {
   s.defeated++;
   if (byPlayer) s.score += KILL_SCORE * (1 + Math.floor((s.field - 1) / FIELDS_PER_TIER));
   sparks(s, tank.x, tank.y, 'tank');
+  jolt(s, WRECK_JOLT);
   env.sound('coin');
   if (s.defeated % 3 === 0)
     s.pickups.push({ id: `kit:${s.defeated}`, x: tank.x, y: tank.y, kind: 'kit' });

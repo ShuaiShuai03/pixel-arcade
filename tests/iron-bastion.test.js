@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBastionState, createGame, meta, stepBastion } from '../src/games/iron-bastion.js';
+import { nav } from '../src/games/iron-bastion-ai.js';
 import {
   FIELD_COUNT,
   LANES,
   MAGAZINE,
   START_KITS,
+  START_SALVAGE,
   coverFor,
   fieldOf,
 } from '../src/games/iron-bastion-data.js';
@@ -651,4 +653,64 @@ test('Bastion an old save on field 24 opens the select there and its clear unloc
   assert.equal(g.getState().menu.cursor, 24, 'field 25 stays locked');
   g.update(1 / 60, input([], ['Space']));
   assert.equal(g.getState().field, 24);
+});
+
+// Field engineering: every reason the tile ahead can be taken, and what a laid brick does to paths.
+test('Bastion engineers refuse a tile held by a tank, an arrival, a kit or returning cover, at no cost', () => {
+  const blockers = [
+    [(s) => (s.enemies = [enemy('blocker', 95, 159)]), /a tank is on the tile ahead/],
+    [
+      (s) => (s.pendingSpawn = { x: 95, y: 159, warning: 5, role: 'raider', hp: 1 }),
+      /a tank is on the tile ahead/,
+    ],
+    [(s) => (s.pickups = [{ id: 'kit:x', x: 95, y: 159, kind: 'kit' }]), /a repair kit lies/],
+    [
+      (s) =>
+        (s.constructionSkipped = [
+          { id: 'slot', x: 84, y: 148, w: 22, h: 22, hp: 2, steel: false },
+        ]),
+      /cover already stands/,
+    ],
+  ];
+  for (const [block, reason] of blockers) {
+    const s = empty(),
+      h = harness();
+    block(s);
+    stepBastion(s, 1 / 120, input([], ['KeyB']), h.env);
+    assert.equal(h.sounds[0], 'refuse');
+    assert.match(s.toast.en, reason);
+    assert.equal(s.salvage, START_SALVAGE);
+    assert.equal(s.bricksLaid, 0);
+    assert.ok(s.tiles.every((t) => !t.built));
+  }
+  const s = empty(),
+    h = harness();
+  stepBastion(s, 1 / 120, input([], ['KeyB']), h.env);
+  assert.deepEqual(h.sounds, ['build']);
+  assert.deepEqual(
+    s.tiles.map((t) => [t.x, t.y, t.hp, t.steel, t.built]),
+    [[84, 148, 2, false, true]],
+  );
+  assert.equal(s.salvage, START_SALVAGE - 1);
+});
+test('Bastion path finding sees a brick laid after another brick fell', () => {
+  const s = empty(),
+    scout = { x: 95, y: 120, angle: Math.PI / 2 },
+    goal = { x: 95, y: 240 };
+  s.tiles = [{ id: 'fallen', x: 288, y: 172, w: 22, h: 22, hp: 2, steel: false }];
+  const detour = nav(s, { x: 299, y: 120, angle: Math.PI / 2 }, { x: 299, y: 240 });
+  assert.ok(Math.sin(detour) < 0.5, 'a tank behind the far brick steers round it');
+  assert.ok(Math.sin(nav(s, scout, goal)) > 0.99, 'while the scout has a straight road');
+  s.tiles = [];
+  s.player.x = 130;
+  s.player.y = 159;
+  s.player.angle = Math.PI;
+  s.player.bearing = Math.PI;
+  stepBastion(s, 1 / 120, input([], ['KeyB']), harness().env);
+  assert.deepEqual(
+    s.tiles.map((t) => [t.x, t.y]),
+    [[84, 148]],
+  );
+  assert.equal(s.tiles.length, 1, 'the same number of tiles as before, in another place');
+  assert.ok(Math.sin(nav(s, scout, goal)) < 0.5, 'the scout steers round the new brick');
 });

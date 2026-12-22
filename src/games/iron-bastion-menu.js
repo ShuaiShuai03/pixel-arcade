@@ -36,13 +36,17 @@ export function menuStep(menu, i) {
 export function drawMenu(ctx, s, env) {
   const { cursor, unlocked } = s.menu,
     blink = Math.floor(s.menuClock * 4) % 2 === 0;
-  background(ctx, '#142b30');
+  background(ctx, '#1e2015');
+  ctx.fillStyle = '#8a4a2a';
+  ctx.fillRect(0, 30, 480, 2);
+  ctx.fillStyle = '#77714a';
+  ctx.fillRect(0, 316, 480, 4);
   text(
     ctx,
     env.t('IRON BASTION · choose a battlefield', '钢铁堡垒 · 选择战场'),
     240,
     12,
-    '#e0dcc1',
+    '#e6dfbe',
     14,
     'center',
   );
@@ -51,24 +55,24 @@ export function drawMenu(ctx, s, env) {
     env.t(`${unlocked}/${FIELD_COUNT} fields open`, `已开放 ${unlocked}/${FIELD_COUNT} 个战场`),
     240,
     38,
-    '#9ed9b8',
+    '#c3d67c',
     10,
     'center',
   );
   for (let n = 1; n <= FIELD_COUNT; n++) {
     const { x, y } = cellOf(n),
       open = n <= unlocked;
-    ctx.fillStyle = n === cursor && blink ? '#f1d89d' : '#3d514c';
+    ctx.fillStyle = n === cursor && blink ? '#f5d489' : '#4a4c33';
     ctx.fillRect(x + 2, y + 2, MENU.w - 4, MENU.h - 4);
-    ctx.fillStyle = open ? '#1d3a3a' : '#16262a';
+    ctx.fillStyle = open ? '#2f3322' : '#1a1b12';
     ctx.fillRect(x + 4, y + 4, MENU.w - 8, MENU.h - 8);
     if (open && n < unlocked) {
-      ctx.fillStyle = '#86bc9a';
+      ctx.fillStyle = '#a9bc5a';
       ctx.fillRect(x + 4, y + 4, MENU.w - 8, 3);
     }
-    text(ctx, String(n), x + MENU.w / 2, y + 9, open ? '#f4efd0' : '#4b5b58', 14, 'center');
+    text(ctx, String(n), x + MENU.w / 2, y + 9, open ? '#f4efd0' : '#5a5c42', 14, 'center');
     if (!open) {
-      ctx.fillStyle = '#4b5b58';
+      ctx.fillStyle = '#5a5c42';
       ctx.fillRect(x + MENU.w / 2 - 4, y + MENU.h - 10, 8, 4);
     }
   }
@@ -79,13 +83,13 @@ export function drawMenu(ctx, s, env) {
     `${cursor}. ${env.t(field.name.en, field.name.zh)}`,
     240,
     tipY,
-    '#f1d89d',
+    '#f5d489',
     12,
     'center',
   );
-  text(ctx, env.t(field.tip.en, field.tip.zh), 240, tipY + 16, '#b8d3cb', 10, 'center');
+  text(ctx, env.t(field.tip.en, field.tip.zh), 240, tipY + 16, '#d3cdaa', 10, 'center');
   const note = s.menu.locked
     ? env.t(`Clear field ${s.menu.locked} first`, `先通关第${s.menu.locked}战场`)
     : env.t('Arrows + Space, or tap a field', '方向键加空格，或点按战场');
-  text(ctx, note, 240, tipY + 34, s.menu.locked ? '#f2a387' : '#e4d2a6', 10, 'center');
+  text(ctx, note, 240, tipY + 34, s.menu.locked ? '#ff8f6a' : '#e9dc9a', 10, 'center');
 }
