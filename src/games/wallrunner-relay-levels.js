@@ -79,9 +79,33 @@ const course = (en, zh, tipEn, tipZh, look, parts) =>
   deepFreeze({ name: { en, zh }, tip: { en: tipEn, zh: tipZh }, look, ...buildSolids(parts) });
 
 export const LOOKS = deepFreeze([
-  { sky: ['#0d1624', '#17283a', '#26414f'], brick: ['#4a3a3f', '#3b2f36', '#5a474b'] },
-  { sky: ['#101524', '#1d2540', '#34385a'], brick: ['#3d4153', '#30334a', '#4d526a'] },
-  { sky: ['#0a1018', '#142230', '#223a48'], brick: ['#38454d', '#2b363f', '#4a5a63'] },
+  {
+    sky: ['#0c0618', '#2a0f3f', '#5a1a5c'],
+    brick: ['#2c2145', '#1c1530', '#473569'],
+    neon: ['#ff4fa8', '#b06bff'],
+    far: ['#170c28', '#22123a'],
+    window: '#ffd9a0',
+    dim: '#7a4a8c',
+    rain: '#d6a8f0',
+  },
+  {
+    sky: ['#040a1c', '#0a1f45', '#12457a'],
+    brick: ['#1a2c4c', '#101c33', '#2b4a78'],
+    neon: ['#4fa0ff', '#8a7bff'],
+    far: ['#081226', '#0d1c3a'],
+    window: '#e6f0ff',
+    dim: '#3f5f96',
+    rain: '#9fc4ff',
+  },
+  {
+    sky: ['#120606', '#34101a', '#6a2418'],
+    brick: ['#3a2422', '#261615', '#5c3830'],
+    neon: ['#ff5a4a', '#ffb03d'],
+    far: ['#1c0a0c', '#2a1014'],
+    window: '#ffe9b0',
+    dim: '#8c4a3f',
+    rain: '#f0b8a8',
+  },
 ]);
 
 // Teaching (1-5), combination (6-15) and mastery (16-20) curve. Tips match what each course does.

@@ -1,5 +1,19 @@
 import { clamp } from '../shared/utils.js';
 import { COURSES, PADS, SPRINGS, BOTTOM } from './wallrunner-relay-levels.js';
+import {
+  available,
+  carryBaton,
+  decorateBaton,
+  dropBaton,
+  finishRelay,
+  newBaton,
+  newRelay,
+  reachPad,
+  seatBaton,
+  spend,
+  cue,
+  tickBaton,
+} from './wallrunner-relay-baton.js';
 
 // Physics constants. Distances are pixels, time is seconds.
 const STEP = 1 / 240;
@@ -39,6 +53,7 @@ const APPROACH_WINDOW = 0.18;
 const PAD_SCORE = 50;
 const COURSE_SCORE = 300;
 const TRAIL_LIMIT = 40;
+const SPRINT_TICK = 0.26;
 export const ZOOM = 2;
 export const VIEW_W = 480 / ZOOM;
 export const VIEW_H = 320 / ZOOM;
@@ -147,9 +162,17 @@ export function createRunState(course = 1) {
     camera: { x: 0, y: 0 },
     trail: [],
     trailClock: 0,
+    sprintClock: 0,
+    cues: [],
+    sparks: [],
+    streak: [],
+    streakClock: 0,
+    baton: newBaton(),
+    relay: newRelay(),
     player: newPlayer(),
   };
   placeOnPad(s, 0);
+  seatBaton(s);
   snapCamera(s);
   return s;
 }
@@ -234,6 +257,7 @@ export const springUnder = (s) => {
 };
 
 function loseLife(s, cause) {
+  dropBaton(s);
   s.lives -= 1;
   s.cause = cause;
   s.event = cause;
@@ -248,6 +272,7 @@ function loseLife(s, cause) {
 }
 
 function finishCourse(s) {
+  finishRelay(s);
   s.score += COURSE_SCORE + Math.floor(s.energy) * 2;
   s.courseTimes.push(Math.round(s.courseClock * 100) / 100);
   s.courseClock = 0;
@@ -261,7 +286,11 @@ function finishCourse(s) {
   s.energy = MAX_ENERGY;
   s.padsSeen = [0];
   s.banner = 2.5;
+  s.baton = newBaton();
+  s.sparks = [];
+  s.streak = [];
   placeOnPad(s, 0);
+  seatBaton(s);
   snapCamera(s);
 }
 
@@ -281,7 +310,11 @@ function applyJumpOrKick(s, wall) {
     return;
   }
   const canKick =
-    wall && !wall.slick && p.kickCooldown <= 0 && s.energy > KICK_COST && p.kickFace !== wall.face;
+    wall &&
+    !wall.slick &&
+    p.kickCooldown <= 0 &&
+    available(s) > KICK_COST &&
+    p.kickFace !== wall.face;
   if (!canKick) return;
   p.vx = -wall.side * KICK_PUSH;
   p.vy = Math.max(-KICK_MAX_RISE, p.vy - KICK_LIFT);
@@ -292,7 +325,7 @@ function applyJumpOrKick(s, wall) {
   p.runLock = RUN_LOCK;
   p.running = false;
   p.jumpBuffer = 0;
-  s.energy -= KICK_COST;
+  spend(s, KICK_COST);
   s.spent.kick += KICK_COST;
   s.kicks += 1;
   s.event = 'kick';
@@ -300,9 +333,10 @@ function applyJumpOrKick(s, wall) {
 
 function updateWallRun(s, wall, cmd, h) {
   const p = s.player,
-    want = cmd.run && wall?.chalk && p.runLock <= 0 && s.energy > 0 && cmd.axis !== -wall.side;
+    want = cmd.run && wall?.chalk && p.runLock <= 0 && available(s) > 0 && cmd.axis !== -wall.side;
   if (!want) {
     p.running = false;
+    s.sprintClock = 0;
     return;
   }
   if (!p.running) {
@@ -320,9 +354,14 @@ function updateWallRun(s, wall, cmd, h) {
   p.wall = wall.side;
   p.facing = wall.side;
   const powered = p.momentum > MOMENTUM_FLOOR,
-    drain = Math.min(s.energy, (powered ? RUN_DRAIN : CLING_DRAIN) * h);
-  s.energy -= drain;
+    drain = Math.min(available(s), (powered ? RUN_DRAIN : CLING_DRAIN) * h);
+  spend(s, drain);
   s.spent.run += drain;
+  if (!powered) return;
+  s.sprintClock += h;
+  if (s.sprintClock < SPRINT_TICK) return;
+  s.sprintClock = 0;
+  cue(s, 'sprint');
 }
 
 function integrate(s, h, cmd) {
@@ -398,6 +437,7 @@ function tick(s, h, input) {
   if (p.running && p.ground) p.ground = false;
   p.wall = wall ? wall.side : 0;
   integrate(s, h, cmd);
+  carryBaton(s, solids[supportIndex(p, solids)]);
 
   const pad = padUnder(s);
   if (pad) {
@@ -410,7 +450,8 @@ function tick(s, h, input) {
       s.event = 'pad';
     }
     s.checkpoint = pad.id;
-  } else if (s.energy <= 0) {
+    reachPad(s, pad);
+  } else if (available(s) <= 0) {
     loseLife(s, 'energy');
     return;
   }
@@ -423,6 +464,7 @@ function tick(s, h, input) {
     loseLife(s, 'fall');
     return;
   }
+  tickBaton(s, h);
 }
 
 function updateFocus(s) {
@@ -455,6 +497,7 @@ function decorate(s, h) {
   }
   s.trail.forEach((t) => (t.life -= h * 0.4));
   s.trail = s.trail.filter((t) => t.life > 0);
+  decorateBaton(s, h);
 }
 
 export function stepRun(s, dt, input) {
@@ -465,6 +508,7 @@ export function stepRun(s, dt, input) {
   };
   if (input.pressed('Space')) s.player.jumpBuffer = JUMP_BUFFER;
   s.event = '';
+  s.cues = [];
   const frame = Math.min(dt, MAX_FRAME),
     n = Math.max(1, Math.ceil(frame / STEP - 1e-9)),
     h = frame / n;

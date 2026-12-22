@@ -40,16 +40,22 @@ export function menuTarget(input, cursor, unlocked) {
 }
 
 export function drawSelect(ctx, env, menu) {
-  background(ctx, '#0d1624');
-  text(ctx, env.t('CHOOSE A COURSE', '选择赛道'), 240, 8, '#97d5ed', 14, 'center');
+  background(ctx, '#0c0618');
+  ctx.fillStyle = '#16122a';
+  for (let k = 0; k < 480; k += 4) ctx.fillRect(k, 0, 1, 320);
+  ctx.fillStyle = '#ff3d8a';
+  ctx.fillRect(0, 24, 480, 1);
+  ctx.fillStyle = '#e9ff4a';
+  for (let k = 0; k < 480; k += 16) ctx.fillRect(k, 0, 8, 2);
+  text(ctx, env.t('CHOOSE A COURSE', '选择赛道'), 240, 8, '#f3ecff', 14, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) {
     const q = menuCell(n),
       locked = n > menu.unlocked,
       chosen = n === menu.cursor;
-    ctx.fillStyle = locked ? '#1a2538' : chosen ? '#3d6f8c' : '#27455f';
+    ctx.fillStyle = locked ? '#181329' : chosen ? '#5a1f6a' : '#2c2145';
     ctx.fillRect(q.x, q.y, q.w, q.h);
     if (chosen) {
-      ctx.strokeStyle = '#ffdc83';
+      ctx.strokeStyle = '#e9ff4a';
       ctx.lineWidth = 2;
       ctx.strokeRect(q.x + 1, q.y + 1, q.w - 2, q.h - 2);
     }
@@ -58,8 +64,8 @@ export function drawSelect(ctx, env, menu) {
       : n < menu.unlocked
         ? env.t('CLEARED', '已通关')
         : env.t('NEXT', '下一关');
-    text(ctx, String(n), q.x + q.w / 2, q.y + 4, locked ? '#6d7f96' : '#f0f6e5', 14, 'center');
-    text(ctx, label, q.x + q.w / 2, q.y + 23, locked ? '#6d7f96' : '#9fe8ea', 10, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 4, locked ? '#6a6480' : '#fff6d8', 14, 'center');
+    text(ctx, label, q.x + q.w / 2, q.y + 23, locked ? '#6a6480' : '#ff9ac4', 10, 'center');
   }
   const course = COURSES[menu.cursor - 1],
     top = menuCell(LEVEL_COUNT).y + CELL.h + 14;
@@ -68,17 +74,17 @@ export function drawSelect(ctx, env, menu) {
     `${menu.cursor}. ${env.t(course.name.en, course.name.zh)}`,
     240,
     top,
-    '#aee1e5',
+    '#ffd23d',
     14,
     'center',
   );
-  text(ctx, env.t(course.tip.en, course.tip.zh), 240, top + 20, '#c9d8e6', 12, 'center');
+  text(ctx, env.t(course.tip.en, course.tip.zh), 240, top + 20, '#f3ecff', 12, 'center');
   text(
     ctx,
     env.t('ARROWS MOVE · SPACE / TAP STARTS', '方向键移动 · 空格 / 点击开始'),
     240,
     300,
-    '#e7dcb6',
+    '#b9aedb',
     11,
     'center',
   );
