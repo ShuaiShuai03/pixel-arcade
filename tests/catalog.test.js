@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { catalog, featured, loadGame } from '../src/catalog.js';
 import { harness, input, mockContext, seeded } from './harness.js';
+import { SHARED_SOUNDS, voiceProblems, voiceSignature, voiceSounds } from '../src/shared/audio.js';
 
 function finiteTree(value, path = 'state') {
   if (typeof value === 'number') assert.ok(Number.isFinite(value), `${path} must be finite`);
@@ -47,6 +48,38 @@ test('release contains forty-nine unique loadable games with bilingual instructi
       );
       assert.ok(!['KeyR', 'KeyP', 'Escape'].includes(control.code));
       assert.ok(control.label.en && control.label.zh);
+    }
+  }
+});
+test('declared voices and signature mechanics are well formed and unique across the shelf', async () => {
+  const voices = new Map(),
+    timbres = new Map(),
+    names = new Map();
+  for (const entry of catalog) {
+    const { meta } = await loadGame(entry.id);
+    if (meta.audio) {
+      assert.deepEqual(voiceProblems(meta.audio), [], `${entry.id}: voice is valid`);
+      assert.ok(
+        Object.keys(meta.audio.cues || {}).some((name) => !Object.hasOwn(SHARED_SOUNDS, name)),
+        `${entry.id}: voice adds a cue of its own`,
+      );
+      const signature = voiceSignature(meta.audio),
+        timbre = `${meta.audio.wave ?? 'square'}@${meta.audio.pitch ?? 1}`;
+      assert.ok(!voices.has(signature), `${entry.id}: voice repeats ${voices.get(signature)}`);
+      assert.ok(!timbres.has(timbre), `${entry.id}: timbre repeats ${timbres.get(timbre)}`);
+      voices.set(signature, entry.id);
+      timbres.set(timbre, entry.id);
+    }
+    if (meta.signature) {
+      for (const pair of [meta.signature.name, meta.signature.description]) {
+        assert.ok(pair?.en?.trim(), `${entry.id}: signature has English copy`);
+        assert.ok(pair?.zh?.trim(), `${entry.id}: signature has Chinese copy`);
+        assert.notEqual(pair.en, pair.zh);
+      }
+      for (const name of [meta.signature.name.en.toLowerCase(), meta.signature.name.zh]) {
+        assert.ok(!names.has(name), `${entry.id}: signature name repeats ${names.get(name)}`);
+        names.set(name, entry.id);
+      }
     }
   }
 });
@@ -97,6 +130,9 @@ for (const entry of catalog)
             g.draw(ctx);
           }
         }
+        const known = voiceSounds(module.meta.audio);
+        for (const name of new Set(h.sounds))
+          assert.ok(known.includes(name), `${entry.id}: sound ${name} is shared or declared`);
         const state = g.getState();
         assert.ok(['playing', 'won', 'lost'].includes(state.phase));
         assert.ok(state.score >= 0);

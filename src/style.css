@@ -728,6 +728,21 @@ h3 {
   line-height: 1.8;
   margin: 0 0 25px;
 }
+.game-signature {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding-left: 10px;
+  border-left: 2px solid var(--accent);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.game-signature strong {
+  color: var(--accent);
+  font: 10px/1.6 var(--mono);
+  letter-spacing: 0.08em;
+}
 .key-guide {
   display: flex;
   flex-direction: column;

@@ -262,7 +262,15 @@ function renderDetails() {
   $('play-title').textContent = localized(meta.name);
   document.title = `${localized(meta.name)} — Pixel Arcade`;
   $('play-category').textContent = text(meta.genre);
-  $('game-description').textContent = localized(meta.description);
+  $('game-description').replaceChildren(localized(meta.description));
+  if (meta.signature) {
+    const signature = make('span', 'game-signature');
+    signature.append(
+      make('strong', null, `${text('signature')} · ${localized(meta.signature.name)}`),
+      make('span', null, localized(meta.signature.description)),
+    );
+    $('game-description').append(signature);
+  }
   $('key-guide').replaceChildren();
   for (const key of meta.keys) {
     const row = make('div');
@@ -356,7 +364,7 @@ function newInstance(module) {
     mode,
     random: Math.random,
     t: translator.t,
-    sound: (name) => audio.play(name),
+    sound: (name) => audio.play(name, module.meta.audio),
     end: (result) => endRun({ ...result, message: translator.capture(result.message) }),
     // Level-based games: highest unlocked level (1-based) and a way to raise it.
     progress: {
@@ -453,7 +461,7 @@ function endRun(result) {
   input.clear();
   preferences = recordResult(preferences, current.meta.id, current.result.score);
   persist();
-  audio.play(result.won ? 'win' : 'lose');
+  audio.play(result.won ? 'win' : 'lose', current.meta.audio);
   showOverlay();
   updateHUD();
   $('start-button').focus({ preventScroll: true });

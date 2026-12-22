@@ -55,6 +55,7 @@ export const copy = {
   duo: ['Two players', '双人游戏'],
   soundOn: ['Sound on', '音效开启'],
   soundOff: ['Sound off', '音效关闭'],
+  signature: ['SIGNATURE MOVE', '招牌玩法'],
   ready: ['READY WHEN YOU ARE', '准备好就开始'],
   start: ['Start game ↗', '开始游戏 ↗'],
   resume: ['Resume game ↗', '继续游戏 ↗'],
