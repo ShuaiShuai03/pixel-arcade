@@ -937,3 +937,58 @@ test('the scope, the plate prompts and the shards draw in English and Chinese', 
     createGame(menu.env).draw(mockContext());
   }
 });
+
+function raiseAfterShots(hz, since, raised, returned) {
+  const lead = open(RAIN_LEVEL),
+    catcher = makeCatcher(2, (view) => view.time >= since),
+    keys = [];
+  for (let s = lead.g.getState(); !(s.barrier > 0 && s.barrierCharge >= 2);) {
+    assert.ok(keys.length < 30 * hz && s.phase === 'playing', `${hz} Hz: two rounds are caught`);
+    keys.push(catcher(s));
+    s = step(lead.g, keys.at(-1).held, keys.at(-1).pressed, hz);
+  }
+  const raise = keys.findIndex((frame) => frame.pressed.length);
+  for (let early = 1; early <= 48; early++) {
+    const { g, h } = open(RAIN_LEVEL),
+      tag = `${hz} Hz, volley after ${since} s, firing from ${early} frames before the raise`;
+    for (let f = 0; f < raise; f++)
+      g.update(1 / hz, input(f >= raise - early ? [...keys[f].held, 'Space'] : keys[f].held));
+    const before = g.getState(),
+      newest = before.shots.reduce((a, p) => (a && a.id > p.id ? a : p), null);
+    assert.ok(before.shotsFired >= 1, tag);
+    if (!newest || coverBlocks(before, newest.x)) continue;
+    const age = Math.round((270 - newest.y) / (390 / 240)),
+      up = step(g, [...keys[raise].held, 'Space'], keys[raise].pressed, hz);
+    assert.equal(up.plateLog.raises, 1, tag);
+    assert.equal(up.barrierHp, 3, `${tag}: the plate keeps all three hits`);
+    assert.equal(up.shotsFired, before.shotsFired);
+    assert.ok(
+      up.shots.some((p) => p.id === newest.id && p.y < newest.y),
+      `${tag}: the shot flies on`,
+    );
+    raised.add(age);
+    for (let f = raise + 1; f < keys.length; f++)
+      g.update(1 / hz, input(keys[f].held, keys[f].pressed));
+    const charged = g.getState(),
+      caught = 3 - charged.barrierHp;
+    assert.equal(charged.plateLog.breaks, 0, tag);
+    assert.equal(charged.barrierCharge, caught, `${tag}: only caught rounds cost the plate`);
+    if (charged.intercepts > caught) continue;
+    assert.equal(charged.barrierCharge, 2, `${tag}: both rounds charge the plate`);
+    const after = step(g, [], ['ShiftLeft'], hz);
+    assert.equal(after.volley.length, 5, `${tag}: the full return still fires`);
+    assert.equal(h.sounds.at(-1), 'salvo');
+    returned.add(age);
+  }
+}
+test('a shot fired just before the plate rises flies on and never costs the plate a hit', () => {
+  for (const hz of HZS) {
+    const raised = new Set(),
+      returned = new Set();
+    for (const since of [0, 7, 9]) raiseAfterShots(hz, since, raised, returned);
+    for (let age = 1; age <= 12; age++) {
+      assert.ok(raised.has(age), `${hz} Hz: the plate rose ${age} substeps after a shot`);
+      assert.ok(returned.has(age), `${hz} Hz: a full return ${age} substeps after a shot`);
+    }
+  }
+});

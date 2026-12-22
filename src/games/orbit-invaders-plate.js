@@ -75,13 +75,13 @@ export function lapsePlate(s) {
   s.barrierCharge = 0;
   s.plateLog.lapses++;
 }
-export function strikePlate(s, damage, caught) {
+export function strikePlate(s, damage) {
   if (damage <= 0) return;
   if (s.barrierHp <= 0) {
     s.barrierCharge = 0;
     s.plateLog.breaks++;
-  } else if (caught > 0 && s.barrier > 0) {
-    s.barrierCharge = Math.min(MAX_RETURN_CHARGE, s.barrierCharge + caught);
+  } else if (s.barrier > 0) {
+    s.barrierCharge = Math.min(MAX_RETURN_CHARGE, s.barrierCharge + damage);
     s.plateLog.catches++;
   }
 }

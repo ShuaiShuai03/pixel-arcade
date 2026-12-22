@@ -103,7 +103,7 @@ export function projectilePhase(s, dt) {
             for (const block of b.blocks)
               if (block.hp > 0)
                 add(hitTime(p, block, travel), { kind: 'cover', p, target: block, bunker: b });
-        if (!p.shard && s.barrierWidth > 0 && s.barrierHp > 0) {
+        if (hostile && s.barrierWidth > 0 && s.barrierHp > 0) {
           const guard = plate(s);
           guard.x -= s.ship.motionVx * (dt - clock);
           add(hitTime(p, guard, travel), { kind: 'guard', p });
@@ -188,7 +188,6 @@ export function projectilePhase(s, dt) {
       bonusDamage = new Map();
     let shipHit = false,
       guardDamage = 0,
-      guardCaught = 0,
       breach = false;
     const used = new Set();
     // A projectile has one contact at a simultaneous timestamp; solids take precedence.
@@ -235,11 +234,8 @@ export function projectilePhase(s, dt) {
       } else if (event.kind === 'guard') {
         guardDamage += p.damage;
         used.add(p);
-        if (s.bullets.includes(p)) {
-          s.intercepts++;
-          s.score += 10;
-          guardCaught += p.damage;
-        }
+        s.intercepts++;
+        s.score += 10;
         sparks(s, p.x, p.y, '#c9ffd6');
       } else if (event.kind === 'ship') {
         shipHit = true;
@@ -289,7 +285,7 @@ export function projectilePhase(s, dt) {
       if (e.hp <= 0 && damage.player) s.score += ROLES[e.role]?.score ?? ROLES.scout.score;
     }
     s.barrierHp = Math.max(0, s.barrierHp - guardDamage);
-    strikePlate(s, guardDamage, guardCaught);
+    strikePlate(s, guardDamage);
     if (s.barrierHp === 0 && s.barrier > 0) {
       s.barrier = 0;
       s.barrierWidth = 0;
