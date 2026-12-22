@@ -591,8 +591,15 @@ test('duel touch controls give each player all four moves and a bomb, and nothin
   assert.equal(new Set(codes).size, codes.length);
   const left = meta.multiplayerTouchControls.filter((c) => c.side === 'left').map((c) => c.code);
   const right = meta.multiplayerTouchControls.filter((c) => c.side === 'right').map((c) => c.code);
-  assert.deepEqual(left.sort(), ['KeyA', 'KeyD', 'KeyS', 'KeyW', 'Space']);
-  assert.deepEqual(right.sort(), ['ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'Enter']);
+  assert.deepEqual(left.sort(), ['KeyA', 'KeyD', 'KeyE', 'KeyS', 'KeyW', 'Space']);
+  assert.deepEqual(right.sort(), [
+    'ArrowDown',
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'Enter',
+    'Period',
+  ]);
   const g = createGame(harness({ mode: 2 }).env);
   g.update(1 / 60, input(['KeyD', 'ArrowLeft'], ['Space', 'Enter']));
   const s = g.getState();

@@ -21,6 +21,8 @@ export const FUSE = 2.4,
   BARREL_RANGE = 2,
   PLAYER_SPEED = 0.15,
   RADIUS = 0.27;
+export const CAN_USES = 3,
+  SOAK_RATIO = WET_FUSE / FUSE;
 
 // Board cell codes.
 export const FLOOR = 0,

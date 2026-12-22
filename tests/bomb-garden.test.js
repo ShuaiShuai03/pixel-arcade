@@ -342,13 +342,13 @@ test('bomb: the description says what clears a garden and how many there are; ke
     assert.ok(meta.description.en.includes(word), word);
   assert.ok(meta.description.zh.includes('进度自动保存') && meta.description.zh.includes('堆肥桶'));
   const solo = meta.touchControls.map((c) => c.code).sort();
-  assert.deepEqual(solo, ['KeyA', 'KeyD', 'KeyS', 'KeyW', 'Space']);
+  assert.deepEqual(solo, ['KeyA', 'KeyD', 'KeyE', 'KeyS', 'KeyW', 'Space']);
   assert.ok(
     meta.touchControls.every(
       (c) => (c.side === 'left' || c.side === 'right') && c.label.en && c.label.zh,
     ),
   );
-  assert.equal(meta.multiplayerTouchControls.length, 10);
+  assert.equal(meta.multiplayerTouchControls.length, 12);
   assert.ok(meta.keys.every((k) => k.label.en && k.label.zh && k.keys.en && k.keys.zh));
   assert.ok(meta.keys.some((k) => /select/i.test(k.label.en) && k.keys.zh.includes('空格')));
   assert.equal(meta.id, 'bomb-garden');
@@ -878,7 +878,7 @@ test('bomb: duel supplies complete independent touch controls', () => {
   assert(meta.touchControls.every((c) => c.side));
   assert(meta.multiplayerTouchControls.some((c) => c.code === 'Space' && c.side === 'left'));
   assert(meta.multiplayerTouchControls.some((c) => c.code === 'Enter' && c.side === 'right'));
-  assert.equal(meta.multiplayerTouchControls.length, 10);
+  assert.equal(meta.multiplayerTouchControls.length, 12);
 });
 
 function walkTo(game, index, tx, ty, hz = 120) {

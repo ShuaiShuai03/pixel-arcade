@@ -1,4 +1,5 @@
 import { drawGame, drawMenu } from './bomb-garden-draw.js';
+import { createFx } from './bomb-garden-fx.js';
 import { GARDENS, GARDEN_COUNT, DUEL_ARENA, ROLES } from './bomb-garden-gardens.js';
 import {
   CELL,
@@ -14,6 +15,8 @@ import {
   BARREL_RANGE,
   PLAYER_SPEED,
   RADIUS,
+  CAN_USES,
+  SOAK_RATIO,
   FLOOR,
   WALL,
   CRATE,
@@ -38,12 +41,62 @@ export const meta = {
     en: `Defeat every rival to clear a garden, then work through all ${GARDEN_COUNT} gardens. Bombs burst four ways; walls, crates and barrels stop jets, wet soil slows fuses and compost barrels chain. Pick any unlocked garden, progress is saved. Or duel a friend!`,
     zh: `击败所有对手即可清空一座花园，共${GARDEN_COUNT}座。炸弹向四个方向喷焰，墙壁、木箱和堆肥桶会挡住喷焰，湿地引信更慢，堆肥桶会连爆。可从已解锁的花园继续，进度自动保存；也可与好友对战！`,
   },
+  signature: {
+    name: { en: 'Watering can', zh: '浇水壶' },
+    description: {
+      en: 'Press E to soak the cell you stand on, three times a garden: bombs there burn 3 s, not 2.4, and the soil stays wet.',
+      zh: '按 E 浇湿脚下的格子，每座花园三次：那里的炸弹要烧3秒而不是2.4秒，而且这块地会一直湿着。',
+    },
+  },
+  audio: {
+    wave: 'triangle',
+    pitch: 0.9,
+    cues: {
+      plip: [
+        [1250, 620, 0.05, 'sine'],
+        [1500, 760, 0.06, 'sine', 0.09],
+        [1050, 1400, 0.05, 'sine', 0.19],
+      ],
+      dry: [
+        [210, 150, 0.035, 'square'],
+        [170, 120, 0.03, 'square', 0.06],
+      ],
+      sizzle: [
+        [3200, 2100, 0.1, 'sawtooth'],
+        [2600, 1500, 0.1, 'sawtooth', 0.07],
+        [190, 60, 0.16, 'triangle', 0.14],
+        [640, 300, 0.05, 'square', 0.2],
+        [480, 220, 0.05, 'square', 0.27],
+      ],
+      crate: [
+        [420, 180, 0.04, 'square'],
+        [900, 500, 0.05, 'triangle', 0.04],
+        [700, 380, 0.05, 'triangle', 0.1],
+      ],
+      hit: [
+        [230, 60, 0.14, 'triangle'],
+        [720, 340, 0.045, 'square', 0.04],
+        [560, 250, 0.045, 'square', 0.1],
+        [840, 400, 0.04, 'square', 0.16],
+      ],
+      shoot: [
+        [260, 130, 0.06, 'triangle'],
+        [520, 420, 0.03, 'sine', 0.05],
+      ],
+      coin: [
+        [660, 990, 0.07, 'sine'],
+        [880, 1320, 0.07, 'sine', 0.07],
+        [1320, 1760, 0.1, 'sine', 0.14],
+      ],
+    },
+  },
   touchControls: [
     { code: 'KeyA', side: 'left', label: { en: 'Left', zh: '左' } },
     { code: 'KeyD', side: 'left', label: { en: 'Right', zh: '右' } },
     { code: 'KeyW', side: 'left', label: { en: 'Up', zh: '上' } },
     { code: 'KeyS', side: 'left', label: { en: 'Down', zh: '下' } },
     { code: 'Space', side: 'right', label: { en: 'Bomb', zh: '炸弹' } },
+    { code: 'KeyE', side: 'right', label: { en: 'Water', zh: '浇水' } },
   ],
   multiplayerTouchControls: [
     { code: 'KeyW', side: 'left', label: { en: 'P1 Up', zh: '1 上' } },
@@ -51,11 +104,13 @@ export const meta = {
     { code: 'KeyS', side: 'left', label: { en: 'P1 Down', zh: '1 下' } },
     { code: 'KeyD', side: 'left', label: { en: 'P1 Right', zh: '1 右' } },
     { code: 'Space', side: 'left', label: { en: 'P1 Bomb', zh: '1 炸弹' } },
+    { code: 'KeyE', side: 'left', label: { en: 'P1 Water', zh: '1 浇水' } },
     { code: 'ArrowUp', side: 'right', label: { en: 'P2 Up', zh: '2 上' } },
     { code: 'ArrowLeft', side: 'right', label: { en: 'P2 Left', zh: '2 左' } },
     { code: 'ArrowDown', side: 'right', label: { en: 'P2 Down', zh: '2 下' } },
     { code: 'ArrowRight', side: 'right', label: { en: 'P2 Right', zh: '2 右' } },
     { code: 'Enter', side: 'right', label: { en: 'P2 Bomb', zh: '2 炸弹' } },
+    { code: 'Period', side: 'right', label: { en: 'P2 Water', zh: '2 浇水' } },
   ],
   keys: [
     {
@@ -68,6 +123,13 @@ export const meta = {
     {
       label: { en: 'P2 move / bomb (duel)', zh: '玩家2 移动 / 炸弹（对战）' },
       keys: { en: 'Arrows / Enter or /', zh: '方向键 / 回车或 /' },
+    },
+    {
+      label: { en: 'Watering can', zh: '浇水壶' },
+      keys: {
+        en: 'E or K (duel: P1 E or K, P2 period)',
+        zh: 'E 或 K（对战：玩家1 E 或 K，玩家2 句号键）',
+      },
     },
     {
       label: { en: 'Garden select', zh: '选择花园' },
@@ -83,7 +145,10 @@ const MAX_HEARTS = 3,
   BASE_KIT = { range: 2, capacity: 1 },
   MENU_NOTE_TIME = 2,
   MAX_RANGE = 4,
-  MAX_CAPACITY = 3;
+  MAX_CAPACITY = 3,
+  CAN_PROMPT_TIME = 4,
+  CAN_NOTE_TIME = 1.4,
+  CRATE_SOUND_GAP = 0.1;
 
 /** The highest garden the host says is open; any trouble with the store means garden 1. */
 function readUnlocked(progress) {
@@ -120,8 +185,14 @@ export function createGame(env) {
     pickups = [],
     particles = [],
     wet = new Set(),
+    soaked = new Map(),
     drops = new Map(),
-    banner = 0;
+    banner = 0,
+    canTaught = false,
+    canPrompt = null,
+    canNote = null,
+    crateSoundAt = -1;
+  const fx = createFx();
   const all = () => [...players, ...enemies];
 
   function saveUnlocked(n) {
@@ -169,10 +240,15 @@ export function createGame(env) {
     banner = duel ? DUEL_TIME_BANNER : SOLO_TIME_BANNER;
     board = garden.board.map((row) => [...row]);
     wet = new Set(garden.wet);
+    soaked = new Map();
+    canPrompt = null;
+    canNote = null;
+    fx.clear();
     drops = new Map(garden.drops);
     players = [actor(...garden.start, 0)];
     if (duel) players.push(actor(...garden.start2, 1));
     else Object.assign(players[0], stageUpgrades);
+    for (const p of players) Object.assign(p, { water: CAN_USES, pendingWater: false });
     enemies = garden.foes.map(([x, y, role], i) => actor(x, y, i + 2, role, garden.pace));
   }
   newGarden();
@@ -211,7 +287,9 @@ export function createGame(env) {
       bombs.filter((b) => b.owner === a.id && !b.barrel).length >= a.capacity
     )
       return false;
-    const fuse = wet.has(key(a.x, a.y)) ? WET_FUSE : FUSE;
+    const dry = !wet.has(key(a.x, a.y)),
+      fuse = dry ? FUSE : WET_FUSE;
+    if (!a.ai && dry && !canTaught && a.water > 0) canPrompt = { id: a.id, left: CAN_PROMPT_TIME };
     bombs.push({
       id: nextId++,
       x: a.x,
@@ -227,6 +305,29 @@ export function createGame(env) {
     env.sound('shoot');
     return true;
   }
+  function soak(a) {
+    if (!a.alive || a.moving) return false;
+    const k = key(a.x, a.y),
+      refusal = wet.has(k) ? 'wet' : a.water <= 0 ? 'empty' : null;
+    if (refusal) {
+      canNote = { id: a.id, kind: refusal, left: CAN_NOTE_TIME };
+      fx.tap(a.x, a.y);
+      env.sound('dry');
+      return false;
+    }
+    a.water--;
+    wet.add(k);
+    soaked.set(k, elapsed);
+    for (const b of bombs)
+      if (b.x === a.x && b.y === a.y && b.at > elapsed)
+        b.at = elapsed + (b.at - elapsed) * SOAK_RATIO;
+    canTaught = true;
+    canPrompt = null;
+    canNote = null;
+    fx.splash(a.x, a.y);
+    env.sound('plip');
+    return true;
+  }
   function activeAt(x, y) {
     return flames.some((f) => f.until > elapsed + 1e-9 && f.x === x && f.y === y);
   }
@@ -237,7 +338,7 @@ export function createGame(env) {
       existing.until = Math.max(existing.until, elapsed + ACTIVE);
       existing.emberUntil = Math.max(existing.emberUntil, elapsed + ACTIVE + EMBER);
       existing.owners = [...new Set([...existing.owners, ...owners])];
-    } else
+    } else {
       flames.push({
         x,
         y,
@@ -245,6 +346,8 @@ export function createGame(env) {
         emberUntil: elapsed + ACTIVE + EMBER,
         owners: [...owners],
       });
+      fx.petals(x, y);
+    }
   }
   function breakCrate(x, y, owners) {
     board[y][x] = FLOOR;
@@ -260,6 +363,7 @@ export function createGame(env) {
         vy: -env.random() * 70,
         life: 0.45,
       });
+    fx.leaves(x, y);
   }
   // Process a whole event timestamp against one terrain snapshot. Later fronts see opened cover.
   function processEvents() {
@@ -311,11 +415,19 @@ export function createGame(env) {
           });
       }
       bombs = bombs.filter((b) => !roots.has(b.id));
-      if (exploding.length) env.sound('hit');
+      if (exploding.length) {
+        const damp = exploding.filter((b) => !b.barrel && wet.has(key(b.x, b.y)));
+        for (const b of damp) fx.steam(b.x, b.y);
+        fx.blast(exploding.some((b) => b.barrel) ? 0.24 : 0.16);
+        env.sound(damp.length ? 'sizzle' : 'hit');
+      }
+      let cratesBroken = 0;
       for (const { x, y, owners } of hits.values()) {
         burnCell(x, y, owners);
-        if (terrain[y][x] === CRATE) breakCrate(x, y, owners);
-        else if (
+        if (terrain[y][x] === CRATE) {
+          breakCrate(x, y, owners);
+          cratesBroken++;
+        } else if (
           terrain[y][x] === BARREL &&
           !bombs.some((b) => b.x === x && b.y === y) &&
           !exploding.some((b) => b.x === x && b.y === y)
@@ -332,6 +444,10 @@ export function createGame(env) {
             barrel: true,
           });
         }
+      }
+      if (cratesBroken && next - crateSoundAt >= CRATE_SOUND_GAP) {
+        crateSoundAt = next;
+        env.sound('crate');
       }
     }
   }
@@ -510,10 +626,12 @@ export function createGame(env) {
         Number(input.held('KeyS', ...alt('ArrowDown'))) -
         Number(input.held('KeyW', ...alt('ArrowUp')));
       if (input.pressed('Space', 'KeyJ')) a.pendingBomb = true;
+      if (input.pressed('KeyE', 'KeyK')) a.pendingWater = true;
     } else {
       dx = Number(input.held('ArrowRight')) - Number(input.held('ArrowLeft'));
       dy = Number(input.held('ArrowDown')) - Number(input.held('ArrowUp'));
       if (input.pressed('Enter', 'Slash')) a.pendingBomb = true;
+      if (input.pressed('Period')) a.pendingWater = true;
     }
     if (!duel && input.pointer.clicked) {
       const vx = input.pointer.x - (OX + a.px * CELL + 15),
@@ -521,6 +639,10 @@ export function createGame(env) {
       if (Math.hypot(vx, vy) < 14) a.pendingBomb = true;
       else if (Math.abs(vx) > Math.abs(vy)) dx = Math.sign(vx);
       else dy = Math.sign(vy);
+    }
+    if (a.pendingWater && !a.moving) {
+      soak(a);
+      a.pendingWater = false;
     }
     if (a.pendingBomb && !a.moving) {
       plant(a);
@@ -554,6 +676,9 @@ export function createGame(env) {
       p.vy += 200 * dt;
     }
     particles = particles.filter((p) => p.life > 0).slice(-100);
+    fx.step(dt);
+    if (canPrompt && (canPrompt.left -= dt) <= 0) canPrompt = null;
+    if (canNote && (canNote.left -= dt) <= 0) canNote = null;
     if (respawn > 0) {
       respawn = Math.max(0, respawn - dt);
       if (respawn === 0) newGarden();
@@ -597,6 +722,10 @@ export function createGame(env) {
           if (a.ai) {
             a.stamina--;
             if (a.stamina <= 0) a.restUntil = elapsed + ROLES[a.role].rest;
+          }
+          if (a.pendingWater) {
+            soak(a);
+            a.pendingWater = false;
           }
           if (a.pendingBomb) {
             plant(a);
@@ -694,6 +823,12 @@ export function createGame(env) {
         respawn,
         board,
         wet,
+        soaked,
+        canMax: CAN_USES,
+        canTaught,
+        canPrompt,
+        canNote,
+        fx: fx.view(),
         drops,
         players,
         enemies,
@@ -727,6 +862,14 @@ export function createGame(env) {
         rivalsLeft: rivalsLeft(),
         danger: [...dangerSet()].map((k) => k.split(',').map(Number)),
         wetCells: [...wet].map((k) => k.split(',').map(Number)),
+        soakedCells: [...soaked.keys()].map((k) => k.split(',').map(Number)),
+        can: {
+          max: CAN_USES,
+          uses: players.map((p) => p.water),
+          taught: canTaught,
+          prompt: canPrompt ? canPrompt.left : 0,
+          refused: canNote ? canNote.kind : null,
+        },
         board: board.map((row) => [...row]),
         players: players.map((p) => structuredClone(p)),
         enemies: enemies.map((p) => structuredClone(p)),
