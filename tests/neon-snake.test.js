@@ -668,3 +668,42 @@ test('Snake progress from the 20-level release opens on level 20 and continues t
   assert.equal(s.level, 21);
   assert.ok(s.portals.length >= 1);
 });
+
+test('Snake a husk blocks fruit, both ends of a portal jump and no gate, and wears off by moves', () => {
+  const bed = LEVELS[0].beds[0][0],
+    grow = field();
+  grow.husk = { cells: [{ ...bed }], left: 3 };
+  const food = spawnFood(grow, seeded(1));
+  assert.ok(food && adjacent(food, bed), 'the fruit moves beside its covered bed');
+  for (const end of ['a', 'b']) {
+    const s = field(21),
+      pad = s.portals[0];
+    s.snake = [
+      { x: pad.a.x - 1, y: pad.a.y },
+      { x: pad.a.x - 2, y: pad.a.y },
+    ];
+    s.direction = RIGHT;
+    s.food = { x: 12, y: 6 };
+    s.husk = { cells: [{ ...pad[end] }], left: 1 };
+    stepSnake(s, RIGHT, seeded(1));
+    assert.equal(s.phase, 'lost');
+    assert.deepEqual(s.crash, { ...pad[end], reason: 'husk' });
+    assert.equal(s.warps, 0);
+    assert.equal(s.husk.left, 1);
+  }
+  const gated = field(5),
+    gate = gated.gates[0];
+  gated.stageSteps = 4;
+  gated.husk = { cells: [{ x: gate.x, y: gate.y }], left: 3 };
+  assert.equal(isGateOpen(gated, gate), false);
+  const worn = field();
+  worn.food = { x: 0, y: 0 };
+  worn.husk = { cells: [{ x: 20, y: 12 }], left: 3 };
+  const left = [];
+  for (let n = 0; n < 4; n++) {
+    stepSnake(worn, RIGHT, seeded(1));
+    left.push(worn.husk?.left ?? 0);
+  }
+  assert.deepEqual(left, [2, 1, 0, 0]);
+  assert.deepEqual(worn.puffs, [{ x: 20, y: 12, life: 0.45 }]);
+});

@@ -11,6 +11,8 @@ import {
 } from './neon-snake-rules.js';
 import { statusText } from './neon-snake-text.js';
 import { drawGame } from './neon-snake-hud.js';
+import { MOLT, moltView } from './neon-snake-molt.js';
+import { VOICE } from './neon-snake-voice.js';
 
 export {
   LEVELS,
@@ -30,8 +32,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `Clear ${LEVEL_COUNT} snake gardens, from an open meadow to a gated, tunnelled and portal-linked neon nexus. Each level gives you time to read its tip. Ruin gates swap every few moves and stay open while occupied; underpasses are ordinary connected cells; ringed portal pads send you out of their twin, same heading. Hold Space for Focus; release to recharge. C toggles Calm pace. Cleared levels unlock a level select.`,
-    zh: `通关${LEVEL_COUNT}座贪吃蛇花园，从开阔草地一直到布满闸门、隧道和传送门的霓虹枢纽。每关开始前有时间阅读提示。遗迹闸门每隔数步交替，身体占用时保持打开；地下通道由连续格子组成；带环的传送垫会把你从同色的另一个送出，方向不变。按住空格消耗专注减速，松开恢复；C切换舒缓速度。通关后可在关卡选择中继续。`,
+    en: `Clear ${LEVEL_COUNT} snake gardens, from an open meadow to a gated, tunnelled and portal-linked neon nexus. Each level gives you time to read its tip. Ruin gates swap every few moves and stay open while occupied; underpasses are ordinary connected cells; ringed portal pads send you out of their twin, same heading. Hold Space for Focus; release to recharge. C toggles Calm pace. X molts once a level. Cleared levels unlock a level select.`,
+    zh: `通关${LEVEL_COUNT}座贪吃蛇花园，从开阔草地一直到布满闸门、隧道和传送门的霓虹枢纽。每关开始前有时间阅读提示。遗迹闸门每隔数步交替，身体占用时保持打开；地下通道由连续格子组成；带环的传送垫会把你从同色的另一个送出，方向不变。按住空格消耗专注减速，松开恢复；C切换舒缓速度；X每关可蜕皮一次。通关后可在关卡选择中继续。`,
   },
   keys: [
     {
@@ -44,6 +46,7 @@ export const meta = {
       keys: { en: 'Enter · arrows · tap', zh: '回车 · 方向键 · 点按' },
     },
     { label: { en: 'Calm pace', zh: '舒缓速度' }, keys: 'C' },
+    { label: { en: 'Molt, once a level', zh: '蜕皮，每关一次' }, keys: 'X' },
   ],
   touchControls: [
     { code: 'ArrowUp', side: 'left', label: { en: 'Up', zh: '上' } },
@@ -53,7 +56,16 @@ export const meta = {
     { code: 'Space', side: 'right', label: { en: 'Focus', zh: '专注' } },
     { code: 'Enter', side: 'right', label: { en: 'Next', zh: '下一关' } },
     { code: 'KeyC', side: 'right', label: { en: 'Calm', zh: '舒缓' } },
+    { code: 'KeyX', side: 'right', label: { en: 'Molt', zh: '蜕皮' } },
   ],
+  signature: {
+    name: { en: 'Molt', zh: '蜕皮' },
+    description: {
+      en: `Press X once a level, at length ${MOLT.minLength} or more, to shed your tail third for ${MOLT.cost} points; the husk stays solid for ${MOLT.huskMoves} moves, then fades.`,
+      zh: `每关可按一次X（长度至少为${MOLT.minLength}），花${MOLT.cost}分甩掉尾部三分之一；蜕下的壳会挡路${MOLT.huskMoves}步，然后消散。`,
+    },
+  },
+  audio: VOICE,
 };
 
 export function createGame(env) {
@@ -94,6 +106,7 @@ export function createGame(env) {
       menu: menu
         ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
         : null,
+      molt: moltView(state),
       status: statusText(state, menu),
     }),
   };

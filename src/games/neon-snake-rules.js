@@ -2,6 +2,15 @@
 import { clamp } from '../shared/utils.js';
 import { COLS, ROWS, LEVELS, LEVEL_COUNT } from './neon-snake-levels.js';
 import { endMessage } from './neon-snake-text.js';
+import {
+  huskCells,
+  resetMolt,
+  tryMolt,
+  wearHusk,
+  dropHusk,
+  offerMolt,
+  fadeMolt,
+} from './neon-snake-molt.js';
 
 const same = (a, b) => a.x === b.x && a.y === b.y;
 const cardinal = (d) =>
@@ -11,6 +20,7 @@ const MAX_DT = 1 / 30;
 const POINTER_SWIPE = 15;
 const FOCUS_SLOW = 1.9;
 const CALM_SLOW = 1.35;
+const FOCUS_CUE_REST = 0.3;
 /** A portal pad sends the head out of its twin pad, still heading the same way. */
 export function warp(portals, p) {
   for (const portal of portals ?? []) {
@@ -54,9 +64,14 @@ export function isGateOpen(s, g, offset = 0) {
 export function spawnFood(s, random) {
   const available = (p) =>
     inside(p) &&
-    ![...s.snake, ...s.rocks, ...s.gates, ...s.underpasses, ...portalCells(s)].some((v) =>
-      same(v, p),
-    );
+    ![
+      ...s.snake,
+      ...s.rocks,
+      ...s.gates,
+      ...s.underpasses,
+      ...portalCells(s),
+      ...huskCells(s),
+    ].some((v) => same(v, p));
   const bed = LEVELS[s.level - 1].beds[s.stageFruit] ?? [{ x: 0, y: 0 }];
   const free = bed.filter(available);
   if (free.length)
@@ -93,11 +108,13 @@ function loadLevel(s, level, random) {
   s.brake = 1;
   s.braking = false;
   s.focusLocked = false;
+  s.focusRest = FOCUS_CUE_REST;
   s.progress = 0;
   s.queue = [];
   s.controls = { held: [], pointer: null, pointerDown: false };
   s.crossingFrom = null;
   s.betweenGardens = false;
+  resetMolt(s);
   s.food = spawnFood(s, random);
 }
 
@@ -114,6 +131,8 @@ export function createSnakeState(level = 1, random = () => 0.5) {
     crash: null,
     ended: false,
     celebration: [],
+    molts: 0,
+    moltHinted: false,
   };
   loadLevel(s, clamp(Math.floor(level) || 1, 1, LEVEL_COUNT), random);
   return s;
@@ -159,6 +178,7 @@ function eat(s, head, random) {
   }
   s.score += 200;
   s.food = null;
+  dropHusk(s);
   s.queue = [];
   s.progress = 0;
   s.braking = false;
@@ -175,14 +195,23 @@ export function stepSnake(s, direction, random) {
     head = warp(s.portals, step),
     eating = s.food && same(head, s.food),
     body = eating ? s.snake : s.snake.slice(0, -1),
+    husk = huskCells(s),
     // A pad the body still lies on is solid: the head cannot slip into it and warp away.
     padBlocked = head !== step && s.snake.slice(0, -1).some((p) => same(p, step)),
+    padPlugged = head !== step && husk.some((p) => same(p, step)),
     reason = padBlocked
       ? 'body'
-      : (crashReason(s, head) ?? (body.some((p) => same(p, head)) ? 'body' : null));
+      : padPlugged
+        ? 'husk'
+        : (crashReason(s, head) ??
+          (husk.some((p) => same(p, head))
+            ? 'husk'
+            : body.some((p) => same(p, head))
+              ? 'body'
+              : null));
   if (reason) {
     s.phase = 'lost';
-    s.crash = { ...(padBlocked ? step : head), reason };
+    s.crash = { ...(padBlocked || padPlugged ? step : head), reason };
     return;
   }
   s.steps++;
@@ -193,6 +222,7 @@ export function stepSnake(s, direction, random) {
   }
   s.snake.unshift(head);
   if (!eating) s.snake.pop();
+  wearHusk(s);
   trackCrossing(s, old, head);
   if (eating) eat(s, head, random);
 }
@@ -263,7 +293,8 @@ function terminal(s, env) {
   env.end({ won: s.phase === 'won', score: s.score, message: endMessage(s, env) });
 }
 
-function updateFocus(s, focus) {
+function updateFocus(s, focus, dt, env) {
+  const braking = s.braking;
   if (!focus) {
     s.braking = false;
     s.focusLocked = false;
@@ -272,6 +303,26 @@ function updateFocus(s, focus) {
     s.braking = false;
     s.focusLocked = true;
   }
+  if (s.braking && !braking && s.focusRest >= FOCUS_CUE_REST) env.sound('focus');
+  s.focusRest = s.braking ? 0 : Math.min(FOCUS_CUE_REST, s.focusRest + dt);
+}
+
+function fade(s, seconds) {
+  s.flash = Math.max(0, s.flash - seconds);
+  s.celebration = s.celebration.filter((p) => (p.life -= seconds) > 0);
+  if (s.warpFlash && (s.warpFlash.life -= seconds) <= 0) s.warpFlash = null;
+  fadeMolt(s, seconds);
+}
+
+const gatePhase = (s) => Math.floor(s.stageSteps / s.gatePeriod) % 2;
+
+function stepCue(s, before) {
+  if (s.steps === before.steps) return null;
+  if (s.eaten !== before.eaten) return s.betweenGardens ? 'clear' : 'coin';
+  if (s.warps !== before.warps) return 'warp';
+  if (before.husk && !s.husk) return 'husk';
+  if (s.gates.length && gatePhase(s) !== before.gatePhase) return 'gate';
+  return same(s.direction, before.direction) ? null : 'turn';
 }
 
 /** Advance `left` seconds of motion in whole step events, so every frame rate agrees. */
@@ -289,9 +340,7 @@ function move(s, left, focus, env) {
     s.progress += part * rate;
     s.brake = clamp(s.brake + part * (s.braking ? -0.22 : !focus ? 0.12 : 0), 0, 1);
     s.time += part;
-    s.flash = Math.max(0, s.flash - part);
-    s.celebration = s.celebration.filter((p) => (p.life -= part) > 0);
-    if (s.warpFlash && (s.warpFlash.life -= part) <= 0) s.warpFlash = null;
+    fade(s, part);
     left -= part;
     if (emptyTime <= part + 1e-10) {
       s.brake = 0;
@@ -300,9 +349,17 @@ function move(s, left, focus, env) {
     }
     if (moveTime <= part + 1e-10) {
       s.progress = 0;
-      const eaten = s.eaten;
+      const before = {
+        steps: s.steps,
+        eaten: s.eaten,
+        warps: s.warps,
+        husk: Boolean(s.husk),
+        gatePhase: gatePhase(s),
+        direction: s.direction,
+      };
       stepSnake(s, s.queue.shift(), env.random);
-      if (s.eaten !== eaten) env.sound('coin');
+      const cue = stepCue(s, before);
+      if (cue) env.sound(cue);
       if (s.betweenGardens) {
         s.queue = [];
         if (env.progress) saveUnlocked(env.progress, s.level + 1);
@@ -319,15 +376,19 @@ export function updateSnake(s, dt, input, env) {
   if (input.pressed('KeyC')) s.calm = !s.calm;
   if (s.betweenGardens) {
     s.time += dt;
+    fade(s, dt);
     if (input.pressed('Enter')) advanceLevel(s, env.random);
     return;
   }
+  if (input.pressed('KeyX')) tryMolt(s, env);
   keyTurns(s, input);
   swipeTurns(s, input.pointer);
   const focus = input.held('Space') || input.pressed('Space');
-  updateFocus(s, focus);
+  updateFocus(s, focus, dt, env);
   const waiting = Math.min(dt, s.ready);
   s.ready -= waiting;
   s.time += waiting;
+  fade(s, waiting);
   move(s, dt - waiting, focus, env);
+  offerMolt(s);
 }
