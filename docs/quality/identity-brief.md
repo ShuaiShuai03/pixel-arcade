@@ -65,6 +65,8 @@ Give the game the look assigned in your task: its own palette, motion and effect
 - Do not pick test seeds by searching for one that passes. Assert over a stated range of seeds, or build the situation directly.
 - Anything the player places or changes must not be able to stall the game: enemies, timers and loss conditions must keep working whatever the player builds, blocks or holds. Test a greedy abuser of the mechanic on every level.
 - Put the mechanic's state in the status line (`getState().status`) as well as on the canvas, in both languages, so the host HUD shows whether it is ready, used or unavailable.
+- Test every input route to the mechanic, including a canvas tap or click away from the player's piece: a pointer press can also move or aim on the same step and change the outcome a preview promised.
+- Check how the player's own objects (shots, pieces, followers) interact with the mechanic's object on the step it appears: they must not damage, block or consume it by accident.
 - Blind play (idle, mashing, random keys, touring stations) must stay well under the existing win caps with your mechanic in use: measure over many seeds, not only the seeds a test happens to use.
 
 ## Tests
