@@ -129,6 +129,19 @@ function resolvePenetration(s) {
     }
   }
 }
+function jamWinch(s) {
+  setRate(s, 0);
+  s.rope.jam = true;
+  notify(
+    s,
+    'The winch jammed against rock. Let go of Up, then pay out with Down or release with Space.',
+    '绞盘被岩石卡住了。松开上键，再按下键放绳，或按空格松开。',
+  );
+}
+function ropeSolids(s) {
+  const own = s.route.anchors[s.rope.id].piton ? (s.piton?.rock ?? -1) : -1;
+  return own < 0 ? s.route.solids : s.route.solids.filter((_, i) => i !== own);
+}
 const MAX_STALLED_EVENTS = 24;
 const STALL_SPAN = 1e-6;
 const RATCHET_PITCH = 24;
@@ -174,15 +187,19 @@ export function stepPhysics(s, h, controls, env) {
       delete s.rope.corner;
     }
   }
-  setRate(s, controls.reel * PHYSICS.reelSpeed);
+  const reel = controls.reel * PHYSICS.reelSpeed;
+  if (s.rope?.jam && reel >= 0) delete s.rope.jam;
+  setRate(s, s.rope?.jam ? 0 : reel);
   const roped = s.rope && { id: s.rope.id, length: s.rope.length, time: s.routeTime };
   let remaining = h,
     stalled = 0;
   while (remaining > 1e-10 && s.phase === 'playing' && !s.betweenRoutes) {
     if (stalled > MAX_STALLED_EVENTS) {
       // Wedged between two surfaces: contacts keep firing at zero time. Come to rest.
+      s.ledger.contactLoss += (sq(s.player.vx) + sq(s.player.vy)) / 2;
       s.player.vx = 0;
       s.player.vy = 0;
+      if (s.rope?.rate < 0) jamWinch(s);
       s.time += remaining;
       s.routeTime += remaining;
       break;
@@ -325,7 +342,7 @@ export function stepPhysics(s, h, controls, env) {
     if (s.rope) {
       const a0 = anchorPose(s.route.anchors[s.rope.id], s.routeTime),
         a1 = anchorPose(s.route.anchors[s.rope.id], s.routeTime + horizon),
-        obstruction = movingRopeHit(a0, from, a1, next.player, s.route.solids);
+        obstruction = movingRopeHit(a0, from, a1, next.player, ropeSolids(s));
       if (obstruction) pick(obstruction.at * horizon, 'cut', obstruction);
     }
     for (const relic of s.route.relics)

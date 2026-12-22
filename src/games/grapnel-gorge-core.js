@@ -27,6 +27,8 @@ function freshPiton() {
     holding: false,
     hold: 0,
     rest: 90,
+    rock: -1,
+    risk: '',
   };
 }
 function freshLedger() {

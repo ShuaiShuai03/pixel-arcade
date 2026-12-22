@@ -13,7 +13,7 @@ import {
 import { stepPhysics, landingPreview } from './grapnel-gorge-step.js';
 import { draw } from './grapnel-gorge-draw.js';
 import { MENU_COLUMNS, menuTarget, drawSelect } from './grapnel-gorge-menu.js';
-import { pitonAim, pitonInput, firePiton } from './grapnel-gorge-piton.js';
+import { pitonAim, pitonInput, firePiton, plainSwing } from './grapnel-gorge-piton.js';
 
 export {
   PHYSICS,
@@ -36,8 +36,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Cross thirty canyon routes and land at each flag. Walk on stone; flight keeps its momentum. Space hooks the marked clear anchor 58–238 pixels away, or releases. Up powers the winch inward; Down pays rope out. Rest motionless on a cairn to recharge. X selects an anchor. Rock blocks hooks and cuts a touching rope. Cracked anchors crumble a few seconds after you hook them. C drives your one piton per route into the rock at the steel mark (hold C to slide the mark ahead, release to drive): an anchor of your own that never crumbles. Z returns to the last cairn for one life. Enter travels after a clear. Relics are optional. Landing dots end in a check for safe stone or a cross for rock/water. Tap an anchor to aim. Pick up from your last route.',
-    zh: '穿越三十条峡谷路线，在每个旗台着陆。石台上步行，腾空后保持惯性。空格连接58至238像素内高亮且无遮挡的锚点，或松开绳索。上键驱动绞盘收绳，下键放绳；在石台静止休息补充电量。X选择锚点。岩石阻挡钩索，也会切断接触它的绳索。裂纹锚点被钩住几秒后会崩落。按C把每条路线唯一的岩钉打进钢色标记处的岩壁（长按C让标记向前滑动，松开打入），成为你自己的、不会崩落的锚点。Z消耗一条生命返回上一石台，通关后回车前进。遗物可选，松绳落点的对勾表示安全石台，叉号表示岩石或水面。点按锚点即可瞄准，并可从上次路线继续。',
+    en: 'Cross thirty canyon routes and land at each flag. Walk on stone; flight keeps its momentum. Space hooks the marked clear anchor 58–238 pixels away, or releases. Up powers the winch inward; Down pays rope out. Rest motionless on a cairn to recharge. X selects an anchor. Rock blocks hooks and cuts a touching rope. Cracked anchors crumble a few seconds after you hook them. C drives your one piton per route into the rock at the steel mark (hold C to slide the mark ahead, release to drive): an anchor of your own that never crumbles. A red slashed mark warns that a plain swing from there cuts the rope. Z returns to the last cairn for one life. Enter travels after a clear. Relics are optional. Landing dots end in a check for safe stone or a cross for rock/water. Tap an anchor to aim. Pick up from your last route.',
+    zh: '穿越三十条峡谷路线，在每个旗台着陆。石台上步行，腾空后保持惯性。空格连接58至238像素内高亮且无遮挡的锚点，或松开绳索。上键驱动绞盘收绳，下键放绳；在石台静止休息补充电量。X选择锚点。岩石阻挡钩索，也会切断接触它的绳索。裂纹锚点被钩住几秒后会崩落。按C把每条路线唯一的岩钉打进钢色标记处的岩壁（长按C让标记向前滑动，松开打入），成为你自己的、不会崩落的锚点。红色斜线标记表示从那里直接摆荡会切断绳索。Z消耗一条生命返回上一石台，通关后回车前进。遗物可选，松绳落点的对勾表示安全石台，叉号表示岩石或水面。点按锚点即可瞄准，并可从上次路线继续。',
   },
   keys: [
     {
@@ -252,7 +252,13 @@ export function createGame(env) {
       state.platforms = structuredClone(s.route.pads);
       state.relics = s.route.relics.map((r) => ({ ...r, taken: s.collected.includes(r.id) }));
       state.landing = landingPreview(s);
-      state.pitonAim = pitonAim(s);
+      const aim = pitonAim(s);
+      let swing = null;
+      Object.defineProperty(aim, 'swing', {
+        enumerable: true,
+        get: () => (swing ??= { ...plainSwing(state, aim) }),
+      });
+      state.pitonAim = aim;
       state.energyBalance =
         mechanicalEnergy(s.player) -
         s.energyBaseline -

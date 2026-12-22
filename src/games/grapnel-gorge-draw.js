@@ -5,7 +5,7 @@ import { LEVEL_COUNT } from './grapnel-gorge-levels.js';
 import { REFORM_TIME, available, selected } from './grapnel-gorge-core.js';
 import { landingPreview } from './grapnel-gorge-step.js';
 import { wrapText } from './grapnel-gorge-menu.js';
-import { pitonAim } from './grapnel-gorge-piton.js';
+import { pitonAim, plainSwing } from './grapnel-gorge-piton.js';
 import { themeOf, drawBackdrop, drawShadows, drawSolid, drawDust } from './grapnel-gorge-scene.js';
 
 const TOP_STRIP = 36;
@@ -25,6 +25,14 @@ const WHY = {
   line: ['ROPE WOULD BE CUT', '绳索会被切断'],
   crowded: ['TOO NEAR AN ANCHOR', '离锚点太近'],
 };
+
+const HITS = {
+  rail: ['A RAIL', '钢轨'],
+  overhang: ['HANGING ROCK', '悬岩'],
+  stone: ['STONE', '岩壁'],
+  water: ['WATER', '水面'],
+};
+const WARNING = '#ff7a5a';
 
 const live = (s) => s.phase === 'playing' && !s.betweenRoutes;
 function pitonHintShown(s) {
@@ -220,9 +228,11 @@ function drawPitonAim(ctx, s) {
   const aim = pitonAim(s),
     p = s.player,
     span = Math.hypot(aim.faceX - p.x, aim.faceY - p.y),
-    strong = aim.sweeping;
+    strong = aim.sweeping,
+    risky = !!plainSwing(s, aim).risk,
+    tone = risky ? WARNING : STEEL;
   ctx.globalAlpha = strong ? 0.9 : 0.45;
-  ctx.fillStyle = aim.valid ? STEEL : '#ff9a7a';
+  ctx.fillStyle = aim.valid ? tone : '#ff9a7a';
   for (let d = 16; d < span - 4; d += 9) {
     const x = p.x + ((aim.faceX - p.x) * d) / span,
       y = p.y + ((aim.faceY - p.y) * d) / span;
@@ -234,7 +244,7 @@ function drawPitonAim(ctx, s) {
       y = Math.round(aim.y);
     ctx.fillStyle = STEEL_SHADE;
     ctx.fillRect(x - 5, y - 5, 10, 10);
-    ctx.fillStyle = STEEL;
+    ctx.fillStyle = tone;
     for (const [dx, dy, w, h] of [
       [-5, -5, 4, 2],
       [1, -5, 4, 2],
@@ -247,8 +257,16 @@ function drawPitonAim(ctx, s) {
       [-1, -1, 2, 2],
     ])
       ctx.fillRect(x + dx, y + dy, w, h);
+    if (risky) {
+      ctx.strokeStyle = WARNING;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y - 8);
+      ctx.lineTo(x + 8, y + 8);
+      ctx.stroke();
+    }
   } else {
-    ctx.strokeStyle = '#ff7a5a';
+    ctx.strokeStyle = WARNING;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(aim.faceX - 4, aim.faceY - 4);
@@ -419,8 +437,25 @@ function drawActors(ctx, s) {
 
 function pitonPrompt(s, env) {
   if (!live(s) || s.piton.stock <= 0) return null;
-  const aim = pitonAim(s);
-  if (!aim.sweeping) return aim.valid ? { suffix: env.t(' · C PITON', ' · C岩钉') } : null;
+  const aim = pitonAim(s),
+    risk = plainSwing(s, aim).risk;
+  if (!aim.sweeping) {
+    if (!aim.valid) return null;
+    return {
+      suffix: risk
+        ? env.t(' · C PITON (RISKY)', ' · C岩钉（有风险）')
+        : env.t(' · C PITON', ' · C岩钉'),
+    };
+  }
+  if (risk) {
+    const [en, zh] = HITS[risk];
+    return {
+      line: env.t(
+        `RISKY MARK · PLAIN SWING HITS ${en} · RELEASE C DRIVES IT`,
+        `险标 · 直接摆荡会碰到${zh} · 松开C仍会打入`,
+      ),
+    };
+  }
   if (aim.valid)
     return {
       line: env.t('PITON AIM · RELEASE C TO DRIVE IT AT THE MARK', '岩钉瞄准 · 松开C在标记处打入'),
@@ -491,12 +526,20 @@ function drawStrips(ctx, s, env) {
   ctx.fillRect(0, BOTTOM_STRIP, 480, 320 - BOTTOM_STRIP);
   text(ctx, statusLine(s, env, selected(s)), 240, BOTTOM_STRIP + 3, '#ffcf8a', TEXT_SIZE, 'center');
   if (!pitonHintShown(s)) return;
-  const hint = env.t(
-    'C DRIVES YOUR ONE PITON AT THE STEEL MARK · HOLD C TO SLIDE IT AHEAD',
-    '按C在钢色标记处打入唯一的岩钉 · 长按C让标记向前滑动',
-  );
-  text(ctx, hint, 241, 291, '#2a1410', 10, 'center');
-  text(ctx, hint, 240, 290, '#fff6d8', 10, 'center');
+  const hints = [
+    env.t(
+      'C DRIVES YOUR ONE PITON AT THE STEEL MARK · HOLD C TO SLIDE IT AHEAD',
+      '按C在钢色标记处打入唯一的岩钉 · 长按C让标记向前滑动',
+    ),
+    env.t(
+      'A RED SLASHED MARK WARNS THAT A PLAIN SWING FROM THERE CUTS THE ROPE',
+      '红色斜线标记表示：从那里直接摆荡，绳索会被切断',
+    ),
+  ];
+  hints.forEach((hint, i) => {
+    text(ctx, hint, 241, 280 + i * 11, '#2a1410', 10, 'center');
+    text(ctx, hint, 240, 279 + i * 11, '#fff6d8', 10, 'center');
+  });
 }
 export function draw(ctx, s, env) {
   drawWorld(ctx, s);

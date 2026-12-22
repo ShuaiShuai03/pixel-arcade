@@ -1,5 +1,6 @@
 import { PHYSICS, segmentHit } from './grapnel-gorge-math.js';
-import { notify, tooLow } from './grapnel-gorge-core.js';
+import { notify, tooLow, hook } from './grapnel-gorge-core.js';
+import { stepPhysics } from './grapnel-gorge-step.js';
 
 export const PITON_KEY = 'KeyC';
 const DEGREES = Math.PI / 180;
@@ -15,7 +16,11 @@ export const PITON = Object.freeze({
   airAngle: 66,
   sweepRate: 28,
   dwell: 0.25,
+  plainSeconds: 5,
+  plainStep: 1 / 30,
+  plainMargin: 0.5,
 });
+export const PITON_RISKS = Object.freeze(['rail', 'overhang', 'stone', 'water']);
 export const PITON_REASONS = Object.freeze([
   'spent',
   'low',
@@ -55,6 +60,25 @@ const REFUSALS = Object.freeze({
     '离别的锚点太近，那里的岩石已经开裂。换个位置，岩钉仍在手中。',
   ],
 });
+const RISKY = Object.freeze({
+  rail: [
+    'Piton driven, but a plain swing from here drags the rope across a rail. Release early or it is cut.',
+    '岩钉已打入，但从这里直接摆荡，绳索会擦过钢轨。提早松开，否则会被切断。',
+  ],
+  overhang: [
+    'Piton driven, but a plain swing from here drags the rope into hanging rock. Release early or lose a life.',
+    '岩钉已打入，但从这里直接摆荡，绳索会撞上悬岩。提早松开，否则会损失一条生命。',
+  ],
+  stone: [
+    'Piton driven, but a plain swing from here drags the rope across stone. Release early or it is cut.',
+    '岩钉已打入，但从这里直接摆荡，绳索会擦过岩壁。提早松开，否则会被切断。',
+  ],
+  water: [
+    'Piton driven, but a plain swing from here dips into the water. Reel in hard or release early.',
+    '岩钉已打入，但从这里直接摆荡会荡进水里。用力收绳，或提早松开。',
+  ],
+});
+export const PITON_RISK_NOTICES = RISKY;
 export const PITON_NOTICES = Object.freeze({
   driven: [
     'Piton driven. It holds like a sound anchor for the rest of this route: Space hooks it.',
@@ -106,6 +130,97 @@ function besideRail(s, spot) {
       spot.y < r.y + r.h + PITON.railGap,
   );
 }
+const QUIET = Object.freeze({ sound() {}, end() {}, t: (en) => en });
+const REEL_IN = Object.freeze({ walk: 0, reel: -1 });
+const SAFE = Object.freeze({ risk: '', at: 0 });
+const pitonAnchor = (id, spot) => ({
+  id,
+  x: spot.x,
+  y: spot.y,
+  amplitudeX: 0,
+  amplitudeY: 0,
+  frequency: 0,
+  phase: 0,
+  piton: true,
+});
+const riskOf = (rect) =>
+  rect.kind === 'rail' ? 'rail' : rect.kind === 'overhang' ? 'overhang' : 'stone';
+function rockAt(solids, own, point, margin) {
+  return solids.find(
+    (r, i) =>
+      i !== own &&
+      point.x >= r.x - margin &&
+      point.x <= r.x + r.w + margin &&
+      point.y >= r.y - margin &&
+      point.y <= r.y + r.h + margin,
+  );
+}
+let lastPlain = { key: '', verdict: SAFE };
+export function plainSwing(s, aim) {
+  if (!aim.valid) return SAFE;
+  const p = s.player,
+    key = [
+      s.route.id,
+      s.level,
+      p.x,
+      p.y,
+      p.vx,
+      p.vy,
+      p.ground,
+      s.charge,
+      s.lives,
+      aim.x,
+      aim.y,
+    ].join('|');
+  if (lastPlain.key === key) return lastPlain.verdict;
+  const id = s.route.anchors.length,
+    spot = { x: aim.x, y: aim.y },
+    solids = s.route.solids,
+    reach = 0.75 + PITON.plainMargin,
+    sim = {
+      ...s,
+      player: { ...p, vx: p.ground ? 0 : p.vx },
+      rope: null,
+      contactArc: null,
+      flash: null,
+      pending: [],
+      accumulator: 0,
+      recovering: 0,
+      walkInput: 0,
+      target: id,
+      route: { ...s.route, anchors: [...s.route.anchors, pitonAnchor(id, spot)] },
+      visited: [...s.visited],
+      collected: [...s.collected],
+      completed: [...s.completed],
+      broken: { ...s.broken },
+      ledger: { ...s.ledger },
+      piton: { ...s.piton, stock: 0, id, rock: aim.rock },
+    };
+  let verdict = SAFE;
+  hook(sim, QUIET);
+  for (let t = PITON.plainStep; sim.rope && t <= PITON.plainSeconds + 1e-9; t += PITON.plainStep) {
+    stepPhysics(sim, PITON.plainStep, REEL_IN, QUIET);
+    if (sim.lives < s.lives || sim.phase === 'lost') {
+      verdict = { risk: sim.flash?.type === 'cut' ? 'overhang' : 'water', at: t };
+      break;
+    }
+    if (sim.phase !== 'playing' || sim.betweenRoutes) break;
+    if (!sim.rope) {
+      const rock = sim.flash && rockAt(solids, aim.rock, sim.flash, 1);
+      verdict = { risk: rock ? riskOf(rock) : 'stone', at: t };
+      break;
+    }
+    const near = solids.find(
+      (r, i) => i !== aim.rock && r.kind !== 'ceiling' && segmentHit(spot, sim.player, r, reach),
+    );
+    if (near) {
+      verdict = { risk: riskOf(near), at: t };
+      break;
+    }
+  }
+  lastPlain = { key, verdict };
+  return verdict;
+}
 export const restAngle = (s) => (s.player.ground ? PITON.topAngle : PITON.airAngle);
 export function sweepAngle(hold, rest = PITON.topAngle) {
   const span = PITON.topAngle - PITON.lowAngle,
@@ -126,7 +241,7 @@ export function pitonAim(
       y: -Math.sin(angle * DEGREES),
     },
     ready = (s.piton?.stock ?? 0) > 0,
-    shared = { ready, facing, angle, sweeping: !!s.piton?.holding };
+    shared = { ready, facing, angle, sweeping: !!s.piton?.holding, rock: -1 };
   let hit = null;
   for (const rect of s.route.solids) {
     const found = rayHit(origin, direction, rect);
@@ -175,6 +290,7 @@ export function pitonAim(
     nx: hit.nx,
     ny: hit.ny,
     distance: hit.at,
+    rock: s.route.solids.indexOf(hit.rect),
   };
 }
 export function pitonInput(s, input) {
@@ -208,17 +324,9 @@ export function firePiton(s, env, shot) {
     }
     return false;
   }
-  const id = s.route.anchors.length;
-  s.route.anchors.push({
-    id,
-    x: aim.x,
-    y: aim.y,
-    amplitudeX: 0,
-    amplitudeY: 0,
-    frequency: 0,
-    phase: 0,
-    piton: true,
-  });
+  const id = s.route.anchors.length,
+    risk = plainSwing(s, aim).risk;
+  s.route.anchors.push(pitonAnchor(id, aim));
   s.piton = {
     ...s.piton,
     stock: s.piton.stock - 1,
@@ -230,12 +338,14 @@ export function firePiton(s, env, shot) {
     note: 'driven',
     holding: false,
     hold: 0,
+    rock: aim.rock,
+    risk,
   };
   s.pitonsDriven = (s.pitonsDriven || 0) + 1;
   s.target = id;
   s.flash = { x: aim.faceX, y: aim.faceY, time: 0.65, type: 'piton', nx: aim.nx, ny: aim.ny };
   s.lastEvent = 'piton';
-  notify(s, ...PITON_NOTICES.driven);
+  notify(s, ...(risk ? RISKY[risk] : PITON_NOTICES.driven));
   env.sound('piton');
   return true;
 }

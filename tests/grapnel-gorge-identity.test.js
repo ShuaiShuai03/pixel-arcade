@@ -6,9 +6,12 @@ import {
   PITON_KEY,
   PITON_NOTICES,
   PITON_REASONS,
+  PITON_RISKS,
+  PITON_RISK_NOTICES,
   restAngle,
   sweepAngle,
 } from '../src/games/grapnel-gorge-piton.js';
+import { segmentHit } from '../src/games/grapnel-gorge-math.js';
 import { wrapText } from '../src/games/grapnel-gorge-menu.js';
 import { THEMES } from '../src/games/grapnel-gorge-scene.js';
 import { InputState } from '../src/shared/input.js';
@@ -34,6 +37,8 @@ const FRESH_PITON = {
   holding: false,
   hold: 0,
   rest: 90,
+  rock: -1,
+  risk: '',
 };
 const near = (a, b, tolerance = 1e-9) =>
   assert.ok(Math.abs(a - b) <= tolerance, `${a} is not within ${tolerance} of ${b}`);
@@ -98,6 +103,69 @@ function ride(g, { hz = 60, seconds = 14, hook = true } = {}) {
   }
   return { s: g.getState(), hooked: [...hooked] };
 }
+function toCairn(level, cairn, lang = 'en') {
+  const made = startAt(level, { lang }),
+    { g } = made,
+    held = new Set();
+  let since = 0;
+  for (let k = 0; cairn > 0 && k < 60 * 30; k++) {
+    const s = g.getState(),
+      pad = padUnder(s),
+      pressed = [];
+    if (finished(s) || s.lives < PHYSICS.lives) return null;
+    if (pad?.id === cairn && Math.abs(s.player.vx) < 2 && !s.rope) break;
+    if (s.rope) {
+      if (safeDots(s)) pressed.push('Space');
+    } else if (pad?.id === 0) {
+      if (s.player.x < pad.x + pad.w - 30) held.add('ArrowRight');
+      else {
+        held.delete('ArrowRight');
+        if (Math.abs(s.player.vx) < 5 && s.anchors.some((a) => a.eligible) && k - since > 20) {
+          pressed.push('Space');
+          since = k;
+        }
+      }
+    }
+    step(g, 60, s.rope ? ['ArrowUp'] : [...held], pressed);
+  }
+  return padUnder(g.getState())?.id === cairn ? made : null;
+}
+function standAt(g, share, facing) {
+  const pad = padUnder(g.getState()),
+    target = pad.x + 10 + (pad.w - 20) * share;
+  for (let k = 0; k < 300; k++) {
+    const s = g.getState(),
+      off = target - s.player.x;
+    if (!s.player.ground) return false;
+    if (Math.abs(off) < 3 && Math.abs(s.player.vx) < 1) break;
+    step(g, 60, Math.abs(off) < 3 ? [] : [off > 0 ? 'ArrowRight' : 'ArrowLeft']);
+  }
+  step(g, 60, [facing]);
+  run(g, 60, 0.5);
+  return g.getState().player.ground;
+}
+function plainReel(g, h, seconds = PITON.plainSeconds) {
+  const from = h.sounds.length,
+    lives = g.getState().lives;
+  let cutAt = null;
+  for (let k = 0; k < seconds * 60 && !cutAt; k++) {
+    step(g, 60, ['ArrowUp'], k === 0 ? ['Space'] : []);
+    if (h.sounds.slice(from).includes('hit')) cutAt = g.getState().flash;
+  }
+  const s = g.getState();
+  return {
+    cutAt,
+    lifeLost: s.lives < lives,
+    splash: h.sounds.slice(from).includes('splash'),
+    harmed: !!cutAt || s.lives < lives || h.sounds.slice(from).includes('splash'),
+    s,
+  };
+}
+const within = (rect, point, margin = 1) =>
+  point.x >= rect.x - margin &&
+  point.x <= rect.x + rect.w + margin &&
+  point.y >= rect.y - margin &&
+  point.y <= rect.y + rect.h + margin;
 const physical = (s) => ({
   player: s.player,
   rope: s.rope,
@@ -762,6 +830,216 @@ test('piton identity: a piton slid ahead is a new line across route 1; one tappe
   }
 });
 
+test('piton identity: over all 30 routes no steel mark hides a rope cut, and no piton is cut by its own rock', () => {
+  const tally = { accepted: 0, safe: 0, warned: 0, warnedHarmed: 0 },
+    risks = new Set();
+  for (let level = 1; level <= LEVEL_COUNT; level++)
+    for (const cairn of LEVELS[level - 1].pads.length === 3 ? [0, 1] : [0])
+      for (const share of [0.2, 0.8])
+        for (const facing of ['ArrowRight', 'ArrowLeft'])
+          for (const hold of [0, 0.5, 0.75, 1, 1.25]) {
+            const made = toCairn(level, cairn),
+              label = `route ${level} cairn ${cairn} at ${share} ${facing} hold ${hold}s`;
+            assert.ok(made, `${label}: the stance is reachable`);
+            const { g, h } = made;
+            assert.ok(standAt(g, share, facing), label);
+            if (hold > 0) {
+              step(g, 60, [PITON_KEY], [PITON_KEY]);
+              run(g, 60, hold, [PITON_KEY]);
+            }
+            const aim = g.getState().pitonAim;
+            if (!aim.valid) {
+              assert.equal(aim.swing.risk, '', `${label}: a refused mark carries no verdict`);
+              continue;
+            }
+            const risk = aim.swing.risk;
+            step(g, 60, [], hold > 0 ? [] : [PITON_KEY]);
+            const driven = g.getState(),
+              own = driven.route.solids[driven.piton.rock];
+            assert.equal(driven.piton.stock, 0, label);
+            assert.equal(driven.piton.risk, risk, `${label}: the shot records the mark's verdict`);
+            assert.deepEqual(
+              driven.notice.en,
+              (risk ? PITON_RISK_NOTICES[risk] : PITON_NOTICES.driven)[0],
+              label,
+            );
+            assert.ok(
+              within(own, { x: aim.faceX, y: aim.faceY }),
+              `${label}: its own rock is known`,
+            );
+            const reel = plainReel(g, h);
+            tally.accepted++;
+            if (reel.cutAt)
+              assert.ok(
+                driven.route.solids.some(
+                  (r, i) => i !== driven.piton.rock && within(r, reel.cutAt),
+                ),
+                `${label}: the rope was cut by another rock, never by the piton's own`,
+              );
+            if (risk) {
+              risks.add(risk);
+              tally.warned++;
+              if (reel.harmed) tally.warnedHarmed++;
+            } else {
+              tally.safe++;
+              assert.ok(!reel.cutAt, `${label}: a steel mark, yet the rope was cut`);
+              assert.ok(
+                !reel.lifeLost && !reel.splash,
+                `${label}: a steel mark, yet a life was lost`,
+              );
+            }
+            assert.ok(
+              Math.abs(reel.s.energyBalance) < 1e-3,
+              `${label}: ledger ${reel.s.energyBalance}`,
+            );
+          }
+  assert.ok(tally.accepted >= 600 && tally.safe >= 500, JSON.stringify(tally));
+  assert.ok(tally.warned >= 15, JSON.stringify(tally));
+  assert.ok(risks.has('rail') && risks.has('overhang'), [...risks].join());
+  for (const risk of risks) assert.ok(PITON_RISKS.includes(risk), risk);
+  assert.ok(
+    tally.warnedHarmed / tally.warned >= 0.6,
+    `of ${tally.warned} slashed marks, ${tally.warnedHarmed} were cut on a plain reel`,
+  );
+});
+test('piton identity: a piton in a hanging rock is usable from its face, and other rock still cuts', () => {
+  for (const level of [9, 14]) {
+    const { g, h } = startAt(level);
+    run(g, 60, 0.3, ['ArrowRight']);
+    run(g, 60, 0.5);
+    const aim = holdUntil(
+      g,
+      (mark, s) => mark.valid && mark.nx === -1 && s.route.solids[mark.rock].kind === 'overhang',
+    );
+    assert.ok(aim.valid && aim.nx === -1, `route ${level}: the mark sits on a hanging rock's face`);
+    assert.equal(aim.swing.risk, '', 'and it is a steel mark');
+    step(g, 60);
+    const driven = g.getState(),
+      own = driven.route.solids[driven.piton.rock],
+      spot = { x: driven.piton.x, y: driven.piton.y };
+    assert.equal(own.kind, 'overhang');
+    step(g, 60, ['ArrowUp'], ['Space']);
+    assert.equal(g.getState().rope.id, driven.piton.id, 'hooked from the face it was driven into');
+    let through = 0,
+      s = g.getState();
+    for (let k = 0; k < 60 * 6 && s.rope && through < 20; k++) {
+      step(g, 60, ['ArrowUp']);
+      s = g.getState();
+      if (s.rope && segmentHit(spot, s.player, own, 0.75)) through++;
+      assert.ok(Math.abs(s.energyBalance) < 1e-3);
+    }
+    assert.equal(through, 20, `route ${level}: the swing carries the rope across its own rock`);
+    assert.ok(s.rope, 'which does not cut it');
+    assert.equal(s.lives, PHYSICS.lives, 'or cost a life');
+    assert.ok(!h.sounds.includes('hit'));
+    step(g, 60, [], ['Space']);
+    s = g.getState();
+    assert.equal(s.rope, null);
+    const piton = pitonOf(s);
+    assert.ok(piton.blocked && !piton.eligible, 'but she cannot hook back through that rock');
+    step(g, 60, [], ['Space']);
+    assert.notEqual(g.getState().rope?.id, piton.id);
+  }
+  for (const lang of ['en', 'zh']) {
+    const { g, h } = toCairn(2, 1, lang);
+    assert.ok(standAt(g, 0.5, 'ArrowLeft'));
+    const aim = holdUntil(g, (mark) => mark.valid && mark.x < 220 && !!mark.swing.risk);
+    assert.ok(aim.valid && aim.ny === 1, 'the reviewed spot beside the hanging rock is still open');
+    assert.ok(aim.x > 205 && aim.x < 220 && aim.y === CEILING + PITON.standoff);
+    assert.equal(aim.swing.risk, 'overhang', 'but the mark warns of the rock next to it');
+    assert.ok(aim.swing.at > 0 && aim.swing.at <= PITON.plainSeconds);
+    const view = drawn(g, `risky ${lang}`);
+    assert.ok(
+      view.text.includes(
+        lang === 'zh'
+          ? '险标 · 直接摆荡会碰到悬岩 · 松开C仍会打入'
+          : 'RISKY MARK · PLAIN SWING HITS HANGING ROCK · RELEASE C DRIVES IT',
+      ),
+      view.text,
+    );
+    step(g, 60);
+    const driven = g.getState();
+    assert.equal(driven.piton.risk, 'overhang');
+    assert.deepEqual(driven.notice, {
+      en: PITON_RISK_NOTICES.overhang[0],
+      zh: PITON_RISK_NOTICES.overhang[1],
+    });
+    assert.deepEqual(h.sounds.slice(-1), ['piton']);
+    const reel = plainReel(g, h);
+    assert.ok(reel.cutAt && reel.lifeLost, 'a plain reel does what the mark said');
+    assert.ok(
+      driven.route.solids.some(
+        (r, i) => r.kind === 'overhang' && i !== driven.piton.rock && within(r, reel.cutAt),
+      ),
+    );
+  }
+});
+test('piton identity: a slashed mark is named before C is pressed, and a wedged winch jams instead of draining', () => {
+  for (const lang of ['en', 'zh']) {
+    const { g, h } = toCairn(17, 1, lang);
+    assert.ok(standAt(g, 0.2, 'ArrowRight'));
+    const idle = g.getState(),
+      aim = idle.pitonAim;
+    assert.ok(aim.valid && !aim.sweeping && aim.angle === 90);
+    assert.equal(aim.swing.risk, 'overhang', 'the rope would run a hair from the hanging rock');
+    const view = drawn(g, `risky idle ${lang}`);
+    assert.ok(
+      view.text.includes(lang === 'zh' ? ' · C岩钉（有风险）' : ' · C PITON (RISKY)'),
+      view.text,
+    );
+    assert.ok(
+      view.calls.some((c) => c.name === 'fillRect' && c.fill === '#ff7a5a'),
+      'in warning red',
+    );
+    tapPiton(g);
+    assert.equal(g.getState().piton.risk, 'overhang');
+    step(g, 60, ['ArrowUp'], ['Space']);
+    let s = g.getState();
+    for (let k = 0; k < 60 * 6 && !s.rope?.jam; k++) {
+      step(g, 60, ['ArrowUp']);
+      s = g.getState();
+    }
+    assert.ok(s.rope?.jam, 'reeling straight into the rock corner jams the winch');
+    assert.match(s.notice.en, /winch jammed against rock/);
+    assert.match(s.notice.zh, /绞盘被岩石卡住了/);
+    assert.ok(Math.hypot(s.player.vx, s.player.vy) === 0 && s.rope.rate === 0, 'she hangs still');
+    const jammed = s;
+    run(g, 60, 1.5, ['ArrowUp']);
+    s = g.getState();
+    assert.equal(s.charge, jammed.charge, 'a held Up key spends nothing while jammed');
+    assert.ok(Math.abs(s.rope.length - jammed.rope.length) < 1e-9 && s.rope.jam);
+    assert.ok(Math.abs(s.energyBalance) < 1e-3, `ledger ${s.energyBalance}`);
+    assert.equal(s.lives, PHYSICS.lives);
+    assert.ok(!h.sounds.includes('hit'));
+    run(g, 60, 0.5, ['ArrowDown']);
+    s = g.getState();
+    assert.ok(!s.rope.jam && s.rope.length > jammed.rope.length + 10, 'Down frees it and pays out');
+    assert.ok(Math.abs(s.energyBalance) < 1e-3);
+  }
+});
+test('piton identity: reading the verdict changes nothing and it is the same at 30, 60 and 120 Hz', () => {
+  const verdicts = RATES.map((hz) => {
+    const { g } = toCairn(2, 1);
+    standAt(g, 0.5, 'ArrowLeft');
+    const seen = [];
+    for (let tick = 0; tick < 45; tick++) {
+      for (let k = 0; k < hz / 30; k++) step(g, hz, [PITON_KEY], tick + k ? [] : [PITON_KEY]);
+      const before = g.getState(),
+        aim = before.pitonAim;
+      seen.push([aim.valid, aim.reason, aim.swing.risk, aim.swing.at]);
+      const after = g.getState();
+      assert.deepEqual(physical(after), physical(before));
+      assert.deepEqual(after.piton, before.piton);
+      assert.equal(after.anchors.length, before.anchors.length);
+      JSON.parse(JSON.stringify(aim));
+    }
+    return seen;
+  });
+  assert.deepEqual(verdicts[1], verdicts[0]);
+  assert.deepEqual(verdicts[2], verdicts[0]);
+  assert.ok(verdicts[0].some((v) => v[0] && v[2]) && verdicts[0].some((v) => v[0] && !v[2]));
+});
+
 const REFUSALS = [
   ['range', 1, () => {}],
   ['rail', 4, () => {}],
@@ -1173,6 +1451,12 @@ test('piton identity: the mark, the bite, the pip and the hint draw in both lang
     let view = check(fresh.g, 'fresh');
     assert.ok(view.text.includes(zh ? '岩钉 1' : 'PITON 1'));
     assert.ok(view.text.includes(zh ? '长按C让标记向前滑动' : 'HOLD C TO SLIDE IT AHEAD'));
+    assert.ok(
+      view.text.includes(
+        zh ? '红色斜线标记表示：从那里直接摆荡，绳索会被切断' : 'A RED SLASHED MARK WARNS',
+      ),
+      'the hint says what a slashed mark means',
+    );
     assert.ok(view.text.includes(zh ? ' · C岩钉' : ' · C PITON'));
     step(fresh.g, 60, [PITON_KEY], [PITON_KEY]);
     run(fresh.g, 60, 0.9, [PITON_KEY]);
@@ -1465,6 +1749,12 @@ test('piton identity: blind play that also taps or holds C wins at most 25% of a
 
 test('piton identity: every piton notice fits the HUD in both languages', () => {
   assert.deepEqual(Object.keys(PITON_NOTICES).sort(), ['driven', ...PITON_REASONS].sort());
+  assert.deepEqual(Object.keys(PITON_RISK_NOTICES).sort(), [...PITON_RISKS].sort());
+  for (const [name, [en, zh]] of Object.entries(PITON_RISK_NOTICES)) {
+    assert.ok(wrapText(en, 11, 464).length <= 2, `${name}: ${en}`);
+    assert.ok(wrapText(zh, 11, 464).length <= 2, `${name}: ${zh}`);
+    assert.ok(CJK.test(zh) && !CJK.test(en) && /Piton driven/.test(en), name);
+  }
   for (const [name, [en, zh]] of Object.entries(PITON_NOTICES)) {
     assert.ok(wrapText(en, 11, 464).length <= 2, `${name}: ${en}`);
     assert.ok(wrapText(zh, 11, 464).length <= 2, `${name}: ${zh}`);
