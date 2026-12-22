@@ -20,6 +20,7 @@ const DEBRIS = 10;
 const DEBRIS_SPEED = 70;
 const CORE_MASS = 1e9;
 const CUE_LIMIT = 12;
+const TRACK_SPACING = 6;
 
 export const mineReach = (rounds) => 20 + 1.25 * rounds;
 export const minePower = (rounds) =>
@@ -29,6 +30,20 @@ export const mineBlock = (s) =>
 export function mineState(s) {
   if (s.mine) return s.mine.arm > 0 ? 'arming' : 'live';
   return mineBlock(s) ?? 'ready';
+}
+export function mineTrack(mine, clearance) {
+  if (!mine) return [];
+  const fuse = Math.max(0, mine.fuse),
+    steps = Math.ceil((Math.hypot(mine.vx, mine.vy) * fuse) / TRACK_SPACING),
+    radius = mineReach(mine.rounds) + clearance;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = steps ? (fuse * i) / steps : 0;
+    return {
+      x: wrap(mine.x + mine.vx * t, WIDTH),
+      y: wrap(mine.y + mine.vy * t, HEIGHT),
+      radius,
+    };
+  });
 }
 export function cue(s, name) {
   s.cues.push(name);

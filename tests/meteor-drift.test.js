@@ -14,9 +14,12 @@ import {
   MAX_SPEED,
   MAGAZINE,
   CORE_EJECT,
+  HULL_RADIUS,
   gravityKick,
   simulateMeteors,
 } from '../src/games/meteor-drift-step.js';
+import { safestLaunch } from '../src/games/meteor-drift-physics.js';
+import { MINE_FUSE } from '../src/games/meteor-drift-mine.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 test('meteor wrap and spawn are deterministic and safe', () => {
   assert.equal(wrap(-1, 480), 479);
@@ -897,5 +900,132 @@ test('meteor saves from before the gravity sectors keep working and continue int
   assert.ok(
     arcs.some((a) => a.x === well.x && a.y === well.y && a.r === well.core),
     'the core is drawn',
+  );
+});
+
+const LAUNCH_GRID = [40, 120, 200, 280, 360, 440].flatMap((x) =>
+  [40, 100, 160, 220, 280].map((y) => ({ x, y })),
+);
+const offset = (v, span) => ((((v + span / 2) % span) + span) % span) - span / 2;
+const apart = (a, b) => Math.hypot(offset(a.x - b.x, 480), offset(a.y - b.y, 320));
+function lostWithMineOut(rounds, x, y, vx, vy, { level = 3, crowd = false } = {}) {
+  const s = createMeteorState(seeded(1), level),
+    quiet = { ...s.rocks[0], vx: 0, vy: 0, spin: 0, birth: 99 };
+  s.rocks = [{ ...quiet, x: 0, y: 0 }];
+  Object.assign(s.ship, { x, y, vx, vy });
+  s.ammo = rounds;
+  s.reserve = 60;
+  s.ship.mass = 12 + (rounds + 60) * 0.02;
+  s.invulnerable = 0;
+  stepMeteors(s, 1 / 240, input([], ['KeyE']), seeded(2));
+  assert.equal(s.mine.rounds, rounds);
+  if (crowd)
+    for (const spot of LAUNCH_GRID)
+      if (apart(spot, s.mine) > 70) s.rocks.push({ ...quiet, id: undefined, ...spot });
+  s.hull = 1;
+  s.invulnerable = 0;
+  s.rocks.push({
+    x: s.ship.x + 8,
+    y: s.ship.y,
+    vx: s.ship.vx - 200,
+    vy: s.ship.vy,
+    size: 1,
+    angle: 0,
+    spin: 0,
+  });
+  stepMeteors(s, 1 / 240, input(), seeded(2));
+  assert.equal(s.lives, 2, 'the rock took the last hull point');
+  assert.equal(s.hull, 3);
+  assert.ok(s.mine, 'the mine is still out when the next ship launches');
+  return s;
+}
+function waitForBurst(s, keys = () => []) {
+  s.rocks = s.rocks.slice(0, 1);
+  const rng = seeded(3);
+  for (let n = 0; n < 60 * (MINE_FUSE + 1) && s.mine; n++)
+    stepMeteors(s, 1 / 60, input(keys(s)), rng);
+  assert.equal(s.mine, null);
+  assert.equal(s.mineBlasts, 1);
+  return s;
+}
+test('meteor respawn starts the new ship outside the ring of a mine that is still out', () => {
+  let fallbacks = 0;
+  for (const rounds of [5, 12, 24])
+    for (const x of [40, 200, 360])
+      for (const y of [40, 160, 280])
+        for (const [vx, vy] of [
+          [0, 0],
+          [0, -30],
+          [60, 25],
+          [-120, 40],
+          [0, -150],
+          [140, 90],
+          [-150, -60],
+          [333, 127],
+        ]) {
+          const s = lostWithMineOut(rounds, x, y, vx, vy),
+            label = `${rounds} rounds at ${x},${y} moving ${vx},${vy}`;
+          assert.ok(apart(s.ship, s.mine) >= s.mine.reach + HULL_RADIUS, `${label}: launch`);
+          if (s.invulnerable > 2.5) {
+            fallbacks++;
+            assert.ok(s.invulnerable > s.mine.fuse, `${label}: the shield outlasts the mine`);
+          }
+          waitForBurst(s);
+          assert.equal(s.hull, 3, `${label}: the burst cost the waiting ship a hull point`);
+          assert.equal(s.lives, 2);
+        }
+  assert.ok(fallbacks >= 1, 'a mine that sweeps the whole field leaves only the long shield');
+  for (const rounds of [5, 12, 24])
+    for (const spot of LAUNCH_GRID) {
+      const s = lostWithMineOut(rounds, spot.x + 13, spot.y - 9, 0, 0, { crowd: true });
+      assert.ok(
+        apart(s.ship, s.mine) >= s.mine.reach + HULL_RADIUS,
+        `${rounds} rounds near ${spot.x},${spot.y}: the roomiest spot was inside the ring`,
+      );
+    }
+  for (const spot of LAUNCH_GRID) {
+    const wells = LEVELS[GRAVITY - 1].wells;
+    if (wells.some((w) => apart(w, spot) < 80)) continue;
+    const s = lostWithMineOut(24, spot.x, spot.y, 0, 0, { level: GRAVITY, crowd: true });
+    assert.ok(apart(s.ship, s.mine) >= s.mine.reach + HULL_RADIUS, 'clear on a gravity sector');
+    assert.ok(wells.every((w) => apart(s.ship, w) > w.core + HULL_RADIUS));
+  }
+});
+test('meteor respawned pilot who flies into the old mine ring still pays for it', () => {
+  for (const [x, y] of [
+    [60, 60],
+    [240, 160],
+    [400, 250],
+  ]) {
+    const s = lostWithMineOut(24, x, y, 0, -30);
+    assert.ok(Math.hypot(s.mine.vx, s.mine.vy) < 2, 'the mine was parked');
+    waitForBurst(s, (now) => {
+      const dx = offset(now.mine.x - now.ship.x, 480),
+        dy = offset(now.mine.y - now.ship.y, 320),
+        error = offset(Math.atan2(dy, dx) - now.ship.angle, Math.PI * 2),
+        desired = Math.max(-3.4, Math.min(3.4, 5 * error));
+      if (Math.hypot(dx, dy) < now.mine.reach * 0.7) return ['ArrowDown'];
+      return [
+        ...(now.ship.omega < desired - 0.25 ? ['ArrowRight'] : []),
+        ...(now.ship.omega > desired + 0.25 ? ['ArrowLeft'] : []),
+        ...(Math.abs(error) < 0.3 && Math.hypot(now.ship.vx, now.ship.vy) < 90 ? ['ArrowUp'] : []),
+      ];
+    });
+    assert.ok(apart(s.ship, s.blast) < s.blast.reach + HULL_RADIUS, 'the pilot flew into the ring');
+    assert.equal(s.hull, 2, `from ${x},${y}: flying into the ring costs a hull point`);
+  }
+});
+test('meteor launch search prefers spots clear of a keep-out zone, then the roomiest', () => {
+  const rocks = [{ x: 60, y: 60, size: 3 }];
+  assert.deepEqual(safestLaunch(rocks), { x: 280, y: 220, clear: true });
+  const near = safestLaunch(rocks, [{ x: 280, y: 220, radius: 70 }]);
+  assert.ok(near.clear && apart(near, { x: 280, y: 220 }) >= 70);
+  const nowhere = safestLaunch(rocks, [{ x: 280, y: 220, radius: 400 }]);
+  assert.equal(nowhere.clear, false);
+  assert.deepEqual(
+    { x: nowhere.x, y: nowhere.y },
+    LAUNCH_GRID.reduce((a, b) =>
+      apart(b, { x: 280, y: 220 }) > apart(a, { x: 280, y: 220 }) ? b : a,
+    ),
   );
 });

@@ -195,19 +195,26 @@ export function resolvePair(a, b, ra, rb, ma, mb, restitution = 0.9) {
     y: wrap(a.y + ny * ra, HEIGHT),
   };
 }
-export function safestLaunch(rocks) {
+export function safestLaunch(rocks, keepOut = []) {
   let best = { x: 240, y: 160 },
+    bestClear = false,
     clearance = -Infinity;
   for (let y = 40; y < HEIGHT; y += 60)
     for (let x = 40; x < WIDTH; x += 80) {
       const candidate = { x, y },
-        gap = Math.min(
-          ...rocks.filter((r) => !r.dead).map((r) => torusDistance(candidate, r) - rockRadius(r)),
-        );
-      if (gap > clearance) {
+        room = (bodies) =>
+          Math.min(
+            ...bodies
+              .filter((r) => !r.dead)
+              .map((r) => torusDistance(candidate, r) - rockRadius(r)),
+          ),
+        clear = room(keepOut) >= 0,
+        gap = clear ? room(rocks) : room(keepOut);
+      if (clear > bestClear || (clear === bestClear && gap > clearance)) {
         best = candidate;
+        bestClear = clear;
         clearance = gap;
       }
     }
-  return best;
+  return { ...best, clear: bestClear };
 }

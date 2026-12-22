@@ -21,6 +21,7 @@ import {
   mineBlock,
   mineReach,
   minePower,
+  mineTrack,
   cue,
   stepMine,
 } from './meteor-drift-mine.js';
@@ -44,6 +45,8 @@ const ROCK_BIRTH = 1.1;
 const HIT_SHIELD = 1.2;
 const LAUNCH_SHIELD = 2;
 const LEVEL_SHIELD = 1.1;
+const RESPAWN_MARGIN = 8;
+const RESPAWN_GRACE = 0.1;
 const THRUM_SECONDS = 0.45;
 const PUFF_SECONDS = 0.04;
 const PUFF_LIFE = 0.4;
@@ -469,13 +472,15 @@ export function simulateMeteors(s, dt, input, random) {
         s.phase = 'lost';
         break;
       }
-      const safe = safestLaunch([
-        ...s.rocks,
-        ...(s.wells ?? []).map((w) => ({ x: w.x, y: w.y, radius: w.core + 40 })),
-      ]);
+      const safe = safestLaunch(
+        [...s.rocks, ...(s.wells ?? []).map((w) => ({ x: w.x, y: w.y, radius: w.core + 40 }))],
+        mineTrack(s.mine, HULL_RADIUS + RESPAWN_MARGIN),
+      );
       s.ship = launchShip(s.ammo + s.reserve, safe.x, safe.y);
       s.hull = MAX_HULL;
-      s.invulnerable = LAUNCH_SHIELD;
+      s.invulnerable = safe.clear
+        ? LAUNCH_SHIELD
+        : Math.max(LAUNCH_SHIELD, s.mine.fuse + RESPAWN_GRACE);
       s.banner = 1;
     }
   }
