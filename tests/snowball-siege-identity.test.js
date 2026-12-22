@@ -208,7 +208,7 @@ test('identity: throws at a resting ball pack it, by keyboard and by the touch c
   assert.deepEqual([ball.stage, ball.pack, ball.w, ball.h], [0, 0, RULES.ballSize, RULES.ballSize]);
   assert.equal(ball.bouncesLeft, RULES.ballBounces);
   const view = g.getState().overpack;
-  assert.deepEqual(view.focus, { id: ball.id, stage: 0, pack: 0, mode: 'rest' });
+  assert.deepEqual(view.focus, { id: ball.id, stage: 0, pack: 0, mode: 'rest', canGrow: true });
   assert.deepEqual([view.stages, view.hits], [OVERPACK.stages, OVERPACK.hits]);
   const base = feet(ball);
   const centre = mid(ball);
@@ -253,7 +253,14 @@ test('identity: throws at a resting ball pack it, by keyboard and by the touch c
   step(g, 0.5);
   now = ballOf(g);
   assert.deepEqual([now.stage, now.w, now.bouncesLeft], [3, 40, 7]);
-  assert.deepEqual(g.getState().overpack.focus, { id: ball.id, stage: 3, pack: 0, mode: 'rest' });
+  assert.deepEqual(g.getState().overpack.focus, {
+    id: ball.id,
+    stage: 3,
+    pack: 0,
+    mode: 'rest',
+    canGrow: false,
+  });
+  assert.equal(now.canGrow, false, 'a full giant has nothing left to grow');
   const cues = since(h, mark).filter((n) => n !== 'shoot');
   assert.deepEqual(cues.slice(0, FULL_PACK), [
     'pack1',
@@ -409,6 +416,151 @@ test('identity: limits: three stages, the throw cooldown, no packing a rolling b
   assert.equal(other.g.getState().balls.length, 0);
   assert.equal(other.g.getState().stats.overpacked, 1);
   assert.equal(other.g.getState().overpack.focus, null);
+});
+
+function creepTo(g, px) {
+  const gap = (q) => q.hero.x - (q.balls[0].x + q.balls[0].w);
+  until(g, (q) => gap(q) < px + 12, [SOLO.left], 3);
+  step(g, 0.2);
+  for (let n = 0; n < 4 * HZ && gap(g.getState()) > px; n++)
+    g.update(1 / HZ, input(n % 3 === 0 ? [SOLO.left] : []));
+  step(g, 0.3);
+  const s = g.getState();
+  assert.ok(gap(s) > px - 1 && gap(s) <= px, `the hero stands ${gap(s).toFixed(2)} px away`);
+  assert.equal(s.hero.face, -1);
+  assert.equal(s.balls[0].mode, 'rest');
+  return gap;
+}
+
+test('identity: holding the throw key packs a nearby ball to a giant without kicking it away', () => {
+  for (const px of [9, 12, 15]) {
+    const { g, h, ball } = pit();
+    const gap = creepTo(g, px);
+    const mark = h.sounds.length;
+    for (let n = 0; n < 8 * HZ && ballOf(g)?.stage < GIANT; n++) {
+      g.update(1 / HZ, input(['KeyX'], n === 0 ? ['KeyX'] : []));
+      assert.equal(ballOf(g)?.mode, 'rest', `${px} px: the ball stays put while it is packed`);
+    }
+    step(g, 1, ['KeyX']);
+    const giant = ballOf(g);
+    assert.deepEqual(
+      [giant.id, giant.stage, giant.w, giant.mode, giant.vx],
+      [ball.id, 3, 40, 'rest', 0],
+      `${px} px: a giant, still resting`,
+    );
+    assert.ok(gap(g.getState()) < 8, 'the grown ball now sits inside the kick reach');
+    const heard = since(h, mark);
+    assert.equal(count(heard, 'grow'), 3);
+    for (const cue of ['rumble', 'move', 'bounce', 'shatter']) assert.equal(count(heard, cue), 0);
+    assert.equal(g.getState().stats.giants, 0);
+    step(g, 0.3);
+    if (px === 12) {
+      assert.ok(until(g, (q) => q.balls[0]?.mode === 'roll', [SOLO.left], 1));
+      assert.ok(ballOf(g).vx < 0, 'walking into it still rolls it');
+    } else {
+      g.update(1 / HZ, input(['KeyX'], ['KeyX']));
+      const kicked = ballOf(g);
+      assert.deepEqual([kicked.mode, kicked.stage], ['roll', 3], 'a fresh press still kicks it');
+      assert.ok(kicked.vx < 0);
+    }
+    assert.equal(since(h, mark).filter((n) => n === 'rumble').length, 1);
+    assert.equal(g.getState().stats.giants, 1);
+  }
+
+  const plain = pit();
+  const gap = creepTo(plain.g, 20);
+  assert.equal(ballOf(plain.g).pack + ballOf(plain.g).stage, 0);
+  until(plain.g, (q) => gap(q) < 7.5, [SOLO.left], 1);
+  step(plain.g, 0.3);
+  assert.equal(ballOf(plain.g).mode, 'rest');
+  const from = plain.h.sounds.length;
+  step(plain.g, 2 / HZ, ['KeyX']);
+  assert.equal(
+    ballOf(plain.g).mode,
+    'roll',
+    'a ball nobody packed is kicked by a held key as before',
+  );
+  assert.deepEqual(since(plain.h, from).slice(0, 2), ['hit', 'move']);
+
+  const tapper = pit();
+  creepTo(tapper.g, 9);
+  for (let n = 0; n < 12 && ballOf(tapper.g)?.mode === 'rest'; n++) {
+    tapper.g.update(1 / HZ, input(['KeyX'], ['KeyX']));
+    step(tapper.g, 0.35);
+  }
+  const tapped = ballOf(tapper.g) ?? { mode: 'gone', stage: 1 };
+  assert.ok(tapped.mode !== 'rest', 'separate presses are kicks once the ball is in reach');
+  assert.equal(tapper.g.getState().stats.overpacked, 1);
+});
+
+test('identity: a ball under the top band has no room to grow and the game says so', () => {
+  for (const lang of ['en', 'zh']) {
+    const { g, h } = start({ floor: 21, seed: 2, lang });
+    const top = (q) => q.foes.find((e) => e.kind === 'walker' && e.y < 60);
+    const mid4 = (q) => q.foes.find((e) => e.kind === 'walker' && e.y > 90 && e.y < 130);
+    step(g, 1.05);
+    until(g, (q) => q.hero.x <= 146, [SOLO.left]);
+    assert.ok(until(g, (q) => top(q).x < 60 && top(q).dir < 0 && mid4(q).x > 240));
+    for (let hop = 0; hop < 3; hop++) {
+      step(g, 0.5, [SOLO.jump], [SOLO.jump]);
+      until(g, (q) => q.hero.grounded);
+    }
+    assert.equal(feet(g.getState().hero), RULES.top + RULES.tile, 'on the top plank');
+    const ball = snowNearest(g);
+    assert.equal(feet(ball), RULES.top + RULES.tile);
+    assert.ok(ball.y - (OVERPACK.sizes[1] - OVERPACK.sizes[0]) < RULES.top, 'no headroom');
+    let s = g.getState();
+    assert.equal(ball.canGrow, false);
+    assert.deepEqual([ball.stage, ball.pack, ball.w], [0, 0, 22]);
+    assert.equal(s.overpack.tip, null, 'no tip asks for throws that cannot work');
+    assert.equal(s.overpack.learned, false);
+    if (s.overpack.focus) assert.equal(s.overpack.focus.canGrow, false);
+    assert.equal(s.message, null);
+    const quiet = recorder();
+    g.draw(quiet.ctx);
+    assert.ok(!quiet.texts.some((t) => /Keep throwing|继续投雪/.test(t)));
+    const mark = h.sounds.length;
+    step(g, 2.4);
+    g.update(1 / HZ, input(['KeyX'], ['KeyX']));
+    step(g, 0.5);
+    s = g.getState();
+    assert.deepEqual(since(h, mark), ['shoot', 'hit'], 'the first wasted throw is answered');
+    assert.match(s.message.en, /No room here/);
+    assert.match(s.message.zh, /空间不够/);
+    assert.ok(CJK.test(s.message.zh) && !CJK.test(s.message.en));
+    assert.ok(s.status[lang].includes(s.message[lang]));
+    const shot = recorder();
+    g.draw(shot.ctx);
+    assert.ok(shot.texts.includes(s.message[lang]), `${lang}: the notice is drawn`);
+    assert.equal(shot.bad(), 0);
+    assert.deepEqual(
+      [s.balls[0].stage, s.balls[0].pack, s.balls[0].w, s.balls[0].y],
+      [0, 0, 22, ball.y],
+    );
+    assert.ok(s.balls[0].life > RULES.ballRest - 0.6, 'the throw still tops up the thaw clock');
+    const from = h.sounds.length;
+    step(g, 3.2, ['KeyX']);
+    step(g, 0.5);
+    s = g.getState();
+    const later = since(h, from);
+    assert.ok(count(later, 'shoot') >= 12);
+    assert.deepEqual(
+      later.filter((n) => n !== 'shoot'),
+      [],
+      'later throws are silent, not nagging',
+    );
+    assert.equal(s.message, null);
+    assert.deepEqual(
+      [s.balls[0].id, s.balls[0].stage, s.balls[0].pack, s.balls[0].w, s.balls[0].canGrow],
+      [ball.id, 0, 0, 22, false],
+    );
+    assert.equal(s.overpack.tip, null);
+    assert.deepEqual([s.stats.overpacked, s.score, s.lives], [0, 0, RULES.lives]);
+    push(g);
+    const rolling = ballOf(g);
+    assert.deepEqual([rolling.mode, rolling.bounces + rolling.bouncesLeft], ['roll', 4]);
+    assert.equal(h.ends.length, 0);
+  }
 });
 
 test('identity: a ball that is never overpacked is the old ball', () => {

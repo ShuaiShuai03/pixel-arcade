@@ -1141,33 +1141,46 @@ const STAGE_POPS = [
   { en: 'GIANT!', zh: '巨型雪球！' },
 ];
 
-function growBall(grid, b) {
-  const size = OVERPACK.sizes[ballStage(b) + 1];
+const NO_ROOM = freeze({
+  en: 'No room here: this snowball cannot grow',
+  zh: '这里空间不够：这个雪球滚不大',
+});
+
+function growRoom(grid, b) {
+  const stage = ballStage(b);
+  if (b.mode !== 'rest' || stage >= OVERPACK.stages) return null;
+  const size = OVERPACK.sizes[stage + 1];
   const d = size - b.w;
   const probe = { x: b.x - d / 2, y: b.y - d, w: size, h: size };
-  if (probe.y < TOP) return false;
+  if (probe.y < TOP) return null;
   const x0 = probe.x;
-  if (!clearOfWalls(grid, probe) || Math.abs(probe.x - x0) > d) return false;
-  b.x = probe.x;
-  b.y = probe.y;
-  b.w = b.h = size;
-  return true;
+  if (!clearOfWalls(grid, probe) || Math.abs(probe.x - x0) > d) return null;
+  return probe;
 }
 
-function packBall(s, b, gain, emit) {
+function packBall(s, b, gain, owner, emit) {
   b.life = RULES.ballRest;
   const stage = ballStage(b);
   if (stage >= OVERPACK.stages) return;
-  const had = b.pack ?? 0;
-  b.pack = Math.min(OVERPACK.hits, had + gain);
-  s.pack.focus = b.id;
-  if (b.pack < OVERPACK.hits || !growBall(s.grid, b)) {
-    if (b.pack > had) {
-      powder(s, cx(b), cy(b), 4, { speed: 40 });
-      emit(PACK_CUES[stage]);
-    }
+  const room = growRoom(s.grid, b);
+  if (!room) {
+    if (b.cramped) return;
+    b.cramped = true;
+    say(s, NO_ROOM.en, NO_ROOM.zh);
+    emit('hit');
     return;
   }
+  if (owner) owner.packing = b.id;
+  b.pack = Math.min(OVERPACK.hits, (b.pack ?? 0) + gain);
+  s.pack.focus = b.id;
+  if (b.pack < OVERPACK.hits) {
+    powder(s, cx(b), cy(b), 4, { speed: 40 });
+    emit(PACK_CUES[stage]);
+    return;
+  }
+  b.x = room.x;
+  b.y = room.y;
+  b.w = b.h = room.w;
   b.stage = stage + 1;
   b.pack = 0;
   s.stats.overpacked++;
@@ -1335,7 +1348,7 @@ function shatter(s, b, emit) {
 // The throw key also kicks a snowball resting right in front of the hero.
 function kickAhead(s, h, emit) {
   const reach = { x: h.face > 0 ? h.x + h.w - 2 : h.x - 8, y: h.y, w: 10, h: h.h };
-  const ball = s.balls.find((b) => b.mode === 'rest' && overlap(b, reach));
+  const ball = s.balls.find((b) => b.mode === 'rest' && b.id !== h.packing && overlap(b, reach));
   if (!ball) return false;
   launch(s, ball, h.face, 0, emit);
   return true;
@@ -1383,6 +1396,7 @@ function heroTick(s, h, ctl, emit) {
   h.buf = Math.max(0, h.buf - STEP);
   if (h.pj) h.buf = P.buffer;
   if (h.pt) h.shotBuf = P.shotBuffer;
+  if (h.pt || !ctl.throwHeld) h.packing = null;
   h.pj = h.pt = false;
   h.coyote = h.grounded ? P.coyote : Math.max(0, h.coyote - STEP);
 
@@ -1784,7 +1798,14 @@ function shotTick(s, emit) {
       sh.dead = true;
       const t = best.target;
       if (best.kind === 'foe') snowHit(s, t, sh.gain, emit);
-      else if (best.kind === 'ball') packBall(s, t, sh.gain, emit);
+      else if (best.kind === 'ball')
+        packBall(
+          s,
+          t,
+          sh.gain,
+          [s.hero, s.hero2].find((h) => h?.idx === sh.owner),
+          emit,
+        );
       else if (best.kind === 'ember') {
         t.dead = true;
         addScore(s, 20, emit);
@@ -2157,7 +2178,7 @@ function tipTick(s) {
   if (s.clear > 0 || s.phase !== 'playing') return;
   const resting = s.balls.filter((b) => !b.dead && b.mode === 'rest');
   if (!p.learned && p.grow > 0) {
-    const ball = resting.find((b) => ballStage(b) < OVERPACK.stages);
+    const ball = resting.find((b) => growRoom(s.grid, b));
     if (!ball) return;
     p.grow--;
     p.tip = { key: 'grow', ball: ball.id };
@@ -2853,7 +2874,13 @@ function overpackView(s) {
         }
       : null,
     focus: focus
-      ? { id: focus.id, stage: ballStage(focus), pack: focus.pack ?? 0, mode: focus.mode }
+      ? {
+          id: focus.id,
+          stage: ballStage(focus),
+          pack: focus.pack ?? 0,
+          mode: focus.mode,
+          canGrow: !!growRoom(s.grid, focus),
+        }
       : null,
   };
 }
@@ -2937,6 +2964,7 @@ export function snapshot(s) {
       bouncesLeft: bounceLimit(b) - b.bounces,
       stage: ballStage(b),
       pack: b.pack ?? 0,
+      canGrow: !!growRoom(s.grid, b),
       life: b.life,
       wobbling: b.mode === 'rest' && b.life < RULES.ballWobble,
       holds: b.occupant ? b.occupant.kind : null,
@@ -3317,7 +3345,7 @@ function drawFoe(ctx, e, f) {
   if (e.flash > 0) rect(ctx, '#ffffff', x + 2, y + 2, e.w - 4, 4);
 }
 
-function drawBall(ctx, b, f) {
+function drawBall(ctx, b, f, open) {
   const stage = ballStage(b);
   const resting = b.mode === 'rest';
   const wobbling = resting && b.life < RULES.ballWobble;
@@ -3358,7 +3386,7 @@ function drawBall(ctx, b, f) {
     return;
   }
   const mid = Math.round(x + b.w / 2);
-  for (let i = 0; i < OVERPACK.stages; i++) {
+  for (let i = 0; i < (open ? OVERPACK.stages : stage); i++) {
     const px = mid - 10 + i * 7;
     rect(ctx, '#0b2748', px - 1, b.y - 10, 8, 8);
     rect(ctx, i < stage ? '#ffffff' : '#3f72a8', px, b.y - 9, 6, 6);
@@ -3706,7 +3734,7 @@ export function render(ctx, s, env) {
     } else rect(ctx, f % 6 < 3 ? '#ffe45e' : '#ff6a2b', m.x - 12, TOP + 2, 24, 6);
   }
   for (const p of s.pickups) drawPickup(ctx, p, f);
-  for (const b of s.balls) drawBall(ctx, b, f);
+  for (const b of s.balls) drawBall(ctx, b, f, !!growRoom(s.grid, b));
   for (const e of s.enemies) drawFoe(ctx, e, f);
   if (s.boss) drawBoss(ctx, s.boss, f);
   for (const z of s.hz) drawHazard(ctx, z, f);
