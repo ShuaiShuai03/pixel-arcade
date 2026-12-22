@@ -4,6 +4,7 @@ import {
   bladeHits,
   cellAt,
   downhill,
+  downhillOn,
   driveBody,
   rayBox,
   sight,
@@ -21,6 +22,23 @@ const STRIKE = { guard: 0.18, warden: 0.5 };
 const RECOVER = { guard: 0.65, warden: 1.1 };
 const REACH = { guard: 30, archer: 150, warden: 58 };
 const ARROW_SPEED = 150;
+export const ALERT_TIME = 2;
+export const GUARD_RING = 24;
+
+export function provoke(e) {
+  if (!e.lured) return;
+  e.alert = ALERT_TIME;
+  e.guarding = false;
+}
+function standGuard(s, e) {
+  const reach = Math.hypot(s.key.x - e.x, s.key.y - e.y);
+  if (reach < GUARD_RING || e.hit > 0) return [0, 0];
+  const target = downhillOn(s.keyPath, e.x, e.y, s.key),
+    ex = target.x - e.x,
+    ey = target.y - e.y,
+    d = Math.hypot(ex, ey);
+  return d > 1 ? [(ex / d) * e.speed, (ey / d) * e.speed] : [0, 0];
+}
 
 export function hurt(s, env, x, y) {
   if (s.invulnerable > 0) return;
@@ -114,7 +132,7 @@ export function stepEnemy(s, e, h, env) {
           o.state = 'approach';
   }
   let velocity = [0, 0];
-  if (e.state === 'approach') velocity = approach(s, e, distance);
+  if (e.state === 'approach') velocity = e.guarding ? standGuard(s, e) : approach(s, e, distance);
   else if (e.state === 'windup' && e.timer === 0) finishWindup(s, e, env);
   else if (e.state === 'active') strike(s, e, env);
   else if (e.state === 'recover' && e.timer === 0) e.state = 'approach';

@@ -199,8 +199,8 @@ export const LEVELS = freeze([
   level(
     'Key Trap',
     '钥匙陷阱',
-    'Grey statues wake when you lift the key. Hold the doorway.',
-    '拿起钥匙时灰色雕像会苏醒。守住门口。',
+    'Statues wake when you lift the key. Q sets it down: they turn to stone.',
+    '拿起钥匙时灰色雕像会苏醒。按Q放下钥匙，它们会变回石头。',
     {
       walls: [
         [6, 2, 14, 2],
@@ -855,6 +855,10 @@ function makeEnemies(spec, level) {
         armor: type === 'guard' && spec.armor,
         speed: CHARACTERS[type].speed * spec.pace,
         hit: 0,
+        wounded: false,
+        lured: false,
+        guarding: false,
+        alert: 0,
         state: awake ? 'approach' : 'sleep',
         timer: 0,
         aim: { x: 1, y: 0 },

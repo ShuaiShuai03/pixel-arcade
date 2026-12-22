@@ -46,26 +46,28 @@ function cellLabel(n, unlocked, env) {
   return n === LEVEL_COUNT ? env.t('FINAL', '最终') : env.t('NEXT', '下一关');
 }
 export function drawMenu(ctx, menu, env) {
-  ctx.fillStyle = '#10222d';
+  ctx.fillStyle = '#0d0907';
   ctx.fillRect(0, 0, 480, 320);
-  text(ctx, env.t('CHOOSE A CHAMBER', '选择密室'), 240, 8, '#e2dda4', 14, 'center');
+  ctx.fillStyle = '#6b4f2a';
+  ctx.fillRect(15, 27, 450, 1);
+  text(ctx, env.t('CHOOSE A CHAMBER', '选择密室'), 240, 8, '#f2dc9c', 14, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) {
     const q = menuCell(n),
       open = n <= menu.unlocked;
-    ctx.fillStyle = open ? '#2c4a4c' : '#182c36';
+    ctx.fillStyle = open ? '#4a3826' : '#1c1511';
     ctx.fillRect(q.x, q.y, q.w, q.h);
-    text(ctx, String(n), q.x + q.w / 2, q.y + 5, open ? '#e2dda4' : '#5f7b80', 14, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 5, open ? '#f2dc9c' : '#6a5c4a', 14, 'center');
     text(
       ctx,
       cellLabel(n, menu.unlocked, env),
       q.x + q.w / 2,
       q.y + 23,
-      open ? '#a9d4b5' : '#5f7b80',
+      open ? '#e0a45c' : '#6a5c4a',
       9,
       'center',
     );
     if (n === menu.cursor) {
-      ctx.strokeStyle = '#f4d19a';
+      ctx.strokeStyle = '#ffd36a';
       ctx.lineWidth = 2;
       ctx.strokeRect(q.x - 1, q.y - 1, q.w + 2, q.h + 2);
     }
@@ -77,17 +79,17 @@ export function drawMenu(ctx, menu, env) {
     `${menu.cursor}. ${env.t(chosen.name.en, chosen.name.zh)}`,
     240,
     top,
-    '#e2dda4',
+    '#f2dc9c',
     13,
     'center',
   );
-  text(ctx, env.t(chosen.tip.en, chosen.tip.zh), 240, top + 22, '#c1d9c5', 10, 'center');
+  text(ctx, env.t(chosen.tip.en, chosen.tip.zh), 240, top + 22, '#d9c8a0', 10, 'center');
   text(
     ctx,
     env.t('Arrows move · Space or tap starts', '方向键移动 · 空格或点按开始'),
     240,
     300,
-    '#91b0b4',
+    '#a8946e',
     10,
     'center',
   );

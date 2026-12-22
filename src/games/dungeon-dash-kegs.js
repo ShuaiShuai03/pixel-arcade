@@ -2,7 +2,7 @@
 // the blast hurts everyone in reach (the player too), breaks cracked walls and lights nearby
 // kegs. Kegs never move and are not solid, so a needed wall always keeps a keg beside it.
 import { bladeHits, cellAt } from './dungeon-dash-world.js';
-import { hurt } from './dungeon-dash-foes.js';
+import { hurt, provoke } from './dungeon-dash-foes.js';
 
 export const BLAST_RADIUS = 46;
 export const FUSE = { sword: 1.5, arrow: 1, chain: 0.35 };
@@ -28,6 +28,8 @@ function blast(s, keg, env) {
   for (const e of s.enemies)
     if (within(e)) {
       e.hp -= DAMAGE[e.type];
+      e.wounded = true;
+      provoke(e);
       e.hit = 0.25;
       const d = Math.hypot(e.x - keg.x, e.y - keg.y) || 1;
       e.vx += ((e.x - keg.x) / d) * 120;
@@ -99,7 +101,7 @@ export function drawKegs(ctx, s) {
 }
 /** Cracked wall tiles: a wall with a jagged fissure. */
 export function drawCrack(ctx, px, py) {
-  ctx.fillStyle = '#20313a';
+  ctx.fillStyle = '#140d0a';
   ctx.fillRect(px + 9, py + 3, 2, 5);
   ctx.fillRect(px + 7, py + 7, 2, 4);
   ctx.fillRect(px + 10, py + 10, 2, 5);

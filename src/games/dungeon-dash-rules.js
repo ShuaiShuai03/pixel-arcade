@@ -1,9 +1,9 @@
 // Per-chamber state and the fixed-step simulation of the player, hazards and pickups.
 import { LEVELS, LEVEL_COUNT, buildLevel } from './dungeon-dash-levels.js';
 import {
-  HALF,
   SPIKE,
   SPIKE_PERIOD,
+  SPIKE_REACH,
   bladeHits,
   blocked,
   driveBody,
@@ -12,19 +12,28 @@ import {
   sight,
   weaponSegment,
 } from './dungeon-dash-world.js';
-import { hurt, stepArrows, stepEnemy, wakeAll } from './dungeon-dash-foes.js';
+import { hurt, provoke, stepArrows, stepEnemy } from './dungeon-dash-foes.js';
 import { bladeLights, stepKegs } from './dungeon-dash-kegs.js';
+import {
+  SET_KEY_CODE,
+  freshKeyState,
+  keyInReach,
+  liftKey,
+  setKeyDown,
+  stepKey,
+} from './dungeon-dash-key.js';
 
 export const START_HEALTH = 5;
 export const MAX_FLASKS = 3;
 const TIP_TIME = 8;
+const DRONE_PERIOD = 7;
+const SNAP_EARSHOT = 150;
 export const BUFFER_TIME = { swing: 0.3, dash: 0.3, heal: 0.5 };
 const SWING_COST = 18,
   DASH_COST = 22,
   STEP_LIMIT = 1 / 30;
 // Shorter than the swing cooldown, so a staggered guard is never held in place for a free chain.
 const STAGGER = 0.3;
-const SPIKE_REACH = HALF + 9;
 
 export const playerBlade = (s) =>
   !s.swing || s.swing.elapsed < 0.07 || s.swing.elapsed >= 0.23
@@ -69,6 +78,7 @@ export function enterLevel(s, level) {
     time: 0,
     shake: 0,
     buffer: { swing: 0, dash: 0, heal: 0 },
+    ...freshKeyState(),
   });
   toast(s, LEVELS[level - 1].tip.en, LEVELS[level - 1].tip.zh, TIP_TIME);
 }
@@ -112,7 +122,7 @@ function pullLever(s, env, lever) {
     lever.opens === 'spikes' ? 'Spike mechanism disabled' : 'A gate opened',
     lever.opens === 'spikes' ? '尖刺机关已关闭' : '一道闸门已打开',
   );
-  env.sound('coin');
+  env.sound(lever.opens === 'spikes' ? 'coin' : 'gateRumble');
 }
 function use(s, env) {
   const near = (o) =>
@@ -219,6 +229,8 @@ function stepSwing(s, h, env) {
       ) {
         s.swing.hitIds.push(e.id);
         e.hp--;
+        e.wounded = true;
+        provoke(e);
         e.hit = 0.2;
         const d = Math.hypot(e.x - s.player.x, e.y - s.player.y) || 1;
         e.vx += ((e.x - s.player.x) / d) * 90;
@@ -234,8 +246,16 @@ function stepSwing(s, h, env) {
   if (s.swing.elapsed >= 0.4) s.swing = null;
 }
 function stepHazards(s, env) {
+  let snapped = false;
   for (const hazard of s.hazards) {
+    const before = hazard.state;
     hazard.state = hazard.disabled ? 'safe' : spikeState(s.time, hazard.offset);
+    if (
+      hazard.state === 'active' &&
+      before !== 'active' &&
+      Math.hypot(s.player.x - hazard.x, s.player.y - hazard.y) < SNAP_EARSHOT
+    )
+      snapped = true;
     if (
       hazard.state === 'active' &&
       Math.abs(s.player.x - hazard.x) < SPIKE_REACH &&
@@ -243,6 +263,7 @@ function stepHazards(s, env) {
     )
       hurt(s, env, hazard.x, hazard.y);
   }
+  if (snapped) env.sound('spikeSnap');
 }
 function collect(s, env) {
   const touching = (p) =>
@@ -262,13 +283,7 @@ function collect(s, env) {
     env.sound('coin');
     return false;
   });
-  if (!s.hasKey && touching(s.key)) {
-    s.hasKey = true;
-    s.score += 100;
-    wakeAll(s, 'key');
-    toast(s, 'Key found — head for the exit', '找到钥匙，前往出口');
-    env.sound('coin');
-  }
+  if (keyInReach(s)) liftKey(s, env);
 }
 /** The chamber is done when the key is held and, unless the level says otherwise, nobody is left. */
 export const exitOpen = (s) =>
@@ -295,7 +310,9 @@ function cornerAssist(s, move) {
     }
   return move;
 }
-function stepBody(s, h, move) {
+function stepBody(s, h, move, env) {
+  if (Math.floor((s.time + h) / DRONE_PERIOD) > Math.floor(s.time / DRONE_PERIOD))
+    env.sound('drone');
   s.time += h;
   s.stamina = Math.min(100, s.stamina + 24 * h);
   for (const name of ['dash', 'dashCooldown', 'healCooldown', 'invulnerable', 'cooldown', 'shake'])
@@ -337,6 +354,7 @@ export function stepDungeon(s, dt, i, env) {
   if (i.pressed('KeyH', 'KeyX')) s.buffer.heal = BUFFER_TIME.heal;
   if (i.pressed('Space', 'KeyJ')) s.buffer.swing = BUFFER_TIME.swing;
   if (i.pressed('KeyE', 'Enter')) use(s, env);
+  if (i.pressed(SET_KEY_CODE)) setKeyDown(s, env);
   const held = i.held('Space', 'KeyJ');
   // Limit relative footprint travel even after an unusually strong impulse.
   const fastest = Math.max(
@@ -346,15 +364,17 @@ export function stepDungeon(s, dt, i, env) {
     count = Math.max(1, Math.ceil(dt * Math.max(240, (fastest + 230) / 3))),
     h = dt / count;
   for (let step = 0; step < count && s.phase === 'playing'; step++) {
-    stepBody(s, h, move);
+    stepBody(s, h, move, env);
     stepPlayerActions(s, h, held, env);
     stepSwing(s, h, env);
     reapEnemies(s, env);
     s.pathTimer -= h;
-    if (s.pathTimer <= 0) {
+    const rerouted = s.pathTimer <= 0;
+    if (rerouted) {
       s.path = pathField(s);
       s.pathTimer = 0.18;
     }
+    stepKey(s, h, env, rerouted);
     for (const e of s.enemies) stepEnemy(s, e, h, env);
     const actors = [s.player, ...s.enemies];
     for (let a = 0; a < actors.length; a++)

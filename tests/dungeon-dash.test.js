@@ -9,8 +9,10 @@ import {
   meta,
 } from '../src/games/dungeon-dash.js';
 import { LEVELS } from '../src/games/dungeon-dash-levels.js';
-import { WARNING_HALF_ARC } from '../src/games/dungeon-dash-foes.js';
+import { drawDungeon } from '../src/games/dungeon-dash-draw.js';
+import { ALERT_TIME, GUARD_RING, WARNING_HALF_ARC } from '../src/games/dungeon-dash-foes.js';
 import { BLAST_RADIUS, CRACKED, FUSE, ignite } from '../src/games/dungeon-dash-kegs.js';
+import { PETRIFY, TEASE, WARD, keySpot } from '../src/games/dungeon-dash-key.js';
 import { harness, input, mockContext } from './harness.js';
 
 function foe(x, y, extra = {}) {
@@ -456,4 +458,213 @@ test('a blast lights kegs within reach, which follow on a short fuse', () => {
   ignite(t.kegs[0], 1);
   ignite(t.kegs[0], 3);
   assert.equal(t.kegs[0].fuse, 1, 'relighting never lengthens a fuse');
+});
+test('a blast wounds a stone statue, so it wakes and stays awake while the key rests', () => {
+  const s = arena(21);
+  s.hasKey = true;
+  s.enemies = [
+    foe(160, 150, { id: 'near', wake: 'key', state: 'approach', timer: 0, hp: 4 }),
+    foe(300, 150, { id: 'far', wake: 'key', state: 'approach', timer: 0, hp: 4 }),
+  ];
+  s.player.x = 60;
+  s.player.y = 250;
+  run(s, 1, [], ['KeyQ']);
+  assert.ok(s.keyDown && !s.hasKey);
+  assert.deepEqual(s.key, { x: 60, y: 250 });
+  run(s, Math.ceil(PETRIFY * 120) + 2);
+  assert.ok(
+    s.enemies.every((e) => e.state === 'sleep'),
+    'both unhurt statues turned to stone',
+  );
+  s.kegs = [{ x: 170, y: 150, id: 'k', fuse: 0.05 }];
+  run(s, 30);
+  assert.equal(s.blasts, 1);
+  const near = s.enemies.find((e) => e.id === 'near'),
+    far = s.enemies.find((e) => e.id === 'far');
+  assert.ok(near.wounded && near.hp === 2 && near.state !== 'sleep', 'the blasted statue woke');
+  assert.ok(!far.wounded && far.state === 'sleep', 'the other one is still stone');
+  run(s, 240);
+  assert.notEqual(near.state, 'sleep', 'a wounded statue never hardens again');
+  assert.deepEqual(s.key, { x: 60, y: 250 }, 'the key is where it was set down');
+});
+test('the key is refused wherever the hero could not stand to lift it again', () => {
+  const s = arena();
+  s.hasKey = true;
+  assert.equal(keySpot(s), 'ok');
+  s.player.x = 30;
+  s.player.y = 40;
+  assert.equal(keySpot(s), 'wall', 'a footprint inside the outer wall');
+  run(s, 1, [], ['KeyQ']);
+  assert.ok(s.hasKey && !s.keyDown && s.keySets === 0);
+  assert.match(s.toast.en, /No open floor here/);
+  s.player.x = 100;
+  s.player.y = 150;
+  s.hazards = [{ x: 110, y: 150, offset: 0, disabled: true, state: 'safe' }];
+  assert.equal(keySpot(s), 'ok', 'a disarmed plate is plain floor');
+  s.hazards[0].disabled = false;
+  assert.equal(keySpot(s), 'spikes');
+  s.hazards = [];
+  s.hasKey = false;
+  assert.equal(keySpot(s), 'none');
+});
+const awake = (x, y, extra = {}) => foe(x, y, { state: 'approach', timer: 0, speed: 40, ...extra });
+test('a resting key draws guards and the warden that see it; archers, statues and sleepers ignore it', () => {
+  const s = arena();
+  s.hasKey = true;
+  s.enemies = [
+    awake(300, 150, { id: 'guard' }),
+    awake(300, 100, { id: 'warden', type: 'warden', speed: 30 }),
+    awake(300, 200, { id: 'archer', type: 'archer', speed: 30 }),
+    awake(300, 250, { id: 'statue', wake: 'key', wounded: true }),
+    foe(350, 150, { id: 'sleeper', state: 'sleep', timer: 0 }),
+  ];
+  const named = (id) => s.enemies.find((e) => e.id === id);
+  run(s, 1, [], ['KeyQ']);
+  assert.ok(s.keyDown);
+  assert.deepEqual(
+    s.enemies.map((e) => [e.id, !!e.lured]),
+    [
+      ['guard', true],
+      ['warden', true],
+      ['archer', false],
+      ['statue', false],
+      ['sleeper', false],
+    ],
+  );
+  assert.match(s.toast.en, /Key set down as bait: 2 guards break off to guard it/);
+  assert.ok(!named('guard').guarding, 'a hero standing on the key is still hunted');
+  s.player.x = 420;
+  s.player.y = 60;
+  s.invulnerable = 60;
+  run(s, 120 * 13);
+  for (const id of ['guard', 'warden']) {
+    assert.ok(named(id).guarding, `${id} stands guard`);
+    assert.ok(Math.hypot(named(id).x - s.key.x, named(id).y - s.key.y) < GUARD_RING + 18, id);
+    assert.equal(named(id).state, 'approach');
+  }
+  for (const id of ['archer', 'statue']) {
+    const e = named(id);
+    assert.ok(!e.lured && !e.guarding);
+    assert.ok(
+      Math.hypot(e.x - s.player.x, e.y - s.player.y) < Math.hypot(e.x - s.key.x, e.y - s.key.y),
+      `${id} went for the hero`,
+    );
+  }
+  assert.equal(named('sleeper').state, 'sleep');
+  s.player.x = s.key.x;
+  s.player.y = s.key.y;
+  s.keyArmed = true;
+  run(s, 1);
+  assert.ok(s.hasKey && !s.keyDown);
+  assert.ok(s.enemies.every((e) => !e.lured && !e.guarding && e.alert === 0));
+  assert.deepEqual(s.keyPath, []);
+});
+test('a guarding foe turns on the hero inside 60 px of it or of the key, with sight, for two seconds', () => {
+  const s = arena();
+  s.hasKey = true;
+  s.invulnerable = 600;
+  s.enemies = [awake(160, 150, { speed: 0 })];
+  const [guard] = s.enemies,
+    stand = (x, y, frames = 1) => {
+      s.player.x = x;
+      s.player.y = y;
+      s.player.vx = s.player.vy = 0;
+      run(s, frames);
+    };
+  run(s, 1, [], ['KeyQ']);
+  assert.deepEqual(s.key, { x: 100, y: 150 });
+  assert.ok(guard.lured && guard.alert === ALERT_TIME);
+  stand(160, 150 + TEASE + 1, Math.ceil(ALERT_TIME * 120) + 2);
+  assert.ok(guard.guarding && guard.alert === 0, 'out of both rings it calms down');
+  stand(160, 150 + TEASE + 1, 240);
+  assert.ok(guard.guarding, 'and stays calm just outside');
+  stand(160, 150 + TEASE - 1);
+  assert.ok(!guard.guarding && guard.alert === ALERT_TIME, 'one step inside its ring rouses it');
+  stand(160, 150 + TEASE + 1, Math.round(ALERT_TIME * 120) - 12);
+  assert.ok(!guard.guarding && guard.alert > 0, 'it stays roused for almost two seconds');
+  stand(160, 150 + TEASE + 1, 14);
+  assert.ok(guard.guarding, 'then goes back on guard');
+  stand(100, 150 + WARD + 1, 5);
+  assert.ok(guard.guarding, 'outside the ring round the key');
+  stand(100, 150 + WARD - 1);
+  assert.ok(!guard.guarding, 'inside the ring round the key');
+  stand(160, 150 + TEASE + 1, Math.ceil(ALERT_TIME * 120) + 2);
+  assert.ok(guard.guarding);
+  s.tiles[7][7] = 1;
+  stand(160, 200, 5);
+  assert.ok(Math.hypot(s.player.x - guard.x, s.player.y - guard.y) < TEASE);
+  assert.ok(guard.guarding, 'a wall between them hides the hero');
+  s.tiles[7][7] = 0;
+  s.pathTimer = 0;
+  stand(160, 200, 1);
+  assert.ok(!guard.guarding);
+});
+test('a blast rouses a gathered guard for two seconds, and bait behind a cracked wall waits for the breach', () => {
+  const s = arena(21);
+  s.hasKey = true;
+  s.invulnerable = 600;
+  s.enemies = [awake(160, 150, { speed: 0, hp: 4 })];
+  const [guard] = s.enemies;
+  run(s, 1, [], ['KeyQ']);
+  s.player.x = 400;
+  s.player.y = 260;
+  run(s, Math.ceil(ALERT_TIME * 120) + 2);
+  assert.ok(guard.guarding);
+  s.kegs = [{ x: 180, y: 150, id: 'k', fuse: 0.01 }];
+  run(s, 3);
+  assert.equal(s.blasts, 1);
+  assert.ok(guard.hp === 2 && guard.wounded && !guard.guarding && guard.alert > 0);
+  run(s, Math.ceil(ALERT_TIME * 120) + 2);
+  assert.ok(guard.lured && guard.guarding, 'left alone it returns to its post');
+
+  const t = arena(21);
+  for (let y = 1; y < 13; y++) t.tiles[y][10] = CRACKED;
+  t.hasKey = true;
+  t.invulnerable = 600;
+  t.enemies = [awake(300, 150)];
+  run(t, 1, [], ['KeyQ']);
+  t.player.x = 60;
+  t.player.y = 270;
+  run(t, 120 * 3);
+  assert.ok(t.keyDown && !t.enemies[0].lured, 'no sight through a cracked wall');
+  t.kegs = [{ x: 215, y: 160, id: 'k', fuse: 0.01 }];
+  run(t, 6);
+  assert.ok(t.wallsBroken >= 3);
+  assert.ok(t.enemies[0].lured, 'the breach shows it the key');
+  run(t, 120 * 8);
+  assert.ok(t.enemies[0].guarding);
+  assert.ok(Math.hypot(t.enemies[0].x - t.key.x, t.enemies[0].y - t.key.y) < GUARD_RING + 1);
+});
+test('the key chip counts baited guards and keeps a pip for every stone statue beside them', () => {
+  for (const lang of ['en', 'zh']) {
+    const s = arena(16),
+      { env } = harness({ lang }),
+      ctx = mockContext(),
+      texts = [],
+      rects = [];
+    s.hasKey = true;
+    s.enemies = [
+      awake(300, 150, { id: 'guard' }),
+      awake(300, 220, { id: 'statue', wake: 'key' }),
+      awake(340, 220, { id: 'other', wake: 'key' }),
+    ];
+    run(s, 1, [], ['KeyQ']);
+    s.player.x = 420;
+    s.player.y = 60;
+    run(s, Math.ceil(PETRIFY * 120) + 2);
+    assert.deepEqual(
+      s.enemies.map((e) => e.state),
+      ['approach', 'sleep', 'sleep'],
+    );
+    ctx.fillText = (text) => texts.push(String(text));
+    ctx.fillRect = (x, y, w, h) => rects.push([x, y, w, h]);
+    drawDungeon(ctx, s, env, null);
+    assert.ok(texts.includes(lang === 'en' ? 'BAIT 1' : '诱敌1'));
+    for (const n of [0, 1])
+      assert.ok(
+        rects.some((r) => r.join() === [417 + n * 6, 22, 4, 4].join()),
+        `stone pip ${n}`,
+      );
+    assert.ok(!rects.some((r) => r.join() === [429, 22, 4, 4].join()), 'two pips, not three');
+  }
 });

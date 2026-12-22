@@ -6,6 +6,7 @@ export const ROWS = 14;
 // Spike plates cycle safe, warning, active; the warning is long enough to read and step away.
 export const SPIKE = { safe: 1.4, warn: 1, active: 0.6 };
 export const SPIKE_PERIOD = SPIKE.safe + SPIKE.warn + SPIKE.active;
+export const SPIKE_REACH = HALF + 9;
 export const pos = (x, y) => ({ x: 30 + x * TILE, y: 40 + y * TILE });
 export const cellAt = (x, y) => [Math.floor((x - 20) / TILE), Math.floor((y - 30) / TILE)];
 export const solid = (s, cx, cy) => s.tiles[cy]?.[cx] !== 0;
@@ -115,8 +116,9 @@ const NEIGHBOURS = [
   [0, -1],
 ];
 /** Breadth-first walking distance from the player's cell over open tiles. */
-export function pathField(s) {
-  const [cx, cy] = cellAt(s.player.x, s.player.y),
+export const pathField = (s) => fieldFrom(s, s.player.x, s.player.y);
+export function fieldFrom(s, x, y) {
+  const [cx, cy] = cellAt(x, y),
     d = Array.from({ length: ROWS }, () => Array(COLS).fill(1000));
   if (!d[cy] || cx < 0 || cx >= COLS) return d;
   d[cy][cx] = 0;
@@ -132,12 +134,13 @@ export function pathField(s) {
   return d;
 }
 /** The open neighbour cell with the lowest walking distance, as a point to steer toward. */
-export function downhill(s, x, y) {
+export const downhill = (s, x, y) => downhillOn(s.path, x, y, s.player);
+export function downhillOn(field, x, y, goal) {
   const [cx, cy] = cellAt(x, y);
-  let lowest = s.path[cy]?.[cx] ?? 1000,
-    target = s.player;
+  let lowest = field[cy]?.[cx] ?? 1000,
+    target = goal;
   for (const [ox, oy] of NEIGHBOURS) {
-    const d = s.path[cy + oy]?.[cx + ox] ?? 1000;
+    const d = field[cy + oy]?.[cx + ox] ?? 1000;
     if (d < lowest) {
       lowest = d;
       target = pos(cx + ox, cy + oy);
