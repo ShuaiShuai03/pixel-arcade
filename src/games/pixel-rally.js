@@ -13,6 +13,33 @@ import {
   drawHudFeel,
   medalColor,
 } from './pixel-rally-feel.js';
+import {
+  SWAP_KEY,
+  SETTLE,
+  LOOKAHEAD,
+  COMPOUNDS,
+  tyreState,
+  requestSwap,
+  stepTyreClocks,
+  tyreFeedback,
+  tyreStatus,
+  fitLabel,
+  drawGlyph,
+  drawTyreBadge,
+  drawTyreHint,
+  drawSkids,
+  drawDust,
+  idealTyre,
+} from './pixel-rally-tyres.js';
+import {
+  LIVERY,
+  drawRoadside,
+  drawMarshalBoards,
+  drawGantry,
+  drawCheckpointFlags,
+  drawRain,
+  drawHudBars,
+} from './pixel-rally-stage.js';
 
 export { MEDALS, SLIPSTREAM, medalFor };
 
@@ -20,8 +47,8 @@ export const meta = {
   id: 'pixel-rally',
   name: { en: 'Pixel Rally', zh: '像素拉力赛' },
   description: {
-    en: 'Finish a 3.2 km, six-section rally in 120 seconds and chase the gold, silver and bronze medal times against a gold pace ghost. Hold gas, steer around traffic and brake before tight gaps. Tuck in behind a car to ride its slipstream, then pull out to pass. Steering assist straightens the car when released. Gravel, rain and grass reduce grip; quick chains of clean passes multiply their bonus, and checkpoint gates show your gold-pace split.',
-    zh: '在120秒内跑完3.2公里、六段路程，对照金牌配速幽灵冲击金、银、铜牌时间。按住加速，转向避车，窄处提前刹车。紧跟前车可借尾流提速，再变道超车。松开转向时辅助系统回正。碎石、雨水和草地降低抓地力；快速连续的无碰撞超车可叠加奖励，检查点会显示与金牌配速的差距。',
+    en: 'Finish a 3.2 km, six-section rally in 120 seconds and chase the gold, silver and bronze medal times against a gold pace ghost. Hold gas, steer around traffic and brake before tight gaps. Tuck in behind a car to ride its slipstream, then pull out to pass. Steering assist straightens the car when released. Gravel, rain and grass reduce grip; press Space to swap between tarmac and gravel tyres, each gripping its own ground and slipping on the other, at the cost of a moment while the new set settles. Quick chains of clean passes multiply their bonus, and checkpoint gates show your gold-pace split.',
+    zh: '在120秒内跑完3.2公里、六段路程，对照金牌配速幽灵冲击金、银、铜牌时间。按住加速，转向避车，窄处提前刹车。紧跟前车可借尾流提速，再变道超车。松开转向时辅助系统回正。碎石、雨水和草地降低抓地力；按空格可在柏油胎与碎石胎之间切换，各自在对应路面抓地更强、在另一种路面打滑，换胎后需要片刻磨合。快速连续的无碰撞超车可叠加奖励，检查点会显示与金牌配速的差距。',
   },
   genre: 'sports',
   players: '1',
@@ -32,13 +59,73 @@ export const meta = {
       keys: 'A / D · ← / →',
     },
     { label: { en: 'Hold gas / brake', zh: '按住加速 / 刹车' }, keys: 'W / S · ↑ / ↓' },
+    { label: { en: 'Swap tarmac / gravel tyres', zh: '切换柏油胎 / 碎石胎' }, keys: 'Space' },
   ],
   touchControls: [
     { code: 'ArrowLeft', side: 'left', label: { en: 'Left', zh: '左' } },
     { code: 'ArrowRight', side: 'left', label: { en: 'Right', zh: '右' } },
     { code: 'ArrowUp', side: 'right', label: { en: 'Gas', zh: '加速' } },
     { code: 'ArrowDown', side: 'right', label: { en: 'Brake', zh: '刹车' } },
+    { code: SWAP_KEY, side: 'right', label: { en: 'Tyres', zh: '换胎' } },
   ],
+  signature: {
+    name: { en: 'Tyre swap', zh: '换胎' },
+    description: {
+      en: 'Press Space to swap tarmac and gravel tyres: each grips its own ground and slips on the other, and every swap unsettles the car for 0.9 s.',
+      zh: '按空格在柏油胎与碎石胎之间切换：各自在对应路面抓地更强、在另一种路面打滑，每次换胎后有 0.9 秒磨合期。',
+    },
+  },
+  audio: {
+    wave: 'sawtooth',
+    pitch: 1,
+    cues: {
+      gearUp: [
+        [95, 190, 0.1],
+        [150, 132, 0.07, 'sawtooth', 0.1],
+      ],
+      gearDown: [
+        [190, 110, 0.12],
+        [118, 96, 0.06, 'square', 0.12],
+      ],
+      pitGun: [
+        [820, 640, 0.04, 'square'],
+        [820, 640, 0.04, 'square', 0.06],
+        [820, 640, 0.04, 'square', 0.12],
+        [260, 620, 0.12, 'sawtooth', 0.19],
+      ],
+      refuse: [
+        [150, 110, 0.07, 'square'],
+        [110, 80, 0.1, 'square', 0.08],
+      ],
+      crunch: [
+        [70, 48, 0.05, 'square'],
+        [130, 60, 0.05, 'sawtooth', 0.05],
+        [64, 40, 0.09, 'square', 0.1],
+      ],
+      splash: [
+        [900, 240, 0.14, 'triangle'],
+        [1700, 600, 0.09, 'sine', 0.03],
+      ],
+      tow: [
+        [160, 480, 0.32, 'sine'],
+        [320, 720, 0.2, 'triangle', 0.1],
+      ],
+      medal: [
+        [1320, 1320, 0.09, 'sine'],
+        [1760, 1760, 0.09, 'sine', 0.1],
+        [2640, 2640, 0.24, 'sine', 0.2],
+      ],
+      hit: [
+        [150, 50, 0.1, 'square'],
+        [90, 36, 0.18, 'sawtooth', 0.05],
+      ],
+      win: [
+        [440, 660, 0.12],
+        [660, 880, 0.12, 'sawtooth', 0.12],
+        [880, 1320, 0.28, 'sawtooth', 0.24],
+      ],
+    },
+  },
 };
 
 // Positions are metres, velocities metres/second, time seconds and masses kilograms.
@@ -59,9 +146,11 @@ const sections = [
     rolling: 0.22,
     halfWidth: 5.4,
     lanes: [-3.4, 0, 3.4],
-    land: '#41765a',
-    road: '#39434a',
-    edge: '#8b9871',
+    ground: 'tarmac',
+    land: '#6aa53a',
+    land2: '#5d9833',
+    road: '#4b4d57',
+    edge: '#a3c955',
   },
   {
     start: 500,
@@ -72,9 +161,11 @@ const sections = [
     rolling: 0.65,
     halfWidth: 5,
     lanes: [-3.2, 0, 3.2],
-    land: '#947650',
-    road: '#796f61',
-    edge: '#b49b74',
+    ground: 'gravel',
+    land: '#d08a34',
+    land2: '#bf7b2b',
+    road: '#a08257',
+    edge: '#e8c47c',
   },
   {
     start: 1050,
@@ -85,9 +176,11 @@ const sections = [
     rolling: 0.25,
     halfWidth: 3.7,
     lanes: [-1.85, 1.85],
-    land: '#385e6d',
-    road: '#4b5260',
-    edge: '#9a9d9b',
+    ground: 'bridge',
+    land: '#1b79b5',
+    land2: '#176ca3',
+    road: '#5f6675',
+    edge: '#cfd4d8',
   },
   {
     start: 1600,
@@ -98,9 +191,11 @@ const sections = [
     rolling: 0.25,
     halfWidth: 4.8,
     lanes: [-3.1, 0, 3.1],
-    land: '#315544',
-    road: '#344148',
-    edge: '#7b9271',
+    ground: 'tarmac',
+    land: '#1f6a45',
+    land2: '#1a5d3c',
+    road: '#3f434c',
+    edge: '#7fae4a',
   },
   {
     start: 2100,
@@ -111,9 +206,11 @@ const sections = [
     rolling: 0.3,
     halfWidth: 4.5,
     lanes: [-2.9, 0, 2.9],
-    land: '#456371',
-    road: '#334855',
-    edge: '#7e959c',
+    ground: 'wet',
+    land: '#4a6f9a',
+    land2: '#426489',
+    road: '#2d4763',
+    edge: '#8fb59a',
   },
   {
     start: 2650,
@@ -124,9 +221,11 @@ const sections = [
     rolling: 0.22,
     halfWidth: 5.2,
     lanes: [-3.3, 0, 3.3],
-    land: '#273c4b',
-    road: '#293744',
-    edge: '#6a7b83',
+    ground: 'tarmac',
+    land: '#161b3d',
+    land2: '#121634',
+    road: '#262a45',
+    edge: '#3f4a86',
   },
 ];
 const bends = [
@@ -318,9 +417,11 @@ export function createRallyState() {
     sparks: [],
     popups: [],
     shake: 0,
+    ...tyreState(),
+    grip: sections[0].grip,
   };
 }
-function surfaceAt(v) {
+function surfaceAt(v, tyre = null) {
   const section = routeSection(v.z),
     offset = Math.abs(v.x - roadCurve(v.z)),
     half = halfWidth(v.z);
@@ -330,6 +431,17 @@ function surfaceAt(v) {
     Math.floor(v.z / 40) % 3 === 1 &&
     v.z % 40 < 23 &&
     Math.abs(v.x - roadCurve(v.z) - (Math.floor(v.z / 120) % 2 ? 2 : -2)) < 1.3;
+  if (tyre) {
+    const road = tyre[puddle ? 'puddle' : section.ground],
+      verge = tyre.grass;
+    return {
+      offroad,
+      puddle,
+      grip: (puddle ? 0.32 : section.grip) * road.grip * (1 - offroad) + 0.4 * verge.grip * offroad,
+      rolling: section.rolling + road.rolling * (1 - offroad) + offroad * (1.5 + verge.rolling),
+      drive: road.drive * (1 - offroad) + verge.drive * offroad,
+    };
+  }
   return {
     offroad,
     puddle,
@@ -356,10 +468,20 @@ function turnChassis(v, target, grip, h, obstacles) {
   if (blocked) v.yaw = 0;
   else v.heading = proposed.heading;
 }
+function playerSurface(s) {
+  const surface = surfaceAt(s.player, COMPOUNDS[s.tyre].effect);
+  surface.drive ??= 1;
+  if (s.tyreSettle > 0) {
+    surface.grip *= SETTLE.grip;
+    surface.drive *= SETTLE.drive;
+  }
+  return surface;
+}
 function playerForces(s, h, input) {
   const p = s.player,
-    surface = surfaceAt(p),
+    surface = playerSurface(s),
     speed = magnitude(p);
+  s.grip = surface.grip;
   s.throttle = input.held('ArrowUp', 'KeyW') && !input.held('ArrowDown', 'KeyS');
   s.braking = input.held('ArrowDown', 'KeyS');
   const steering =
@@ -372,7 +494,8 @@ function playerForces(s, h, input) {
   const [side, front] = axes(p),
     lateral = p.vx * side[0] + p.vz * side[1];
   const traction = surface.grip * G;
-  const engine = s.throttle ? Math.min(traction, 4.3 * Math.max(0, 1 - (speed / 60) ** 2)) : 0;
+  const power = 4.3 * Math.max(0, 1 - (speed / 60) ** 2);
+  const engine = s.throttle ? Math.min(traction, power * surface.drive) : 0;
   const braking = s.braking ? traction * 0.95 : 0;
   // Steered front-wheel traction can pull away from a rail even when the
   // chassis itself cannot yet rotate. Steering authority tapers smoothly with speed.
@@ -713,6 +836,7 @@ function finish(s, env, won) {
   s.phase = won ? 'won' : 'lost';
   if (won) s.medal = medalFor(s.elapsed);
   s.score = score(s, won);
+  if (won && s.medal) env.sound('medal');
   env.sound(won ? 'win' : 'lose');
   env.end({
     won,
@@ -745,6 +869,7 @@ function tick(s, h, input, env) {
   s.flash = Math.max(0, s.flash - h);
   s.checkpointFlash = Math.max(0, s.checkpointFlash - h);
   s.noticeClock = Math.max(0, s.noticeClock - h);
+  stepTyreClocks(s, h);
   stepFeel(s, h);
   s.draft = draftFactor(s.player, s.traffic);
   playerForces(s, h, input);
@@ -756,7 +881,16 @@ function tick(s, h, input, env) {
   s.carX = s.player.x;
   s.steerVelocity = s.player.vx;
   s.section = sectionIndex(s.distance);
-  s.offroad = surfaceAt(s.player).offroad;
+  const under = surfaceAt(s.player),
+    ahead = sectionIndex(s.distance + LOOKAHEAD);
+  s.offroad = under.offroad;
+  tyreFeedback(s, h, env, under, {
+    index: s.section,
+    start: sections[s.section].start,
+    ground: sections[s.section].ground,
+    aheadIndex: ahead,
+    aheadGround: sections[ahead].ground,
+  });
   spawnTraffic(s, env);
   for (const car of s.traffic) {
     if (!car.passed && car.z - s.player.z < -(car.length + s.player.length) / 2 - 1) {
@@ -795,7 +929,7 @@ function tick(s, h, input, env) {
     s.splitClock = 2.5;
     s.checkpoint++;
     s.checkpointFlash = 1.5;
-    env.sound('coin');
+    if (s.checkpoint < s.checkpoints.length) env.sound(s.splitDelta <= 0 ? 'medal' : 'coin');
   }
   s.dust = s.dust.filter((p) => (p.life -= h) > 0);
   s.dustClock -= h;
@@ -810,6 +944,7 @@ function tick(s, h, input, env) {
       z: s.player.z - 2,
       life: 0.6,
       wet: s.section === 4,
+      tyre: s.tyre,
     });
   }
   for (const p of s.dust) p.z -= h * 2;
@@ -820,6 +955,7 @@ function tick(s, h, input, env) {
 export function stepRally(s, dt, input, env) {
   if (s.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
   let remaining = Math.min(dt, 1 / 30);
+  if (input.pressed(SWAP_KEY)) requestSwap(s, env);
   while (remaining > EPS && s.phase === 'playing') {
     const h = Math.min(TICK, remaining, s.time);
     if (h <= EPS) {
@@ -850,7 +986,25 @@ const BODY = [
   '.aaaaaa.',
   '..aaaa..',
 ];
-const COLORS = ['#d98068', '#7daebb', '#dfc67b', '#bac1c4'];
+const PLAYER_BODY = [
+  '..rrrr..',
+  '.rrrrrr.',
+  '.abbbba.',
+  'cabbbbac',
+  'cabbbbac',
+  '.akkkka.',
+  '.akkkka.',
+  '.akkkka.',
+  '.akkkka.',
+  '.akkkka.',
+  'cakkkkac',
+  'caaaaaac',
+  '.abbbba.',
+  '.abbbba.',
+  '.rrrrrr.',
+  '..rrrr..',
+];
+const COLORS = ['#6fbf5a', '#9a7fd8', '#e6c84a', '#9aa3b5'];
 function drawVehicle(ctx, v, p, s) {
   const x = 240 + v.x * SX,
     y = 260 - (v.z - p.z) * SZ;
@@ -861,24 +1015,28 @@ function drawVehicle(ctx, v, p, s) {
   ctx.rotate(v.heading);
   const dx = v.width / 8,
     dy = v.length / 16;
-  ctx.fillStyle = '#101b2780';
+  ctx.fillStyle = '#0d0b0a80';
   ctx.fillRect(-v.width / 2 + 0.05, -v.length / 2 + 0.2, v.width, v.length);
   const isPlayer = v === p,
-    body = isPlayer ? (s.flash > 0 ? '#fff0cd' : '#e4b668') : COLORS[v.color ?? 0];
-  for (let row = 0; row < BODY.length; row++)
+    live = s.phase === 'playing',
+    tyre = COMPOUNDS[s.tyre],
+    fitting = isPlayer && live && s.tyreSettle > 0,
+    wheel = fitting && Math.floor(s.elapsed * 20) % 2 === 0 ? '#ffffff' : tyre.color,
+    palette = isPlayer
+      ? {
+          a: live && s.flash > 0 ? '#ffd2bd' : LIVERY.white,
+          r: LIVERY.red,
+          b: '#16324a',
+          c: wheel,
+          k: LIVERY.ink,
+        }
+      : { a: COLORS[v.color ?? 0], b: '#203b4c', c: '#0d0b0a', d: '#f6ecd0' },
+    rows = isPlayer ? PLAYER_BODY : BODY;
+  for (let row = 0; row < rows.length; row++)
     for (let col = 0; col < 8; col++) {
-      const pixel = BODY[row][col];
+      const pixel = rows[row][col];
       if (pixel === '.') continue;
-      ctx.fillStyle =
-        pixel === 'a'
-          ? body
-          : pixel === 'b'
-            ? '#203b4c'
-            : pixel === 'c'
-              ? '#132129'
-              : isPlayer
-                ? '#efead0'
-                : '#e9d9b4';
+      ctx.fillStyle = palette[pixel];
       ctx.fillRect((col - 4) * dx, (row - 8) * dy, dx + 0.003, dy + 0.003);
     }
   ctx.fillStyle = '#b6d6db';
@@ -904,14 +1062,21 @@ function drawVehicle(ctx, v, p, s) {
       ctx.save();
       ctx.translate(side * v.width * 0.37, -v.length * 0.25);
       ctx.rotate(s.steeringAngle);
-      ctx.fillStyle = '#132129';
+      ctx.fillStyle = tyre.shade;
       ctx.fillRect(-0.075, -0.28, 0.15, 0.56);
       ctx.restore();
+      if (s.tyre === 'gravel')
+        for (const row of [3, 4, 10, 11]) {
+          ctx.fillStyle = tyre.shade;
+          ctx.fillRect(side * (v.width / 2 + 0.04) - 0.04, (row - 8) * dy, 0.08, dy * 0.5);
+        }
+      if (fitting)
+        for (const row of [2.5, 12]) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(side * (v.width / 2 + 0.14) - 0.05, (row - 8) * dy, 0.1, dy * 0.6);
+        }
     }
-    ctx.fillStyle = '#fff1c4';
-    ctx.fillRect(-0.2, -0.12, 0.4, 0.65);
-    ctx.fillStyle = '#5c6865';
-    ctx.fillRect(-0.08, 0.02, 0.16, 0.34);
+    drawGlyph(ctx, tyre.letter, -1.5 * dx, -2.5 * dy, dx, dy, wheel);
   }
   if (v.kind === 'truck') {
     ctx.fillStyle = '#c5c9bd';
@@ -921,145 +1086,70 @@ function drawVehicle(ctx, v, p, s) {
       ctx.fillRect(-v.width * 0.31, -0.6 + n * 0.45, v.width * 0.62, 0.06);
   }
   ctx.restore();
-  if (isPlayer && s.invulnerable > 0) {
-    ctx.strokeStyle = '#fff1c4';
+  if (isPlayer && live && s.invulnerable > 0) {
+    ctx.strokeStyle = LIVERY.cream;
     ctx.strokeRect(x - 20, y - 21, 40, 42);
   }
 }
-function drawRally(ctx, s, env) {
-  const p = s.player,
-    section = routeSection(p.z);
-  background(ctx, section.land);
-  ctx.save();
-  if (s.shake > 0) {
-    const k = s.shake * 8;
-    ctx.translate(
-      Math.round(Math.sin(s.elapsed * 97) * k),
-      Math.round(Math.cos(s.elapsed * 71) * k),
-    );
-  }
+function drawRoad(ctx, p) {
   for (let y = 31; y < 306; y += 3) {
     const z = p.z + (260 - y) / SZ,
-      part = routeSection(z),
+      i = sectionIndex(z),
+      part = sections[i],
       cx = 240 + roadCurve(z) * SX,
       half = halfWidth(z) * SX;
-    ctx.fillStyle = part.land;
+    ctx.fillStyle = Math.floor(z / 6) % 2 ? part.land2 : part.land;
     ctx.fillRect(0, y, 480, 3);
-    if (sectionIndex(z) === 2) {
-      ctx.fillStyle = '#6c919e';
-      for (let x = (Math.floor(z / 3) % 2) * 14; x < 480; x += 29) ctx.fillRect(x, y, 12, 1);
+    if (i === 2 && Math.floor(z * 2) % 4 === 0) {
+      ctx.fillStyle = '#8fd0f5';
+      for (let x = (Math.floor(z / 2) % 2) * 20; x < 480; x += 41) ctx.fillRect(x, y, 14, 1);
     }
     ctx.fillStyle = part.edge;
     ctx.fillRect(cx - half - SHOULDER * SX, y, 2 * (half + SHOULDER * SX), 3);
     ctx.fillStyle = part.road;
     ctx.fillRect(cx - half, y, half * 2, 3);
-    if (sectionIndex(z) === 1 && Math.floor(z) % 3 === 0) {
-      ctx.fillStyle = '#9b8c7255';
-      for (let x = cx - half + 5; x < cx + half; x += 14) ctx.fillRect(x, y, 2, 1);
+    if (i === 1) {
+      ctx.fillStyle = Math.floor(z) % 2 ? '#6e5636' : '#ecd9a8';
+      for (let x = cx - half + 6 + (Math.floor(z * 2) % 3) * 4; x < cx + half - 6; x += 13)
+        ctx.fillRect(x, y, 2, 2);
     }
-    if (sectionIndex(z) === 4 && Math.floor(z / 40) % 3 === 1 && z % 40 < 23) {
+    if (i === 4 && Math.floor(z / 2) % 4 === 0) {
+      ctx.fillStyle = '#7fb4e03d';
+      ctx.fillRect(cx - half + 8, y, half * 2 - 16, 1);
+    }
+    if (i === 4 && Math.floor(z / 40) % 3 === 1 && z % 40 < 23) {
       const lane = Math.floor(z / 120) % 2 ? 2 : -2;
-      ctx.fillStyle = '#617e9480';
+      ctx.fillStyle = '#8fc4f0a6';
       ctx.fillRect(cx + (lane - 1.3) * SX, y, 2.6 * SX, 3);
-      ctx.fillStyle = '#a4bdc933';
+      ctx.fillStyle = '#e4f4ff80';
       ctx.fillRect(cx + (lane - 0.8) * SX, y, 1.2 * SX, 1);
     }
-    ctx.fillStyle = '#d8d2af';
+    ctx.fillStyle = '#f6f0d8';
     ctx.fillRect(cx - half + 2, y, 2, 3);
     ctx.fillRect(cx + half - 4, y, 2, 3);
     if (Math.floor(z / 5) % 2 === 0) {
-      ctx.fillStyle = '#c4c7b7';
+      ctx.fillStyle = i === 1 ? '#f6f0d8a6' : '#f6f0d8';
       const lines = part.lanes.length === 2 ? [0] : [-1.65, 1.65];
       for (const x of lines) ctx.fillRect(cx + x * SX, y, 2, 3);
     }
     for (const side of [-1, 1]) {
-      ctx.fillStyle = Math.floor(z / 3) % 2 ? '#e0dfd0' : '#af6759';
+      ctx.fillStyle = Math.floor(z / 3) % 2 ? LIVERY.white : LIVERY.red;
       ctx.fillRect(cx + side * (half + SHOULDER * SX) - 2, y, 4, 3);
     }
   }
-  const first = Math.floor((p.z - 8) / 9),
-    last = Math.ceil((p.z + 36) / 9);
-  for (let n = first; n <= last; n++)
-    for (const side of [-1, 1]) {
-      const z = n * 9,
-        y = 260 - (z - p.z) * SZ,
-        part = routeSection(z),
-        i = sectionIndex(z),
-        x = 240 + (roadCurve(z) + side * (halfWidth(z) + 3.4 + (Math.abs(n) % 3) * 0.3)) * SX;
-      if (i === 2) continue;
-      if (i === 1) {
-        ctx.fillStyle = '#695f50';
-        ctx.fillRect(x - 7, y - 4, 15, 11);
-        ctx.fillStyle = '#b5a17f';
-        ctx.fillRect(x - 4, y - 7, 10, 7);
-      } else {
-        ctx.fillStyle = '#243d37';
-        ctx.fillRect(x - 2, y + 1, 4, 13);
-        ctx.fillStyle = i === 5 ? '#3c625b' : i === 3 ? '#396c50' : '#659460';
-        ctx.fillRect(x - 10, y - 7, 20, 13);
-        ctx.fillRect(x - 7, y - 14, 14, 8);
-        ctx.fillStyle = i === 5 ? '#57796c' : '#83a76d';
-        ctx.fillRect(x - 5, y - 10, 4, 5);
-      }
-      if (i === 5 && n % 3 === 0) {
-        ctx.fillStyle = '#78888b';
-        ctx.fillRect(x, y - 22, 2, 30);
-        ctx.fillStyle = '#e7d7a0';
-        ctx.fillRect(x - 4, y - 22, 8, 3);
-      }
-    }
-  for (const checkpoint of s.checkpoints) {
-    const y = 260 - (checkpoint - p.z) * SZ;
-    if (y < 30 || y > 306) continue;
-    const cx = 240 + roadCurve(checkpoint) * SX,
-      half = halfWidth(checkpoint) * SX;
-    for (let x = 0; x < Math.ceil((half * 2) / 8); x++)
-      for (let row = 0; row < 2; row++) {
-        ctx.fillStyle = (x + row) % 2 ? '#273745' : '#e6e4cf';
-        ctx.fillRect(cx - half + x * 8, y + row * 5, 8, 5);
-      }
-  }
-  if (s.section === 5) {
-    ctx.fillStyle = '#e7e4bf12';
-    ctx.beginPath();
-    ctx.moveTo(240 + p.x * SX - 13, 245);
-    ctx.lineTo(240 + p.x * SX - 52, 120);
-    ctx.lineTo(240 + p.x * SX + 52, 120);
-    ctx.lineTo(240 + p.x * SX + 13, 245);
-    ctx.closePath();
-    ctx.fill();
-  }
-  for (const dust of s.dust) {
-    const y = 260 - (dust.z - p.z) * SZ;
-    ctx.fillStyle = dust.wet ? '#a8cbd485' : '#bcaa8166';
-    ctx.fillRect(240 + dust.x * SX - 3, y, 5, 4);
-  }
-  for (const coin of s.coins) {
-    const y = 260 - (coin.z - p.z) * SZ;
-    if (y < 32 || y > 301) continue;
-    const x = 240 + coin.x * SX;
-    ctx.fillStyle = '#b38345';
-    ctx.fillRect(x - 5, y - 5, 10, 10);
-    ctx.fillStyle = '#ffe4a2';
-    ctx.fillRect(x - 2, y - 4, 4, 8);
-  }
-  for (const other of s.traffic.toSorted((a, b) => b.z - a.z)) drawVehicle(ctx, other, p, s);
-  if (s.sliding) {
-    ctx.fillStyle = '#162a3380';
-    ctx.fillRect(240 + p.x * SX - 12, 272, 3, 10);
-    ctx.fillRect(240 + p.x * SX + 10, 272, 3, 10);
-  }
-  drawVehicle(ctx, p, p, s);
-  drawWorldFeel(ctx, s, (z, x) => ({
-    x: 240 + (x ?? roadCurve(z)) * SX,
-    y: 260 - (z - p.z) * SZ,
-  }));
-  ctx.restore();
-  drawHudFeel(ctx, s, env);
-  ctx.fillStyle = '#112532';
-  ctx.fillRect(0, 0, 480, 30);
-  text(ctx, `${s.section + 1}/6 ${env.t(section.name.en, section.name.zh)}`, 10, 10, '#e8e4c9', 10);
-  text(ctx, `${Math.ceil(s.time)}s`, 262, 8, s.time < 20 ? '#f2aa89' : '#fff1c5', 14, 'center');
+}
+function drawHud(ctx, s, env) {
+  const section = routeSection(s.player.z);
+  drawHudBars(ctx);
+  text(
+    ctx,
+    `${s.section + 1}/6 ${env.t(section.name.en, section.name.zh)}`,
+    10,
+    9,
+    LIVERY.cream,
+    10,
+  );
+  text(ctx, `${Math.ceil(s.time)}s`, 262, 6, s.time < 20 ? '#ff8a6a' : LIVERY.cream, 14, 'center');
   if (s.distance > 200) {
     // The medal the current average pace would earn at the line.
     const pace = medalFor((s.elapsed * s.target) / s.distance);
@@ -1067,52 +1157,54 @@ function drawRally(ctx, s, env) {
       ctx,
       pace ? env.t(pace.name.en, pace.name.zh) : env.t('NO MEDAL', '无奖牌'),
       292,
-      10,
+      9,
       medalColor(pace),
       9,
     );
   }
-  text(ctx, env.t('CAR', '车况'), 382, 10, '#d4ddd2', 10, 'right');
+  text(ctx, env.t('CAR', '车况'), 382, 9, LIVERY.cream, 10, 'right');
   for (let n = 0; n < 4; n++) {
-    ctx.fillStyle = n < s.health ? '#d5a469' : '#42515b';
-    ctx.fillRect(392 + n * 18, 10, 13, 10);
-    ctx.fillStyle = '#f0d092';
-    if (n < s.health) ctx.fillRect(393 + n * 18, 11, 11, 2);
+    ctx.fillStyle = n < s.health ? LIVERY.yellow : '#4a3a33';
+    ctx.fillRect(392 + n * 18, 9, 13, 10);
+    ctx.fillStyle = '#fff3b0';
+    if (n < s.health) ctx.fillRect(393 + n * 18, 10, 11, 2);
   }
-  ctx.fillStyle = '#102631ed';
-  ctx.fillRect(0, 290, 480, 30);
-  text(ctx, `${s.speedKmh} km/h`, 10, 294, '#f5deb0', 11);
-  const surface =
-    s.offroad > 0.1
-      ? env.t('GRASS · DRAG', '草地 · 阻力')
-      : s.sliding
-        ? env.t('LOW GRIP', '抓地力低')
-        : env.t(section.surface.en, section.surface.zh);
-  text(ctx, surface, 240, 294, s.offroad > 0.1 || s.sliding ? '#f0bd86' : '#b6d2ce', 9, 'center');
+  text(ctx, `${s.speedKmh} km/h`, 10, 296, LIVERY.cream, 11);
+  drawTyreBadge(ctx, s, 78, 294);
+  const fit = fitLabel(s, env);
+  text(ctx, fit.text, 250, 297, fit.ok ? '#a8e89a' : '#ffb27a', 9, 'center');
   text(
     ctx,
     `${Math.min(3.2, s.distance / 1000).toFixed(2)} / 3.2 km`,
     470,
-    294,
-    '#d4ddd2',
+    297,
+    LIVERY.cream,
     9,
     'right',
   );
-  ctx.fillStyle = '#3a525a';
-  ctx.fillRect(10, 311, 460, 4);
-  ctx.fillStyle = '#eac283';
-  ctx.fillRect(10, 311, 460 * clamp(s.distance / s.target, 0, 1), 4);
-  for (const checkpoint of s.checkpoints) {
-    ctx.fillStyle = '#e1ded0';
-    ctx.fillRect(9 + (460 * checkpoint) / s.target, 310, 2, 6);
+  for (const part of sections) {
+    ctx.fillStyle = COMPOUNDS[idealTyre(part.ground)].shade;
+    ctx.fillRect(
+      10 + (460 * part.start) / s.target,
+      313,
+      (460 * (part.end - part.start)) / s.target,
+      4,
+    );
   }
+  ctx.fillStyle = LIVERY.cream;
+  ctx.fillRect(10, 313, 460 * clamp(s.distance / s.target, 0, 1), 4);
+  for (const checkpoint of s.checkpoints) {
+    ctx.fillStyle = LIVERY.yellow;
+    ctx.fillRect(9 + (460 * checkpoint) / s.target, 312, 2, 6);
+  }
+  drawTyreHint(ctx, s, env);
   if (s.distance < 20)
     text(
       ctx,
       env.t('HOLD GAS · STEER · RELEASE TO STRAIGHTEN', '按住加速 · 转向 · 松开辅助回正'),
       240,
-      48,
-      '#f5e1ad',
+      50,
+      LIVERY.cream,
       10,
       'center',
     );
@@ -1121,8 +1213,8 @@ function drawRally(ctx, s, env) {
       ctx,
       env.t(`CHECKPOINT ${s.checkpoint}/6`, `检查点 ${s.checkpoint}/6`),
       240,
-      48,
-      '#f6dfa2',
+      50,
+      LIVERY.yellow,
       12,
       'center',
     );
@@ -1133,11 +1225,83 @@ function drawRally(ctx, s, env) {
         ? env.t(`CLEAN PASS +${s.noticeValue}`, `无碰撞超车 +${s.noticeValue}`)
         : env.t('IMPACT · KEEP A GAP', '发生碰撞 · 留出空间'),
       240,
-      48,
-      s.notice === 'pass' ? '#bfebd4' : '#f3b298',
+      50,
+      s.notice === 'pass' ? '#bfebd4' : '#ffb39a',
       10,
       'center',
     );
+}
+function drawRally(ctx, s, env) {
+  const p = s.player,
+    live = s.phase === 'playing',
+    project = (z, x) => ({ x: 240 + (x ?? roadCurve(z)) * SX, y: 260 - (z - p.z) * SZ }),
+    view = {
+      z: p.z,
+      sections,
+      sectionIndex,
+      place: (z, side, margin) => project(z, roadCurve(z) + side * (halfWidth(z) + margin)),
+    };
+  background(ctx, routeSection(p.z).land);
+  ctx.save();
+  if (live && s.shake > 0) {
+    const k = s.shake * 8;
+    ctx.translate(
+      Math.round(Math.sin(s.elapsed * 97) * k),
+      Math.round(Math.cos(s.elapsed * 71) * k),
+    );
+  }
+  drawRoad(ctx, p);
+  drawSkids(ctx, s, project);
+  drawRoadside(ctx, s, view);
+  drawMarshalBoards(ctx, s, view);
+  for (const checkpoint of s.checkpoints) {
+    const y = 260 - (checkpoint - p.z) * SZ;
+    if (y < 30 || y > 306) continue;
+    const cx = 240 + roadCurve(checkpoint) * SX,
+      half = halfWidth(checkpoint) * SX;
+    for (let x = 0; x < Math.ceil((half * 2) / 8); x++)
+      for (let row = 0; row < 2; row++) {
+        ctx.fillStyle = (x + row) % 2 ? LIVERY.ink : LIVERY.white;
+        ctx.fillRect(cx - half + x * 8, y + row * 5, 8, 5);
+      }
+    drawCheckpointFlags(ctx, s, view, checkpoint);
+  }
+  if (s.section === 5) {
+    ctx.fillStyle = '#fff3b024';
+    ctx.beginPath();
+    ctx.moveTo(240 + p.x * SX - 13, 245);
+    ctx.lineTo(240 + p.x * SX - 52, 120);
+    ctx.lineTo(240 + p.x * SX + 52, 120);
+    ctx.lineTo(240 + p.x * SX + 13, 245);
+    ctx.closePath();
+    ctx.fill();
+  }
+  drawDust(ctx, s, project);
+  for (const coin of s.coins) {
+    const y = 260 - (coin.z - p.z) * SZ;
+    if (y < 32 || y > 301) continue;
+    const x = 240 + coin.x * SX;
+    ctx.fillStyle = LIVERY.ink;
+    ctx.fillRect(x - 6, y - 6, 12, 12);
+    ctx.fillStyle = '#d99a1c';
+    ctx.fillRect(x - 5, y - 5, 10, 10);
+    ctx.fillStyle = '#fff0a8';
+    ctx.fillRect(x - 2, y - 4, 4, 8);
+  }
+  for (const other of s.traffic.toSorted((a, b) => b.z - a.z)) drawVehicle(ctx, other, p, s);
+  if (s.sliding) {
+    ctx.fillStyle = COMPOUNDS[s.tyre].skid;
+    ctx.fillRect(240 + p.x * SX - 12, 272, 3, 10);
+    ctx.fillRect(240 + p.x * SX + 10, 272, 3, 10);
+  }
+  drawVehicle(ctx, p, p, s);
+  drawGantry(ctx, view, 12, env.t('START', '出发'));
+  drawGantry(ctx, view, s.target, env.t('FINISH', '终点'));
+  drawWorldFeel(ctx, s, project);
+  if (s.section === 4) drawRain(ctx, s);
+  ctx.restore();
+  drawHudFeel(ctx, s, env);
+  drawHud(ctx, s, env);
 }
 export function createGame(env) {
   const state = createRallyState();
@@ -1147,8 +1311,8 @@ export function createGame(env) {
     getState: () => ({
       ...structuredClone(state),
       status: {
-        en: `${state.section + 1}/6 ${routeSection(state.distance).name.en} · Car ${state.health}/4 · ${Math.floor(state.distance)} / 3200 m · ${state.collected} coins · ${state.overtakes} clean passes`,
-        zh: `${state.section + 1}/6 ${routeSection(state.distance).name.zh} · 车况 ${state.health}/4 · ${Math.floor(state.distance)} / 3200 米 · ${state.collected} 金币 · ${state.overtakes} 无碰撞超车`,
+        en: `${state.section + 1}/6 ${routeSection(state.distance).name.en} · Car ${state.health}/4 · ${Math.floor(state.distance)} / 3200 m · ${state.collected} coins · ${state.overtakes} clean passes · Tyres: ${tyreStatus(state).en}`,
+        zh: `${state.section + 1}/6 ${routeSection(state.distance).name.zh} · 车况 ${state.health}/4 · ${Math.floor(state.distance)} / 3200 米 · ${state.collected} 金币 · ${state.overtakes} 无碰撞超车 · 轮胎：${tyreStatus(state).zh}`,
       },
     }),
   };

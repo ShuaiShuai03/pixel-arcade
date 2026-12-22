@@ -188,7 +188,7 @@ test('rally: six route sections have different surfaces and essential touch side
   assert.ok(new Set(starts.map((s) => s.grip)).size >= 4);
   assert.deepEqual(
     meta.touchControls.map((b) => b.side),
-    ['left', 'left', 'right', 'right'],
+    ['left', 'left', 'right', 'right', 'right'],
   );
 });
 
