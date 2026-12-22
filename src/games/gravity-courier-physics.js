@@ -1,6 +1,7 @@
 // Powered-field physics: exact trajectories, swept contact events, and the cues drawn from them.
 import { clamp } from '../shared/utils.js';
 import { COURIER_ROOMS } from './gravity-courier-rooms.js';
+import { sealGrade } from './gravity-courier-seal.js';
 
 export const HW = 10,
   HH = 12,
@@ -185,13 +186,14 @@ export function nextMotionEvent(s, tr, limit) {
 
 export function courierLanding(s) {
   const predicted = { ...s, player: { ...s.player } },
-    path = [{ x: s.player.x, y: s.player.y }];
+    path = [{ x: s.player.x, y: s.player.y }],
+    gentle = sealGrade(s, carried(s), 0, GEOM);
   let elapsed = 0;
   for (let iteration = 0; iteration < 80; iteration++) {
     const tr = trajectory(predicted, 0),
       p = predicted.player;
     if (Math.abs(p.vy) <= EPS && Math.abs(tr.ay) <= EPS && Math.abs(p.vx) <= EPS)
-      return { x: p.x, y: p.y, speed: 0, safe: true, kind: 'rest', time: elapsed, path };
+      return { x: p.x, y: p.y, speed: 0, ...gentle, kind: 'rest', time: elapsed, path };
     const turning = p.vy * tr.ay < 0 ? -p.vy / tr.ay : Infinity,
       event = nextMotionEvent(predicted, tr, Math.min(10, turning)),
       t = event.time,
@@ -210,17 +212,17 @@ export function courierLanding(s) {
         x: q.x,
         y: q.y,
         speed,
-        safe: !carried(s) || speed <= s.parcel.safeSpeed + GEOM,
+        ...sealGrade(s, carried(s), speed, GEOM),
         kind: 'contact',
         time: elapsed,
         path,
       };
     }
     if (Math.abs(t - turning) <= EPS)
-      return { x: q.x, y: q.y, speed: 0, safe: true, kind: 'turn', time: elapsed, path };
+      return { x: q.x, y: q.y, speed: 0, ...gentle, kind: 'turn', time: elapsed, path };
     Object.assign(predicted.player, { x: q.x, y: q.y, vx: q.vx, vy: q.vy });
     if (t >= 10 - EPS)
-      return { x: q.x, y: q.y, speed: 0, safe: true, kind: 'coast', time: elapsed, path };
+      return { x: q.x, y: q.y, speed: 0, ...gentle, kind: 'coast', time: elapsed, path };
   }
   throw new Error('Courier coast forecast did not converge');
 }

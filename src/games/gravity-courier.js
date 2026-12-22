@@ -4,6 +4,7 @@ import { courierDockCue, courierField, courierLanding, room } from './gravity-co
 import { createCourierState, stepCourier } from './gravity-courier-step.js';
 import { drawCourier } from './gravity-courier-draw.js';
 import { statusText } from './gravity-courier-text.js';
+import { sealSummary } from './gravity-courier-seal.js';
 
 export {
   COURIER_ROOMS,
@@ -21,8 +22,60 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Carry fragile mail through thirty powered-field chambers. Space reverses acceleration, never momentum: reverse near halfway to brake a landing. X collects, delivers, or repacks at the source. Bulkheads, windows and marked strong/weak field zones change your route and braking distance; in still-air bands there is no field at all, so you drift on the vertical speed you carried in. Three spare packs per chamber allow recovery, and you can pick up where you left off.',
-    zh: '在三十座动力场舱室运送易碎邮件。空格只反转加速度，不改变动量：接近半程时反向制动。X收取、交付或在起点重新包装。隔板、窗口及标明的强弱场区会改变路线和制动距离；静止气流中完全没有动力场，只能沿进入时的纵向速度漂移。每个舱室有三个备用包装，并可从上次进度继续。',
+    en: 'Carry fragile mail through thirty powered-field chambers. Space reverses acceleration, never momentum: reverse near halfway to brake a landing. X collects, delivers, or repacks at the source. Bulkheads, windows and marked strong/weak field zones change your route and braking distance; in still-air bands there is no field at all, so you drift on the vertical speed you carried in. Three spare packs per chamber allow recovery, and you can pick up where you left off. Every parcel also carries a red wax seal that cracks on any bump above half the safe speed: hand it over unbroken for a sealed-delivery fee.',
+    zh: '在三十座动力场舱室运送易碎邮件。空格只反转加速度，不改变动量：接近半程时反向制动。X收取、交付或在起点重新包装。隔板、窗口及标明的强弱场区会改变路线和制动距离；静止气流中完全没有动力场，只能沿进入时的纵向速度漂移。每个舱室有三个备用包装，并可从上次进度继续。每件包裹还带有红色火漆封印，碰撞速度超过安全速度的一半就会裂开：封印完好送达可另得封印费。',
+  },
+  signature: {
+    name: { en: 'Wax seal', zh: '火漆封印' },
+    description: {
+      en: 'Each parcel starts sealed: a bump above half the safe speed or a repack cracks it; hand it over unbroken for a 150 seal fee.',
+      zh: '每件包裹出发时封印完好：碰撞超过安全速度的一半或重新包装都会使火漆裂开；完好交付可另得150封印费。',
+    },
+  },
+  audio: {
+    wave: 'triangle',
+    pitch: 1.1,
+    cues: {
+      whoosh: [
+        [260, 760, 0.07, 'sine'],
+        [760, 340, 0.06, 'sine', 0.06],
+      ],
+      thump: [[150, 62, 0.08, 'sine']],
+      crack: [
+        [2600, 1200, 0.025, 'square'],
+        [1900, 700, 0.03, 'square', 0.03],
+        [3100, 1500, 0.02, 'square', 0.075],
+      ],
+      stamp: [
+        [210, 58, 0.09, 'sine'],
+        [120, 48, 0.11, 'triangle', 0.01],
+        [990, 1320, 0.09, 'triangle', 0.15],
+        [1320, 1980, 0.16, 'triangle', 0.24],
+      ],
+      dull: [
+        [130, 50, 0.11, 'sine'],
+        [86, 42, 0.14, 'triangle', 0.02],
+      ],
+      rustle: [
+        [1800, 2600, 0.03, 'sawtooth'],
+        [2400, 1500, 0.03, 'sawtooth', 0.04],
+        [1700, 2300, 0.025, 'sawtooth', 0.08],
+        [2100, 1300, 0.04, 'sawtooth', 0.12],
+      ],
+      hit: [
+        [230, 58, 0.13, 'sawtooth'],
+        [1500, 480, 0.04, 'square', 0.01],
+      ],
+      win: [
+        [660, 660, 0.12],
+        [880, 880, 0.12, null, 0.11],
+        [1320, 1320, 0.34, null, 0.22],
+      ],
+      lose: [
+        [330, 220, 0.2],
+        [220, 98, 0.34, null, 0.18],
+      ],
+    },
   },
   keys: [
     { label: { en: 'Thrusters / brake', zh: '推进 / 制动' }, keys: 'A D / ← →' },
@@ -92,6 +145,9 @@ export function createGame(env) {
     draw: (ctx) => drawCourier(ctx, s, env, menu && { cursor: menu.cursor, unlocked }),
     getState: () => ({
       ...structuredClone(s),
+      score: s.score + s.sealFees,
+      deliveryScore: s.score,
+      seal: sealSummary(s),
       totalLevels: LEVEL_COUNT,
       unlocked,
       menu: menu

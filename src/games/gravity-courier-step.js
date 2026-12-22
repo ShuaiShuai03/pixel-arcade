@@ -10,6 +10,14 @@ import {
   room,
   trajectory,
 } from './gravity-courier-physics.js';
+import {
+  crackSeal,
+  createSealFx,
+  paySeal,
+  pushFx,
+  sealSpeedOf,
+  softLanding,
+} from './gravity-courier-seal.js';
 
 const SPARES = 3,
   FLIP_COOLDOWN = 0.24,
@@ -38,6 +46,8 @@ export function createCourierState(level = 1) {
       maxIntegrity: r.integrity,
       safeSpeed: r.safeSpeed,
       mass: r.mass,
+      seal: 'intact',
+      sealSpeed: sealSpeedOf(r.safeSpeed),
     },
     spares: SPARES,
     deliveries: 0,
@@ -51,6 +61,11 @@ export function createCourierState(level = 1) {
     feedback: 'welcome',
     feedbackTime: 4,
     flash: 0,
+    sealed: 0,
+    sealFees: 0,
+    sealBreak: null,
+    sealNote: 0,
+    fx: createSealFx(),
   };
 }
 function say(s, kind, time = 2) {
@@ -62,10 +77,7 @@ function finish(s, env, won) {
   s.phase = won ? 'won' : 'lost';
   s.mode = 'terminal';
   env.sound(won ? 'win' : 'lose');
-  env.end({
-    won,
-    score: s.score,
-    message: won
+  const verdict = won
       ? env.t(
           'All thirty chambers: every fragile shipment delivered!',
           '三十座舱室：所有易碎邮件均已送达！',
@@ -74,27 +86,44 @@ function finish(s, env, won) {
           'No spare packaging remains. Start a new courier shift.',
           '备用包装已用完。请开始新的信使任务。',
         ),
-  });
+    summary = env.t(
+      `Sealed deliveries: ${s.sealed} of ${s.deliveries}, seal fees +${s.sealFees}.`,
+      `完好封印送达 ${s.sealed}/${s.deliveries}，封印费 +${s.sealFees}。`,
+    );
+  env.end({ won, score: s.score + s.sealFees, message: `${verdict} ${summary}` });
 }
 function impact(s, hits, before, env) {
   const x = hits.some((h) => h.nx),
     y = hits.some((h) => h.ny),
     speed = Math.hypot(x ? before.vx : 0, y ? before.vy : 0);
-  let damage = 0;
+  let damage = 0,
+    cracked = false;
   if (carried(s) && s.parcel.integrity > 0 && speed > s.parcel.safeSpeed + GEOM) {
     damage = 1 + Number(speed > 2 * s.parcel.safeSpeed + GEOM);
     s.parcel.integrity = Math.max(0, s.parcel.integrity - damage);
     s.flash = 0.45;
     say(s, s.parcel.integrity ? 'damaged' : 'broken', 3);
     env.sound('hit');
+    pushFx(s, 'dent', s.player.x, s.player.y);
+  }
+  if (carried(s) && speed > s.parcel.sealSpeed + GEOM) cracked = crackSeal(s, 'impact', speed);
+  if (cracked && !damage) env.sound('crack');
+  else if (!damage && softLanding(s, speed)) {
+    env.sound('thump');
+    pushFx(s, 'puff', s.player.x, s.player.y, {
+      nx: x ? hits.find((h) => h.nx).nx : 0,
+      ny: y ? hits.find((h) => h.ny).ny : 0,
+    });
   }
   if (speed > EPS)
     s.impacts.push({
       time: s.time,
       speed,
       damage,
+      cracked,
       normals: hits.map((h) => ({ x: h.nx, y: h.ny })),
       integrity: s.parcel.integrity,
+      seal: s.parcel.seal,
     });
   s.impacts = s.impacts.slice(-16);
   if (damage && s.parcel.integrity === 0 && s.spares === 0) finish(s, env, false);
@@ -125,7 +154,7 @@ function interact(s, env) {
     s.flipIntent = null;
     p.vx = 0;
     p.vy = 0;
-    env.sound('win');
+    env.sound(paySeal(s, r.destination) ? 'stamp' : 'dull');
     if (s.level === LEVEL_COUNT) finish(s, env, true);
     else {
       s.mode = 'clear';
@@ -139,7 +168,7 @@ function interact(s, env) {
       s.parcel.status = 'carried';
       s.interactIntent = null;
       say(s, 'carrying', 3);
-      env.sound('coin');
+      env.sound('rustle');
     } else if (carried(s) && s.parcel.integrity < s.parcel.maxIntegrity) {
       if (!s.spares) {
         say(s, 'no-spare', 3);
@@ -153,6 +182,7 @@ function interact(s, env) {
       s.interactIntent = null;
       s.flipIntent = null;
       say(s, 'repack');
+      crackSeal(s, 'repack', 0);
       env.sound('move');
     } else {
       s.interactIntent = null;
@@ -178,7 +208,8 @@ function actions(s, env) {
       s.flipIntent = null;
       s.flips++;
       say(s, 'flip', 1);
-      env.sound('move');
+      env.sound('whoosh');
+      pushFx(s, 'whoosh', s.player.x, s.player.y, { dir: s.gravity });
       if (s.interactIntent !== null && s.time <= s.interactIntent + EPS) interact(s, env);
     }
   }
@@ -201,10 +232,20 @@ function advance(s, t) {
   s.time += t;
   s.feedbackTime = Math.max(0, s.feedbackTime - t);
   s.flash = Math.max(0, s.flash - t);
+  s.sealNote = Math.max(0, s.sealNote - t);
+  s.fx.drift += s.gravity * t;
 }
 function nextRoom(s, env) {
-  const { score, time, deliveries, repacks, flips } = s;
-  Object.assign(s, createCourierState(s.level + 1), { score, time, deliveries, repacks, flips });
+  const { score, time, deliveries, repacks, flips, sealed, sealFees } = s;
+  Object.assign(s, createCourierState(s.level + 1), {
+    score,
+    time,
+    deliveries,
+    repacks,
+    flips,
+    sealed,
+    sealFees,
+  });
   env.sound('move');
 }
 function integrate(s, dt, input, env) {

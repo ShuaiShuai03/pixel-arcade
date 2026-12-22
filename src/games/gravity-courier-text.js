@@ -1,8 +1,9 @@
 // Status lines shown under the chamber: the dock prompt and the chamber's tip.
 import { COURIER_ROOMS, LEVEL_COUNT } from './gravity-courier-rooms.js';
 import { carried, courierDockCue, courierField, room } from './gravity-courier-physics.js';
+import { SEAL_FEE, sealIntact } from './gravity-courier-seal.js';
 
-const DOCK_LABELS = (cue) => ({
+const DOCK_LABELS = (cue, s) => ({
   align: ['ALIGN WITH THE PAD', '请对准装卸台'],
   field: ['POINT FIELD TOWARD THE PAD', '将动力场朝向装卸台'],
   land: ['BRAKE BEFORE RAIL CONTACT', '先制动 · 再贴靠装卸轨道'],
@@ -10,12 +11,27 @@ const DOCK_LABELS = (cue) => ({
     `SLOW TO DOCK · H-SPEED ${Math.round(cue.horizontalSpeed)}`,
     `减速后装卸 · 横向速度${Math.round(cue.horizontalSpeed)}`,
   ],
-  deliver: ['READY · X TO HAND OFF', '已就绪 · X交付'],
+  deliver: sealIntact(s)
+    ? [`READY · X TO HAND OFF · SEALED +${SEAL_FEE}`, `已就绪 · X交付 · 封印完好 +${SEAL_FEE}`]
+    : ['READY · X TO HAND OFF', '已就绪 · X交付'],
   collect: ['READY · X TO COLLECT', '已就绪 · X收取'],
   repack: ['READY · X TO REPACK', '已就绪 · X重新包装'],
   'no-spare': ['NO SPARES · PROTECT THIS PACK', '没有备用包装 · 保护当前包裹'],
   loaded: ['LOADED · HEAD TO DELIVERY', '已装载 · 前往终点'],
 });
+const tally = (s) => [
+  `SEALED ${s.sealed} OF ${s.deliveries}`,
+  `完好封印 ${s.sealed}/${s.deliveries}`,
+];
+export const sealNoteShown = (s) =>
+  s.phase === 'playing' && s.mode !== 'clear' && s.sealNote > 0 && s.sealBreak !== null;
+function sealNote(s) {
+  const speed = Math.round(s.sealBreak.speed);
+  return [
+    `SEAL CRACKED AT ${speed} · GENTLE LIMIT ${s.parcel.sealSpeed} · FEE LOST`,
+    `火漆在速度${speed}时裂开 · 轻触上限${s.parcel.sealSpeed} · 失去封印费`,
+  ];
+}
 export function prompt(s, env) {
   if (s.phase === 'won') return env.t('ALL SHIPMENTS DELIVERED', '所有邮件全部送达');
   if (s.phase === 'lost') return env.t('NO SPARES · SHIFT ENDED', '备用包装耗尽 · 任务结束');
@@ -23,7 +39,7 @@ export function prompt(s, env) {
   if (s.mode === 'repack')
     return env.t('REPACKING · ONE SPARE USED', '重新包装中 · 使用一个备用包装');
   const cue = courierDockCue(s);
-  if (cue.near) return env.t(...DOCK_LABELS(cue)[cue.reason]);
+  if (cue.near) return env.t(...DOCK_LABELS(cue, s)[cue.reason]);
   if (s.parcel.integrity === 0) return env.t('BROKEN · RETURN TO SOURCE', '包裹破损 · 返回起点');
   if (s.feedbackTime > 0 && s.feedback === 'damaged') {
     const normals = s.impacts.at(-1)?.normals || [],
@@ -38,11 +54,26 @@ export function prompt(s, env) {
   if (courierField(s) === 0)
     return env.t('STILL AIR · NO FIELD · YOU DRIFT', '静止气流 · 没有动力场 · 惯性漂移');
   if (!carried(s)) return env.t('SOURCE PAD · STOP · X TO COLLECT', '起点装卸台 · 停稳后X收取');
+  if (sealIntact(s))
+    return env.t(
+      `CARRYING · BUMPS UNDER ${s.parcel.sealSpeed} KEEP THE SEAL`,
+      `运送中 · 碰撞低于${s.parcel.sealSpeed}可保住火漆`,
+    );
   return env.t('CARRYING · HEAD FOR THE DELIVER PAD', '运送中 · 前往终点装卸台');
 }
 export function lowerHint(s, env) {
   if (s.phase !== 'playing')
-    return env.t('A/D THRUST · SPACE FIELD · X HANDLE', 'A/D推进 · 空格动力场 · X装卸');
+    return env.t(
+      `SEALED DELIVERIES ${s.sealed} OF ${s.deliveries} · SEAL FEES +${s.sealFees}`,
+      `完好封印送达 ${s.sealed}/${s.deliveries} · 封印费 +${s.sealFees}`,
+    );
+  if (s.mode === 'clear') {
+    const [en, zh] = tally(s);
+    return sealIntact(s)
+      ? env.t(`SEALED DELIVERY +${SEAL_FEE} · ${en}`, `封印完好送达 +${SEAL_FEE} · ${zh}`)
+      : env.t(`SEAL CRACKED · NO SEAL FEE · ${en}`, `火漆已裂 · 没有封印费 · ${zh}`);
+  }
+  if (sealNoteShown(s)) return env.t(...sealNote(s));
   const cue = courierDockCue(s);
   if (cue.reason === 'slow')
     return env.t('RELEASE / COUNTER-THRUST · DOCK NEEDS ≤8', '松开或反向推进 · 装卸需横向速度≤8');
@@ -65,8 +96,13 @@ export function statusText(s, menu) {
       en: `Choose a chamber · ${menu.cursor}/${LEVEL_COUNT} ${COURIER_ROOMS[menu.cursor - 1].name[0]}`,
       zh: `选择舱室 · ${menu.cursor}/${LEVEL_COUNT} ${COURIER_ROOMS[menu.cursor - 1].name[1]}`,
     };
+  const intact = sealIntact(s),
+    seal = {
+      en: `${intact ? 'Seal intact' : 'Seal cracked'} · ${s.sealed} of ${s.deliveries} sealed`,
+      zh: `${intact ? '火漆完好' : '火漆已裂'} · 完好封印 ${s.sealed}/${s.deliveries}`,
+    };
   return {
-    en: `Chamber ${s.level}/${LEVEL_COUNT} · ${prompt(s, { t: (en) => en })}`,
-    zh: `舱室 ${s.level}/${LEVEL_COUNT} · ${prompt(s, { t: (_, zh) => zh })}`,
+    en: `Chamber ${s.level}/${LEVEL_COUNT} · ${prompt(s, { t: (en) => en })} · ${seal.en}`,
+    zh: `舱室 ${s.level}/${LEVEL_COUNT} · ${prompt(s, { t: (_, zh) => zh })} · ${seal.zh}`,
   };
 }
