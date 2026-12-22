@@ -4,6 +4,7 @@ import { resolveProjectileStep } from './sky-raiders-step.js';
 import { makeEnemy, makeCarrier, steerEnemy, enemyAttack } from './sky-raiders-ai.js';
 import { scheduleHazards, stepHazards } from './sky-raiders-hazards.js';
 import { scheduleMines, shootMines, stepMines } from './sky-raiders-mines.js';
+import { VENT, createVent, shotCue, ventTick, stepFlames } from './sky-raiders-vent.js';
 import { SECTORS, SECTOR_COUNT, sectorPower } from './sky-raiders-sectors.js';
 import { endMessage } from './sky-raiders-text.js';
 import { MENU_COLUMNS, menuTarget } from './sky-raiders-menu.js';
@@ -27,8 +28,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: `Pilot a vector-thrust interceptor through ${SECTOR_COUNT} sectors and destroy each carrier. Hold Fire and let the cannon cool when hot. Flashing lanes and columns strike where you were, so keep moving. Break marked turrets before armored cores. Later sectors drop mines: shoot one, or catch it with a charge, and its blast wipes out nearby enemy rounds, damages raiders and sets off neighbouring mines, but flying into a mine costs a shield. Your three interception charges expand at a visible finite speed; use them before rounds reach you. Supply pods: W raises your cannon up to level 3, + restores a shield, K restores a charge. Progress is saved, so you can pick any cleared sector.`,
-    zh: `驾驶矢量推进截击机穿越${SECTOR_COUNT}片空域，逐一击破航母。按住射击，炮口过热时等待冷却。闪烁的横带和光柱会打击你原先所在的位置，所以要不断移动。先击破标记炮塔，再攻击装甲核心。后期空域会投下浮雷：射击或用拦截弹引爆它，爆炸会清除附近敌弹、伤害敌机并引爆相邻浮雷，但撞上浮雷会损失护盾。三枚拦截弹以可见速度向外扩散，要在敌弹接近前使用。补给舱：W 将火炮升至最高3级，+ 恢复护盾，K 恢复一枚拦截弹。进度会保存，可选择任何已通关的空域。`,
+    en: `Pilot a vector-thrust interceptor through ${SECTOR_COUNT} sectors and destroy each carrier. Hold Fire and let the cannon cool when hot. At 80 heat or more, press V to vent it all as a short flame cone: it burns raiders and turrets and lights mines, but never stops rounds or harms an armored core. A flame that burns something rests the cannon for a moment; one that burns nothing stalls it for longer than overheating would. Flashing lanes and columns strike where you were, so keep moving. Break marked turrets before armored cores. Later sectors drop mines: shoot one, or catch it with a charge, and its blast wipes out nearby enemy rounds, damages raiders and sets off neighbouring mines, but flying into a mine costs a shield. Your three interception charges expand at a visible finite speed; use them before rounds reach you. Supply pods: W raises your cannon up to level 3, + restores a shield, K restores a charge. Progress is saved, so you can pick any cleared sector.`,
+    zh: `驾驶矢量推进截击机穿越${SECTOR_COUNT}片空域，逐一击破航母。按住射击，炮口过热时等待冷却。热量达到80以上时按 V 排热：一次放空全部热量，喷出短促的扇形火焰，灼烧敌机和炮塔并引爆浮雷，但挡不住敌弹，也伤不了装甲核心。烧到目标，火炮只需短暂休整；扑空则会熄火，比过热停得更久。闪烁的横带和光柱会打击你原先所在的位置，所以要不断移动。先击破标记炮塔，再攻击装甲核心。后期空域会投下浮雷：射击或用拦截弹引爆它，爆炸会清除附近敌弹、伤害敌机并引爆相邻浮雷，但撞上浮雷会损失护盾。三枚拦截弹以可见速度向外扩散，要在敌弹接近前使用。补给舱：W 将火炮升至最高3级，+ 恢复护盾，K 恢复一枚拦截弹。进度会保存，可选择任何已通关的空域。`,
   },
   keys: [
     {
@@ -38,6 +39,13 @@ export const meta = {
     {
       label: { en: 'Hold fire / automatic cooling', zh: '按住射击 / 自动冷却' },
       keys: 'Space / J',
+    },
+    {
+      label: {
+        en: 'Thermal vent (at 80+ heat): a short flame cone; burn something or stall',
+        zh: '热能排放（热量80以上）：喷出短火焰，扑空会熄火',
+      },
+      keys: 'V / L',
     },
     { label: { en: 'Interception charge (3 initially)', zh: '拦截弹（初始3枚）' }, keys: 'K / X' },
     {
@@ -52,7 +60,55 @@ export const meta = {
     ['ArrowDown', 'Down', '下'],
     ['Space', 'Fire', '射击'],
     ['KeyK', 'Charge', '拦截弹'],
+    ['KeyV', 'Vent', '排热'],
   ].map(([code, en, zh], i) => ({ code, side: i < 4 ? 'left' : 'right', label: { en, zh } })),
+  audio: {
+    wave: 'sawtooth',
+    pitch: 1.2,
+    cues: {
+      shoot: [
+        [700, 240, 0.035, 'sawtooth'],
+        [320, 110, 0.05, 'square', 0.03],
+      ],
+      shootHot: [
+        [930, 360, 0.035, 'sawtooth'],
+        [470, 170, 0.05, 'square', 0.03],
+      ],
+      ventReady: [
+        [660, 990, 0.06, 'triangle'],
+        [990, 1480, 0.09, 'triangle', 0.06],
+      ],
+      vent: [
+        [1900, 240, 0.36, 'sawtooth'],
+        [95, 42, 0.5, 'sawtooth', 0.02],
+        [2800, 620, 0.22, 'square', 0.04],
+      ],
+      ventCool: [
+        [1320, 1100, 0.03, 'square'],
+        [1760, 1480, 0.05, 'triangle', 0.05],
+      ],
+      ventDeny: [
+        [140, 110, 0.09, 'square'],
+        [120, 88, 0.11, 'square', 0.1],
+      ],
+      ventStall: [
+        [300, 70, 0.16, 'sawtooth'],
+        [210, 55, 0.14, 'square', 0.14],
+        [150, 40, 0.2, 'sawtooth', 0.27],
+      ],
+      overheat: [
+        [240, 60, 0.3, 'sawtooth'],
+        [1500, 380, 0.25, 'square', 0.02],
+      ],
+    },
+  },
+  signature: {
+    name: { en: 'Thermal vent', zh: '热能排放' },
+    description: {
+      en: `Firing builds heat; resting cools it. At ${VENT.heat}+, V dumps it all as a flame cone: burn a target and rest ${VENT.recovery} s, miss and stall ${VENT.stall} s.`,
+      zh: `射击积累热量，停火会自行冷却。热量达到${VENT.heat}以上时按 V，一次排空并喷出扇形火焰：烧到目标只休整${VENT.recovery}秒，扑空则熄火${VENT.stall}秒。`,
+    },
+  },
 };
 
 const MAX_SHIELDS = 4;
@@ -116,6 +172,9 @@ export function createSkyState(level = 1) {
     blasts: [],
     particles: [],
     damageFlash: 0,
+    vent: createVent(),
+    flames: [],
+    shake: 0,
   };
 }
 function readUnlocked(progress) {
@@ -136,6 +195,8 @@ function saveUnlocked(progress, level) {
 function finish(s, env, won) {
   if (s.phase !== 'playing') return;
   s.phase = won ? 'won' : 'lost';
+  s.flames = [];
+  s.shake = 0;
   env.sound(won ? 'win' : 'lose');
   env.end({
     won,
@@ -174,7 +235,7 @@ function fireCannon(s, env) {
   s.shotClock = SHOT_INTERVAL;
   s.player.heat = Math.min(100, s.player.heat + HEAT_PER_SHOT);
   if (s.player.heat >= 100) s.player.overheated = true;
-  env.sound('shoot');
+  env.sound(shotCue(s));
 }
 function releaseCharge(s, env) {
   s.pulses--;
@@ -197,14 +258,24 @@ function pilotTick(s, h, input, env) {
   s.shotClock = Math.max(0, s.shotClock - h);
   s.chargeClock = Math.max(0, s.chargeClock - h);
   s.player.heat = Math.max(0, s.player.heat - COOL_RATE * h);
-  if (s.player.overheated && s.player.heat <= RESUME_HEAT) s.player.overheated = false;
+  if (s.player.overheated && s.player.heat <= RESUME_HEAT) {
+    s.player.overheated = false;
+    env.sound('ventCool');
+  }
   const dx = Number(input.held('ArrowRight', 'KeyD')) - Number(input.held('ArrowLeft', 'KeyA')),
     dy = Number(input.held('ArrowDown', 'KeyS')) - Number(input.held('ArrowUp', 'KeyW'));
   thrust(s.player, h, dx, dy);
   const pulseDown = input.held('KeyK', 'KeyX'),
     pulsePress = input.pressed('KeyK', 'KeyX') || (pulseDown && !s.pulseWasDown);
   s.pulseWasDown = pulseDown;
-  if (input.held('Space', 'KeyJ') && s.shotClock === 0 && !s.player.overheated) fireCannon(s, env);
+  ventTick(s, h, input, env);
+  if (
+    input.held('Space', 'KeyJ') &&
+    s.shotClock === 0 &&
+    !s.player.overheated &&
+    s.vent.recover === 0
+  )
+    fireCannon(s, env);
   if (pulsePress && s.pulses > 0 && s.chargeClock === 0) releaseCharge(s, env);
 }
 function advanceSector(s) {
@@ -244,6 +315,7 @@ function tick(s, h, input, env) {
   containPlayer(s.player);
   // Against the wall the pilot cannot give way, so the other hull yields.
   separateHulls([s.player, ...s.enemies], s.player);
+  stepFlames(s, env, h);
   if (!s.cleanup && s.transition === 0) {
     scheduleHazards(s, env, h);
     scheduleMines(s, env, h);
@@ -324,8 +396,8 @@ function statusText(s, menu) {
       zh: `选择空域 · ${menu.cursor}/${SECTOR_COUNT} ${SECTORS[menu.cursor - 1].zh}`,
     };
   return {
-    en: `Sector ${s.level}/${SECTOR_COUNT} · Shields ${s.lives}/4 · Weapon ${s.player.power} · ${s.pulses} interception charges`,
-    zh: `空域 ${s.level}/${SECTOR_COUNT} · 护盾 ${s.lives}/4 · 武器 ${s.player.power} · ${s.pulses} 枚拦截弹`,
+    en: `Sector ${s.level}/${SECTOR_COUNT} · Shields ${s.lives}/4 · Weapon ${s.player.power} · ${s.pulses} interception charges${s.vent.aimed ? ' · Vent ready' : ''}`,
+    zh: `空域 ${s.level}/${SECTOR_COUNT} · 护盾 ${s.lives}/4 · 武器 ${s.player.power} · ${s.pulses} 枚拦截弹${s.vent.aimed ? ' · 可排热' : ''}`,
   };
 }
 

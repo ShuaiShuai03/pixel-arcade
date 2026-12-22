@@ -965,7 +965,15 @@ for (const hz of [30, 60, 144]) {
 }
 test('every touch button reaches its action through the real input path', () => {
   const codes = meta.touchControls.map((c) => c.code);
-  assert.deepEqual(codes, ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyK']);
+  assert.deepEqual(codes, [
+    'ArrowLeft',
+    'ArrowRight',
+    'ArrowUp',
+    'ArrowDown',
+    'Space',
+    'KeyK',
+    'KeyV',
+  ]);
   const states = Object.fromEntries(
     codes.map((code) => [
       code,

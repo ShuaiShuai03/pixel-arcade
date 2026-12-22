@@ -1,5 +1,6 @@
 // Scrolling backgrounds, one per scenery type. Every sector picks a type and a palette.
 import { background } from '../shared/utils.js';
+import { dawnPalette, drawDawnSky } from './sky-raiders-dawn.js';
 
 const SCROLL_SPEED = 15;
 
@@ -11,6 +12,16 @@ function cloud(ctx, x, y, size, base, light) {
   ctx.fillStyle = light;
   ctx.fillRect(x + 10, y + 1, size - 26, 3);
   ctx.fillRect(x + 2, y + 8, 12, 2);
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = '#ffc9a0';
+  ctx.fillRect(x + 21, y - 5, size - 41, 2);
+  ctx.fillRect(x + 9, y, 12, 2);
+  ctx.fillRect(x, y + 6, 9, 2);
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#1c1233';
+  ctx.fillRect(x + 4, y + 14, size - 4, 2);
+  ctx.fillRect(x + 13, y + 20, size - 24, 2);
+  ctx.globalAlpha = 1;
 }
 function island(ctx, x, y, width, land, rim) {
   ctx.fillStyle = rim;
@@ -54,12 +65,12 @@ function wall(ctx, x, y, body, trim, lamp) {
 const SCENES = {
   cloud: () => {},
   coast: (ctx, s, [, base, light], scroll) => {
-    streaks(ctx, scroll, '#334b5b');
+    streaks(ctx, scroll, '#5b3f66');
     for (let n = 0; n < 6; n++)
       island(ctx, n % 2 ? 385 : -28, wrap(n * 93 + scroll * 0.7, 540, 80), 120, light, base);
   },
   convoy: (ctx, s, [, base, light], scroll) => {
-    streaks(ctx, scroll, '#1b3449');
+    streaks(ctx, scroll, '#3d2752');
     for (let n = 0; n < 5; n++)
       derrick(ctx, 50 + n * 92, wrap(n * 89 + scroll * 0.65, 450, 65), light, base);
   },
@@ -82,7 +93,7 @@ const SCENES = {
       wall(ctx, n % 2 ? 422 : -4, wrap(n * 121 + scroll * 0.5, 490, 90), light, '#51455f', base);
   },
   storm: (ctx, s) => {
-    ctx.strokeStyle = '#596888';
+    ctx.strokeStyle = '#a08ab8';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let n = 0; n < 26; n++) {
@@ -207,10 +218,12 @@ const CLOUD_BANKS = {
 };
 
 export function drawScenery(ctx, s, sector) {
-  const [sky, base, light] = sector.palette,
+  const palette = dawnPalette(sector.palette),
+    [sky, base, light] = palette,
     scroll = s.elapsed * SCROLL_SPEED;
   background(ctx, sky);
-  SCENES[sector.scene](ctx, s, sector.palette, scroll);
+  drawDawnSky(ctx, s.elapsed);
+  SCENES[sector.scene](ctx, s, palette, scroll);
   const banks = CLOUD_BANKS[sector.scene] ?? 4;
   for (let n = 0; n < banks; n++) {
     const x = wrap(n * 139 + Math.floor(s.elapsed * (n % 2 ? 2 : -2)) + 600, 600, 70),

@@ -7,19 +7,30 @@ import { SECTORS, SECTOR_COUNT } from './sky-raiders-sectors.js';
 import { drawScenery } from './sky-raiders-scenery.js';
 import { menuCell, MENU_COLUMNS } from './sky-raiders-menu.js';
 import { MINE } from './sky-raiders-mines.js';
+import {
+  INK,
+  dawnPalette,
+  drawContrails,
+  drawMuzzleHeat,
+  drawFlame,
+  drawHeatGauge,
+  drawVentPrompt,
+  shakeOffset,
+} from './sky-raiders-dawn.js';
 
-const PLAYER_PALETTE = { a: '#78d7df', b: '#e6f7eb', c: '#3b899d' };
+const PLAYER_PALETTE = { a: '#f1e9f5', b: '#7fe3ff', c: '#9a78c8' };
+const RAIDER_HULL = { gunship: '#dba8ee', sniper: '#ff7ab8', bomber: '#ffc861' };
 const RAY_LENGTH_SECONDS = 4;
 
 function palette(actor) {
   if (actor.id === 0) return PLAYER_PALETTE;
   return {
-    a: actor.shape === 'gunship' ? '#b99cbd' : actor.shape === 'sniper' ? '#9bb7d8' : '#e58f78',
-    b: '#ffdb9a',
-    h: '#a384a9',
-    l: '#d9ad87',
-    r: '#d9ad87',
-    c: openCore(actor) ? '#f7de9a' : '#727c96',
+    a: RAIDER_HULL[actor.shape] ?? '#ff8f66',
+    b: '#fff0c2',
+    h: '#b48cc0',
+    l: '#ffb47a',
+    r: '#ffb47a',
+    c: openCore(actor) ? '#fff0a8' : '#6d6488',
   };
 }
 function drawTell(ctx, actor) {
@@ -49,9 +60,9 @@ function drawBossGauges(ctx, actor) {
       if (actor.parts[part] <= 0) continue;
       const x = actor.x + side * turretOffset(actor.shape) - 8,
         y = actor.y + hullHeight(actor.shape) / 2 + 3;
-      ctx.fillStyle = '#4b3e50';
+      ctx.fillStyle = '#3a2440';
       ctx.fillRect(x, y, 16, 2);
-      ctx.fillStyle = '#e6bd8f';
+      ctx.fillStyle = '#ffcf8a';
       ctx.fillRect(x, y, (16 * actor.parts[part]) / actor.partMax, 2);
     }
   if (openCore(actor)) {
@@ -74,15 +85,12 @@ function drawActor(ctx, actor, s) {
       ctx.fillRect(Math.round(actor.x - w + x * 2), Math.round(actor.y - h + y * 2), 2, 2);
     }
   if (actor.id === 0) {
-    ctx.fillStyle = '#e9b578';
+    ctx.fillStyle = '#ffb066';
     ctx.fillRect(actor.x - 8, actor.y + 14, 4, 5 + (Math.floor(s.elapsed * 20) % 4));
     ctx.fillRect(actor.x + 4, actor.y + 14, 4, 5 + (Math.floor(s.elapsed * 20) % 4));
-    ctx.fillStyle = '#294553';
-    ctx.fillRect(actor.x - 14, actor.y + 24, 28, 2);
-    ctx.fillStyle = actor.overheated ? '#ef997a' : '#8ccec8';
-    ctx.fillRect(actor.x - 14, actor.y + 24, (28 * actor.heat) / 100, 2);
+    drawMuzzleHeat(ctx, s);
     if (actor.invincible > 0) {
-      ctx.strokeStyle = '#c4f7f5';
+      ctx.strokeStyle = '#ffe6c2';
       const b = bounds(actor);
       ctx.strokeRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
     }
@@ -123,7 +131,7 @@ function drawHazard(ctx, hazard, elapsed) {
 /** A spiked sphere with a blinking light; a lit fuse flashes white. Blasts are fading rings. */
 function drawMine(ctx, mine, elapsed) {
   const lit = mine.fuse >= 0 && Math.floor(elapsed * 30) % 2 === 0;
-  ctx.fillStyle = lit ? '#fff4d8' : '#c9875f';
+  ctx.fillStyle = lit ? '#fff4d8' : '#d6c2e0';
   for (const [dx, dy] of [
     [-1, -1],
     [1, -1],
@@ -133,7 +141,7 @@ function drawMine(ctx, mine, elapsed) {
     ctx.fillRect(Math.round(mine.x + dx * 6 - 1), Math.round(mine.y + dy * 6 - 1), 3, 3);
   ctx.fillRect(Math.round(mine.x - 1), Math.round(mine.y - mine.r - 2), 3, 3);
   ctx.fillRect(Math.round(mine.x - 1), Math.round(mine.y + mine.r - 1), 3, 3);
-  ctx.fillStyle = lit ? '#ffe2b0' : '#4c3a4e';
+  ctx.fillStyle = lit ? '#ffe2b0' : '#2a1a3a';
   ctx.beginPath();
   ctx.arc(mine.x, mine.y, mine.r - 1, 0, Math.PI * 2);
   ctx.fill();
@@ -156,64 +164,63 @@ function drawBlast(ctx, blast) {
   ctx.globalAlpha = 1;
 }
 function drawPickup(ctx, p) {
-  const look = { shield: ['#89ddbd', '+'], charge: ['#b8c6f4', 'K'], power: ['#ead38c', 'W'] }[
+  const look = { shield: ['#9ff0c8', '+'], charge: ['#bcd4ff', 'K'], power: ['#ffd27a', 'W'] }[
     p.kind
   ];
+  ctx.fillStyle = INK.panel;
+  ctx.fillRect(p.x - 8, p.y - 8, 16, 16);
   ctx.fillStyle = look[0];
   ctx.fillRect(p.x - 7, p.y - 7, 14, 14);
-  text(ctx, look[1], p.x, p.y - 5, '#213448', 10, 'center');
+  text(ctx, look[1], p.x, p.y - 5, INK.panel, 10, 'center');
 }
 function drawBullet(ctx, b) {
-  ctx.strokeStyle = b.owner === 'player' ? '#7bbfb6' : '#b78069';
-  ctx.lineWidth = b.owner === 'player' ? 2 : 1;
+  const ours = b.owner === 'player';
+  ctx.strokeStyle = ours ? '#7fd4ff' : '#ff7a3c';
+  ctx.lineWidth = 2;
   const speed = Math.hypot(b.vx, b.vy) || 1;
   ctx.beginPath();
   ctx.moveTo(b.x, b.y);
   ctx.lineTo(b.x - (b.vx / speed) * 7, b.y - (b.vy / speed) * 7);
   ctx.stroke();
-  ctx.fillStyle = b.owner === 'player' ? '#c0f6ec' : '#ffd08e';
+  if (!ours) {
+    ctx.fillStyle = '#c8321e';
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = ours ? '#e8fbff' : '#fff1b8';
   ctx.beginPath();
   ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
   ctx.fill();
 }
 function drawHud(ctx, s, env, sector) {
-  ctx.fillStyle = '#102436';
+  ctx.fillStyle = INK.panel;
   ctx.fillRect(0, 0, 480, 48);
-  text(ctx, `${s.level}/${SECTOR_COUNT} ${env.t(sector.en, sector.zh)}`, 10, 8, '#d8e8e5', 11);
-  text(ctx, `${env.t('SHIELDS', '护盾')} ${s.lives}/4`, 470, 8, '#b3e9ca', 11, 'right');
-  text(ctx, `${env.t('WEAPON', '武器')} ${s.player.power}`, 10, 28, '#e4d29b', 10);
-  const cooling = s.player.overheated ? env.t(' COOLING', ' 冷却中') : '';
-  text(
-    ctx,
-    `${env.t('HEAT', '热量')} ${Math.round(s.player.heat)}${cooling}`,
-    153,
-    28,
-    '#edc397',
-    10,
-  );
-  text(ctx, `${env.t('CHARGES', '拦截弹')} ${s.pulses}`, 470, 28, '#bad9ed', 10, 'right');
-  ctx.fillStyle = '#344d5b';
-  ctx.fillRect(235, 41, 90, 3);
-  ctx.fillStyle = s.player.overheated ? '#ef997a' : '#b5d7bd';
-  ctx.fillRect(235, 41, (90 * s.player.heat) / 100, 3);
+  ctx.fillStyle = INK.rule;
+  ctx.fillRect(0, 47, 480, 1);
+  text(ctx, `${s.level}/${SECTOR_COUNT} ${env.t(sector.en, sector.zh)}`, 10, 8, INK.ivory, 11);
+  text(ctx, `${env.t('SHIELDS', '护盾')} ${s.lives}/4`, 470, 8, INK.mint, 11, 'right');
+  text(ctx, `${env.t('WEAPON', '武器')} ${s.player.power}`, 10, 28, INK.gold, 10);
+  drawHeatGauge(ctx, s, env);
+  text(ctx, `${env.t('CHARGES', '拦截弹')} ${s.pulses}`, 470, 28, INK.ice, 10, 'right');
   for (let n = 0; n < 4; n++) {
-    ctx.fillStyle = n < s.lives ? '#a8d5bd' : '#37515c';
+    ctx.fillStyle = n < s.lives ? INK.mint : INK.dim;
     ctx.fillRect(417 + n * 13, 22, 9, 2);
   }
-  ctx.fillStyle = '#122639dd';
+  ctx.fillStyle = INK.panelSoft;
   ctx.fillRect(0, 304, 480, 16);
-  text(ctx, env.t(sector.lesson.en, sector.lesson.zh), 240, 307, '#bed4d2', 9, 'center');
+  text(ctx, env.t(sector.lesson.en, sector.lesson.zh), 240, 307, INK.haze, 9, 'center');
 }
 function drawBanners(ctx, s, env) {
   const boss = s.enemies.find((e) => e.boss && !e.dead);
   if (boss) {
-    ctx.fillStyle = '#34495b';
+    ctx.fillStyle = INK.panel;
     ctx.fillRect(130, 54, 220, 5);
-    ctx.fillStyle = '#edb28f';
+    ctx.fillStyle = '#ff9d7a';
     ctx.fillRect(130, 54, (220 * boss.hp) / boss.maxHp, 5);
   }
   if (s.cleanup) {
-    ctx.fillStyle = '#192f43e8';
+    ctx.fillStyle = '#1f1230e8';
     ctx.fillRect(74, 279, 332, 22);
     text(
       ctx,
@@ -226,22 +233,30 @@ function drawBanners(ctx, s, env) {
     );
   }
   if (s.transition > 0) {
-    ctx.fillStyle = '#152b40e8';
+    ctx.fillStyle = '#1f1230e8';
     ctx.fillRect(62, 133, 356, 53);
     text(
       ctx,
       env.t('SECTOR CLEAR · SHIELDS RECHARGING', '空域清空 · 护盾充能中'),
       240,
       151,
-      '#c2eee2',
+      '#ffe6c2',
       14,
       'center',
     );
   }
 }
 function drawFlight(ctx, s, env) {
-  const sector = SECTORS[s.level - 1];
+  const sector = SECTORS[s.level - 1],
+    shake = shakeOffset(s);
+  if (shake) {
+    ctx.fillStyle = INK.panel;
+    ctx.fillRect(0, 0, 480, 320);
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
+  }
   drawScenery(ctx, s, sector);
+  drawContrails(ctx, s);
   for (const p of s.pickups) drawPickup(ctx, p);
   for (const hazard of s.hazards) drawHazard(ctx, hazard, s.elapsed);
   for (const e of s.enemies)
@@ -253,11 +268,12 @@ function drawFlight(ctx, s, env) {
     }
   for (const mine of s.mines) drawMine(ctx, mine, s.elapsed);
   for (const e of s.enemies) if (!e.dead) drawActor(ctx, e, s);
+  for (const flame of s.flames) drawFlame(ctx, flame, s.elapsed);
   drawActor(ctx, s.player, s);
   for (const blast of s.blasts) drawBlast(ctx, blast);
   for (const b of s.bullets) drawBullet(ctx, b);
   for (const w of s.waves) {
-    ctx.strokeStyle = '#adf5e7aa';
+    ctx.strokeStyle = '#bfe9ffaa';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
@@ -267,12 +283,14 @@ function drawFlight(ctx, s, env) {
     ctx.fillStyle = p.color;
     ctx.fillRect(p.x, p.y, 3, 3);
   }
+  if (shake) ctx.restore();
   if (s.damageFlash > 0) {
-    ctx.fillStyle = '#e6a995';
+    ctx.fillStyle = INK.alarm;
     ctx.fillRect(0, 48, 3, 256);
     ctx.fillRect(477, 48, 3, 256);
   }
   drawHud(ctx, s, env, sector);
+  drawVentPrompt(ctx, s, env);
   drawBanners(ctx, s, env);
 }
 const TIER_NAME = {
@@ -281,36 +299,40 @@ const TIER_NAME = {
   master: { en: 'MASTERY', zh: '精通' },
   mine: { en: 'MINEFIELD', zh: '雷区' },
 };
-const TIER_COLOR = { teach: '#3f7a74', combo: '#8a7a45', master: '#8a4f55', mine: '#7a5a8a' };
+const TIER_COLOR = { teach: '#c98a4a', combo: '#c8607a', master: '#8a5ab8', mine: '#d0503c' };
 function cellLabel(n, unlocked, env) {
   if (n > unlocked) return env.t('LOCKED', '未解锁');
   if (n < unlocked) return env.t('CLEARED', '已通关');
   return n === SECTOR_COUNT ? env.t('FINAL', '最终') : env.t('NEXT', '下一关');
 }
 function drawMenu(ctx, menu, env) {
-  ctx.fillStyle = '#0f1d2e';
+  ctx.fillStyle = '#1a1030';
   ctx.fillRect(0, 0, 480, 320);
-  text(ctx, env.t('CHOOSE A SECTOR', '选择空域'), 240, 8, '#d8e8e5', 14, 'center');
+  ctx.globalAlpha = 0.16;
+  ctx.fillStyle = '#ff8f6b';
+  ctx.fillRect(0, 0, 480, 26);
+  ctx.globalAlpha = 1;
+  text(ctx, env.t('CHOOSE A SECTOR', '选择空域'), 240, 8, INK.ivory, 14, 'center');
   for (let n = 1; n <= SECTOR_COUNT; n++) {
     const q = menuCell(n),
       sector = SECTORS[n - 1],
       open = n <= menu.unlocked;
-    ctx.fillStyle = open ? TIER_COLOR[sector.tier] : '#25364a';
+    ctx.fillStyle = open ? TIER_COLOR[sector.tier] : '#33254a';
     ctx.fillRect(q.x, q.y, q.w, q.h);
-    ctx.fillStyle = open ? sector.palette[0] : '#1a2838';
+    ctx.fillStyle = open ? dawnPalette(sector.palette)[0] : '#221636';
     ctx.fillRect(q.x + 2, q.y + 2, q.w - 4, q.h - 4);
-    text(ctx, String(n), q.x + q.w / 2, q.y + 4, open ? '#f2f0dc' : '#58697c', 14, 'center');
+    text(ctx, String(n), q.x + q.w / 2, q.y + 4, open ? INK.ivory : '#6e5c84', 14, 'center');
     text(
       ctx,
       cellLabel(n, menu.unlocked, env),
       q.x + q.w / 2,
       q.y + 21,
-      open ? '#bfe3d6' : '#58697c',
+      open ? '#ffd9b0' : '#6e5c84',
       9,
       'center',
     );
     if (n === menu.cursor) {
-      ctx.strokeStyle = '#ffe0a0';
+      ctx.strokeStyle = INK.hot;
       ctx.lineWidth = 2;
       ctx.strokeRect(q.x - 1, q.y - 1, q.w + 2, q.h + 2);
     }
@@ -328,13 +350,13 @@ function drawMenu(ctx, menu, env) {
     12,
     'center',
   );
-  text(ctx, env.t(chosen.lesson.en, chosen.lesson.zh), 240, top + 20, '#bed4d2', 9, 'center');
+  text(ctx, env.t(chosen.lesson.en, chosen.lesson.zh), 240, top + 20, INK.haze, 9, 'center');
   text(
     ctx,
     env.t('Arrows or tap to choose · Fire to launch', '方向键或点按选择 · 射击键出发'),
     240,
     top + 38,
-    '#8fa6b4',
+    '#b9a3c4',
     9,
     'center',
   );

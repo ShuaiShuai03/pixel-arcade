@@ -551,8 +551,8 @@ test('sky: a wave arriving before the hostile round saves the pilot; a later wav
 });
 
 test('sky: all six touch actions and sector instructions are usable in both languages', () => {
-  assert.equal(meta.touchControls.length, 6);
-  assert.equal(new Set(meta.touchControls.map((c) => c.code)).size, 6);
+  assert.equal(meta.touchControls.length, 7);
+  assert.equal(new Set(meta.touchControls.map((c) => c.code)).size, 7);
   for (const control of meta.touchControls) {
     assert.ok(control.label.en.length > 0);
     assert.match(control.label.zh, /\p{Script=Han}/u);
