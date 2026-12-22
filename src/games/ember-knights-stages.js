@@ -17,6 +17,12 @@ export const RULES = {
   windedPower: 0.5,
   roundPause: 1.8,
   maxRounds: 5,
+  emberCap: 3,
+  kindlePower: [1, 1.25, 1.75, 2.5],
+  kindleBuffer: 0.25,
+  kindleHint: 6,
+  guardBreak: 1.1,
+  guardBreakStun: 0.65,
 };
 
 export const BASE_MOVES = {

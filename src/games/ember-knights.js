@@ -61,13 +61,20 @@ export const meta = {
     },
     { label: { en: 'P2 hold quick / heavy', zh: '玩家2 按住轻击 / 重击' }, keys: ', / .' },
     {
+      label: {
+        en: 'Kindled strike: hold guard, tap heavy (spends embers)',
+        zh: '燃刃一击：按住举盾再点重击（消耗余烬）',
+      },
+      keys: 'S + K  ·  ↓ + .',
+    },
+    {
       label: { en: 'Stage select: move / start / or tap', zh: '选关：移动 / 开始 / 或点按' },
       keys: 'A D W S / J or Space',
     },
   ],
   touchControls: CONTROL_1.map(([code, en, zh], i) => ({
     code,
-    side: i < 3 ? 'left' : 'right',
+    side: i < 4 ? 'left' : 'right',
     label: { en, zh },
   })),
   multiplayerTouchControls: [
@@ -82,6 +89,59 @@ export const meta = {
       label: { en: `2 ${en}`, zh: `2 ${zh}` },
     })),
   ],
+  audio: {
+    wave: 'sawtooth',
+    pitch: 0.8,
+    cues: {
+      parry: [
+        [1480, 1320, 0.09, 'square'],
+        [2217, 1976, 0.2, 'triangle', 0.02],
+      ],
+      ember1: [
+        [1480, 1320, 0.09, 'square'],
+        [2217, 1976, 0.16, 'triangle', 0.02],
+        [660, 990, 0.06, 'triangle', 0.2],
+      ],
+      ember2: [
+        [1480, 1320, 0.09, 'square'],
+        [2217, 1976, 0.16, 'triangle', 0.02],
+        [660, 990, 0.06, 'triangle', 0.2],
+        [880, 1320, 0.06, 'triangle', 0.29],
+      ],
+      ember3: [
+        [1480, 1320, 0.09, 'square'],
+        [2217, 1976, 0.16, 'triangle', 0.02],
+        [660, 990, 0.06, 'triangle', 0.2],
+        [880, 1320, 0.06, 'triangle', 0.29],
+        [1175, 1760, 0.1, 'triangle', 0.38],
+      ],
+      kindle: [
+        [55, 190, 0.44],
+        [82, 285, 0.44, 'square'],
+        [1900, 260, 0.07, 'square', 0.44],
+      ],
+      sear: [
+        [2400, 320, 0.06, 'square'],
+        [170, 42, 0.32, 'sawtooth', 0.03],
+      ],
+      crush: [
+        [900, 110, 0.07, 'square'],
+        [420, 70, 0.1, 'square', 0.05],
+        [150, 36, 0.34, 'sawtooth', 0.1],
+      ],
+      snuff: [
+        [140, 50, 0.12],
+        [820, 160, 0.22, 'sine', 0.04],
+      ],
+    },
+  },
+  signature: {
+    name: { en: 'Kindled blade', zh: '燃刃' },
+    description: {
+      en: 'Each parry banks an ember (max 3). Hold Guard and tap Heavy to spend them all on an unblockable strike; one clean hit on you snuffs them.',
+      zh: '每次招架为剑刃存入一点余烬（最多3点）。按住举盾再点重击，耗尽余烬打出无法防御的燃刃一击；但被击中一次，余烬全灭。',
+    },
+  },
 };
 
 const SPARK_LIMIT = 100;
@@ -105,6 +165,7 @@ const TIMERS = [
   'actionLock',
   'chainTimer',
   'guardLatch',
+  'kindleBuffer',
 ];
 
 function fighter(id, x, face, profile = PLAYER_PROFILE) {
@@ -143,10 +204,14 @@ function fighter(id, x, face, profile = PLAYER_PROFILE) {
     chainTimer: 0,
     blocks: 0,
     flash: 0,
+    kindles: profile.style === 'player',
+    embers: 0,
+    kindleBuffer: 0,
     coyote: 0.08,
     jumpBuffer: 0,
     jumpWasDown: false,
     guardWasDown: false,
+    heavyWasDown: false,
     previousX: x,
     previousY: FLOOR,
   };
@@ -226,23 +291,30 @@ export function createGame(env) {
     parries = 0,
     banner = null,
     sparks = [],
+    hint = 0,
+    strikes = 0,
+    crushes = 0,
     menu = null,
     fighters = [],
     brain = null,
     unlocked = 1;
-  const wins = [0, 0];
+  const wins = [0, 0],
+    learned = [false, false];
+  const fx = { shake: 0, flare: 0, x: 240, y: 220, heat: 0 };
   const champion = () => STAGES[stage - 1];
 
   function startDuel() {
     const latches = fighters.map((f) => ({
       jumpWasDown: f.jumpWasDown,
       guardWasDown: f.guardWasDown,
+      heavyWasDown: f.heavyWasDown,
     }));
     const c = champion();
     fighters = [fighter(0, 130, 1), fighter(1, 350, -1, solo ? c : PLAYER_PROFILE)];
     for (let i = 0; i < latches.length; i++) Object.assign(fighters[i], latches[i]);
     remaining = solo ? c.time : 60;
     brain = solo ? createBrain(c, env.random) : null;
+    hint = 0;
   }
   if (solo && env.progress) unlocked = readUnlocked(env.progress);
   if (unlocked > 1) menu = { cursor: unlocked };
@@ -282,8 +354,9 @@ export function createGame(env) {
     env.sound('win');
   }
 
-  function beginAttack(f, type) {
-    if (f.attack || f.actionLock > EPS || f.stun > 0 || f.blocking || f.guardBreak > 0) return;
+  function beginAttack(f, type, embers = 0) {
+    if (f.attack || f.actionLock > EPS || f.stun > 0 || f.guardBreak > 0) return;
+    if (f.blocking && !embers) return;
     const spec = attackSpec(type, f.moves, f.dmg),
       chain = f.chainTimer > 0 ? f.chain : 0,
       cost = spec.cost + chain * RULES.chainCost;
@@ -292,7 +365,16 @@ export function createGame(env) {
     // A tired swing hits softer: full power needs stamina to spare after the swing is paid for.
     const power =
       RULES.windedPower + (1 - RULES.windedPower) * clamp(f.stamina / RULES.windedAt, 0, 1);
-    spec.damage = Math.round(spec.damage * power);
+    spec.damage = Math.round(spec.damage * power * RULES.kindlePower[embers]);
+    if (embers) {
+      f.embers = 0;
+      f.kindleBuffer = 0;
+      f.blocking = false;
+      f.guardLatch = 0;
+      f.parry = 0;
+      learned[f.id] = true;
+      strikes++;
+    }
     f.chain = chain + 1;
     f.chainTimer = RULES.chainWindow;
     f.actionLock = spec.startup + spec.active + spec.recovery;
@@ -300,13 +382,14 @@ export function createGame(env) {
       ...spec,
       type,
       power,
+      kindled: embers,
       face: f.face,
       age: 0,
       phase: 'windup',
       hit: false,
       previousPose: null,
     };
-    env.sound('shoot');
+    env.sound(embers ? 'kindle' : 'shoot');
   }
   function burst(f, blocked) {
     for (let n = 0; n < 9; n++)
@@ -319,6 +402,30 @@ export function createGame(env) {
         blocked,
       });
     if (sparks.length > SPARK_LIMIT) sparks.splice(0, sparks.length - SPARK_LIMIT);
+  }
+  function emberBurst(f, embers, crushed) {
+    for (let n = 0; n < 10 + embers * 8; n++)
+      sparks.push({
+        x: f.x + (env.random() - 0.5) * 16,
+        y: f.y - 12 - env.random() * 26,
+        vx: (env.random() - 0.5) * 260,
+        vy: -60 - env.random() * 210,
+        life: 0.45 + env.random() * 0.35,
+        blocked: false,
+        ember: true,
+      });
+    if (sparks.length > SPARK_LIMIT) sparks.splice(0, sparks.length - SPARK_LIMIT);
+    fx.flare = 0.3 + embers * 0.06;
+    fx.heat = embers;
+    fx.x = f.x;
+    fx.y = f.y - 22;
+    if (crushed) fx.shake = 0.32;
+  }
+  function bankEmber(f) {
+    if (!f.kindles || f.embers >= RULES.emberCap) return 'parry';
+    f.embers++;
+    if (!learned[f.id]) hint = RULES.kindleHint;
+    return `ember${f.embers}`;
   }
 
   function steerFighter(f, other, c, dt) {
@@ -386,20 +493,27 @@ export function createGame(env) {
     const target = f.stun > 0 ? 0 : c.move * speed,
       acceleration = f.grounded ? (c.move && f.stun === 0 ? 950 : 850) : 380;
     f.vx = approach(f.vx, target, acceleration * dt);
+    if (!c.guard) f.kindleBuffer = 0;
+    else if (c.heavy && !f.heavyWasDown) f.kindleBuffer = RULES.kindleBuffer;
+    if (f.embers > 0 && f.kindleBuffer > 0 && f.grounded) beginAttack(f, 'heavy', f.embers);
     if (c.heavy) beginAttack(f, 'heavy');
     else if (c.thrust) beginAttack(f, 'thrust');
     else if (c.light) beginAttack(f, 'light');
     f.jumpWasDown = Boolean(c.jump);
     f.guardWasDown = Boolean(c.guard);
+    f.heavyWasDown = Boolean(c.heavy);
   }
 
   function applyHit(i, result, attack, cancel) {
     const f = fighters[i],
       target = fighters[1 - i];
     attack.hit = true;
+    const kindled = attack.kindled,
+      held = target.embers;
     let damage = result.damage,
-      knock = result.blocked ? 24 : result.knock;
-    if (result.parried) {
+      knock = result.blocked ? 24 : result.knock,
+      cue = 'hit';
+    if (result.parried && !kindled) {
       damage = 0;
       f.stun = Math.max(f.stun, RULES.parryStun);
       target.stamina = Math.min(100, target.stamina + 9);
@@ -409,15 +523,23 @@ export function createGame(env) {
       target.blocks++;
       parries++;
       if (solo && i === 1) score += 15;
+      f.embers = 0;
+      cue = bankEmber(target);
     } else if (result.blocked) {
-      if (target.stamina < result.guardCost) {
-        target.stamina = 0;
-        target.guardBreak = 1.1;
+      if (kindled || target.stamina < result.guardCost) {
+        target.stamina = Math.max(0, target.stamina - result.guardCost);
+        target.guardBreak = RULES.guardBreak;
         target.blocking = false;
-        target.stun = Math.max(target.stun, 0.65);
+        target.parry = 0;
+        target.stun = Math.max(target.stun, RULES.guardBreakStun);
+        target.embers = 0;
         damage = attack.damage;
         knock = result.knock;
         cancel.add(1 - i);
+        if (kindled) {
+          crushes++;
+          cue = 'crush';
+        }
       } else {
         target.stamina -= result.guardCost;
         target.stun = Math.max(target.stun, 0.06);
@@ -428,7 +550,10 @@ export function createGame(env) {
     } else {
       target.stun = Math.max(target.stun, attack.type === 'heavy' ? 0.3 : 0.18);
       if (!resistsInterrupt(target, attack)) cancel.add(1 - i);
+      target.embers = 0;
+      if (kindled) cue = 'sear';
     }
+    if (cue === 'hit' && held > target.embers) cue = 'snuff';
     target.health = Math.max(0, target.health - damage);
     target.flash = 0.14;
     const impulse = target.mass * knock;
@@ -436,16 +561,20 @@ export function createGame(env) {
     target.vx += (attack.face * impulse) / target.mass;
     if (solo && i === 0) score += damage * 5;
     burst(target, result.blocked);
-    env.sound('hit');
+    if (kindled) emberBurst(target, kindled, cue === 'crush');
+    env.sound(cue);
   }
 
   function tick(dt, input) {
     elapsed += dt;
+    hint = Math.max(0, hint - dt);
+    fx.shake = Math.max(0, fx.shake - dt);
+    fx.flare = Math.max(0, fx.flare - dt);
     sparks = sparks.filter((p) => (p.life -= dt) > 0);
     for (const p of sparks) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += GRAVITY * dt;
+      p.vy += (p.ember ? GRAVITY * 0.35 : GRAVITY) * dt;
     }
     if (roundPause > 0) {
       roundPause = Math.max(0, roundPause - dt);
@@ -473,6 +602,7 @@ export function createGame(env) {
     const cancel = new Set();
     for (const { i, result, attack } of hits) applyHit(i, result, attack, cancel);
     for (const index of cancel) fighters[index].attack = null;
+    if (!fighters.some((f) => f.embers > 0 && !learned[f.id])) hint = 0;
     const [a, b] = fighters;
     if (a.health <= 0 || b.health <= 0 || remaining === 0)
       closeRound(a.health === b.health ? -1 : a.health > b.health ? 0 : 1);
@@ -539,6 +669,8 @@ export function createGame(env) {
           banner,
           fighters,
           sparks,
+          fx,
+          hint,
           champion: champion(),
           menu,
           unlocked,
@@ -565,6 +697,7 @@ export function createGame(env) {
         winner,
         wins: [...wins],
         parries,
+        kindle: { cap: RULES.emberCap, hint: hint > 0, strikes, crushes },
         opponent: solo ? c.style : 'player',
         ai: brain ? brain.state() : null,
         fighters: fighters.map(snapshotFighter),
