@@ -838,7 +838,7 @@ export const SHIFTS = freeze([
       ],
       pumps: ['>'],
       stock: { t: 5 },
-      need: 62,
+      need: 70,
       chefs: [
         [12, 7],
         [14, 7],
@@ -864,9 +864,9 @@ export const SHIFTS = freeze([
         '####################',
       ],
       pumps: ['>'],
-      stock: { m: 6 },
+      stock: { m: 4 },
       window: 5,
-      need: 62,
+      need: 70,
       chefs: [
         [13, 7],
         [15, 7],
