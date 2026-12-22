@@ -4,7 +4,14 @@ import { resolveProjectileStep } from './sky-raiders-step.js';
 import { makeEnemy, makeCarrier, steerEnemy, enemyAttack } from './sky-raiders-ai.js';
 import { scheduleHazards, stepHazards } from './sky-raiders-hazards.js';
 import { scheduleMines, shootMines, stepMines } from './sky-raiders-mines.js';
-import { VENT, createVent, shotCue, ventTick, stepFlames } from './sky-raiders-vent.js';
+import {
+  VENT,
+  createVent,
+  shotCue,
+  ventTick,
+  stepFlames,
+  refreshVent,
+} from './sky-raiders-vent.js';
 import { SECTORS, SECTOR_COUNT, sectorPower } from './sky-raiders-sectors.js';
 import { endMessage } from './sky-raiders-text.js';
 import { MENU_COLUMNS, menuTarget } from './sky-raiders-menu.js';
@@ -254,6 +261,7 @@ function releaseCharge(s, env) {
   env.sound('hit');
 }
 function pilotTick(s, h, input, env) {
+  ventTick(s, h, input, env);
   s.player.invincible = Math.max(0, s.player.invincible - h);
   s.shotClock = Math.max(0, s.shotClock - h);
   s.chargeClock = Math.max(0, s.chargeClock - h);
@@ -268,7 +276,6 @@ function pilotTick(s, h, input, env) {
   const pulseDown = input.held('KeyK', 'KeyX'),
     pulsePress = input.pressed('KeyK', 'KeyX') || (pulseDown && !s.pulseWasDown);
   s.pulseWasDown = pulseDown;
-  ventTick(s, h, input, env);
   if (
     input.held('Space', 'KeyJ') &&
     s.shotClock === 0 &&
@@ -385,6 +392,7 @@ export function stepSky(s, dt, input, env) {
   while (remaining > EPS && s.phase === 'playing') {
     const h = Math.min(STEP, remaining);
     tick(s, h, first ? input : held, env);
+    if (s.phase === 'playing') refreshVent(s);
     remaining -= h;
     first = false;
   }

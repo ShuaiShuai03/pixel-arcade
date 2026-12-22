@@ -1,12 +1,6 @@
 import { drawPixelText as text } from '../shared/utils.js';
 import { hullHeight } from './sky-raiders-sprites.js';
-import {
-  VENT,
-  MUZZLE_OFFSET,
-  flameReach,
-  flameHalfWidth,
-  fuelInSight,
-} from './sky-raiders-vent.js';
+import { VENT, MUZZLE_OFFSET, flameHalfWidth, fuelInSight } from './sky-raiders-vent.js';
 
 export const INK = {
   panel: '#1f1230',
@@ -176,7 +170,7 @@ export function drawMuzzleHeat(ctx, s) {
 const flicker = (elapsed, row) =>
   Math.abs(Math.sin(row * 12.9898 + Math.floor(elapsed * 30) * 78.233));
 export function drawFlame(ctx, flame, elapsed) {
-  const reach = flameReach(flame),
+  const reach = VENT.reach,
     fade = Math.min(1, flame.life / (flame.max * 0.6));
   for (let d = 0; d < reach; d += 4) {
     const jag = flicker(elapsed, d),

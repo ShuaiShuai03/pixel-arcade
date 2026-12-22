@@ -11,7 +11,6 @@ export const VENT = {
   reach: 100,
   mouth: 8,
   flare: 0.5,
-  spread: 0.12,
   life: 0.3,
   damage: 4,
   kick: 70,
@@ -38,12 +37,10 @@ export const createVent = () => ({
   burns: 0,
 });
 
-export const flameReach = (flame) =>
-  VENT.reach * Math.min(1, (flame.max - flame.life) / VENT.spread);
 export const flameHalfWidth = (distance) => VENT.mouth + VENT.flare * distance;
 
 export function flameTouches(flame, rect) {
-  const top = Math.max(rect.y, flame.y - flameReach(flame)),
+  const top = Math.max(rect.y, flame.y - VENT.reach),
     bottom = Math.min(rect.y + rect.h, flame.y);
   if (top > bottom) return false;
   const aside = Math.abs(flame.x - clamp(flame.x, rect.x, rect.x + rect.w));
@@ -55,22 +52,21 @@ const mineBox = (mine) => ({
   w: 2 * mine.r,
   h: 2 * mine.r,
 });
-function burnParts(enemy, flame) {
+function touchedParts(enemy, flame) {
   const touched = hullRects(enemy).filter((rect) => flameTouches(flame, rect));
   if (!touched.length) return null;
-  const mounts = ['l', 'r'].filter(
+  if (!enemy.boss) return ['h'];
+  return ['l', 'r'].filter(
     (part) => enemy.parts?.[part] > 0 && touched.some((rect) => rect.part === part),
   );
-  if (mounts.length) return mounts;
-  return enemy.boss ? [] : ['h'];
 }
 export const fuelInSight = (s) =>
   s.enemies.some((e) => !e.dead && (!e.boss || e.parts?.l > 0 || e.parts?.r > 0)) ||
   s.mines.some((mine) => mine.fuse < 0);
 function flameFindsFuel(s) {
-  const probe = { x: s.player.x, y: s.player.y - MUZZLE_OFFSET, max: VENT.life, life: 0 };
+  const probe = { x: s.player.x, y: s.player.y - MUZZLE_OFFSET };
   return (
-    s.enemies.some((enemy) => !enemy.dead && burnParts(enemy, probe)?.length > 0) ||
+    s.enemies.some((enemy) => !enemy.dead && touchedParts(enemy, probe)?.length > 0) ||
     s.mines.some((mine) => mine.fuse < 0 && flameTouches(probe, mineBox(mine)))
   );
 }
@@ -85,16 +81,17 @@ export function shotCue(s) {
 
 function openVent(s, env) {
   const p = s.player,
-    v = s.vent;
-  s.flames.push({
-    id: s.nextId++,
-    x: p.x,
-    y: p.y - MUZZLE_OFFSET,
-    life: VENT.life,
-    max: VENT.life,
-    bit: false,
-    hit: [],
-  });
+    v = s.vent,
+    flame = {
+      id: s.nextId++,
+      x: p.x,
+      y: p.y - MUZZLE_OFFSET,
+      life: VENT.life,
+      max: VENT.life,
+      bit: false,
+      hit: [],
+    };
+  s.flames.push(flame);
   p.heat = 0;
   p.vy += VENT.kick;
   v.recover = VENT.stall;
@@ -107,6 +104,7 @@ function openVent(s, env) {
   v.denied = '';
   v.used++;
   s.shake = VENT.shake;
+  burn(s, env, flame);
   for (let n = 0; n < VENT.embers; n++)
     s.particles.push({
       x: p.x + (env.random() - 0.5) * 2 * VENT.mouth,
@@ -128,6 +126,42 @@ function refuse(s, env) {
   env.sound('ventDeny');
 }
 
+function bite(s, flame) {
+  if (flame.bit) return;
+  flame.bit = true;
+  s.vent.burns++;
+  s.vent.recover = Math.min(s.vent.recover, VENT.recovery);
+  s.vent.rest = VENT.recovery;
+}
+const hitKey = (enemy, part) => `${enemy.id}:${part}`;
+function scorch(s, env, enemy, flame) {
+  const parts = touchedParts(enemy, flame);
+  if (!parts) return;
+  if (!parts.length && !flame.hit.includes(hitKey(enemy, 'armor'))) {
+    flame.hit.push(hitKey(enemy, 'armor'));
+    hitEnemy(s, env, enemy, 0, 'h', false, false);
+  }
+  for (const part of parts) {
+    if (flame.hit.includes(hitKey(enemy, part))) continue;
+    flame.hit.push(hitKey(enemy, part));
+    hitEnemy(s, env, enemy, VENT.damage, part, true);
+    bite(s, flame);
+  }
+}
+function burn(s, env, flame) {
+  for (const enemy of s.enemies) if (!enemy.dead) scorch(s, env, enemy, flame);
+  for (const mine of s.mines)
+    if (mine.fuse < 0 && flameTouches(flame, mineBox(mine))) {
+      mine.fuse = MINE.chain;
+      bite(s, flame);
+    }
+}
+
+export function refreshVent(s) {
+  const v = s.vent;
+  v.ready = s.player.heat >= VENT.heat && !s.player.overheated && v.recover === 0;
+  v.aimed = v.ready && flameFindsFuel(s);
+}
 export function ventTick(s, h, input, env) {
   const v = s.vent,
     p = s.player,
@@ -144,30 +178,10 @@ export function ventTick(s, h, input, env) {
   v.refuse = Math.max(0, v.refuse - h);
   if (v.refuse === 0) v.denied = '';
   if (p.heat < VENT.rearm) v.chirped = false;
-  v.ready = p.heat >= VENT.heat && !p.overheated && v.recover === 0;
-  v.aimed = v.ready && flameFindsFuel(s);
+  refreshVent(s);
   if (!press) return;
   if (v.ready) openVent(s, env);
   else refuse(s, env);
-}
-
-function bite(s, flame) {
-  if (flame.bit) return;
-  flame.bit = true;
-  s.vent.burns++;
-  s.vent.recover = Math.min(s.vent.recover, VENT.recovery);
-  s.vent.rest = VENT.recovery;
-}
-function scorch(s, env, enemy, flame) {
-  const parts = burnParts(enemy, flame);
-  if (!parts) return;
-  flame.hit.push(enemy.id);
-  if (!parts.length) {
-    hitEnemy(s, env, enemy, 0, 'h', false, false);
-    return;
-  }
-  for (const part of parts) hitEnemy(s, env, enemy, VENT.damage, part, true);
-  bite(s, flame);
 }
 
 export function stepFlames(s, env, h) {
@@ -177,13 +191,7 @@ export function stepFlames(s, env, h) {
     flame.life -= h;
     flame.x = s.player.x;
     flame.y = s.player.y - MUZZLE_OFFSET;
-    for (const enemy of s.enemies)
-      if (!enemy.dead && !flame.hit.includes(enemy.id)) scorch(s, env, enemy, flame);
-    for (const mine of s.mines)
-      if (mine.fuse < 0 && flameTouches(flame, mineBox(mine))) {
-        mine.fuse = MINE.chain;
-        bite(s, flame);
-      }
+    burn(s, env, flame);
     if (flame.life <= 0 && !flame.bit) {
       s.vent.stalled = true;
       env.sound('ventStall');

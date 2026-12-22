@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, meta, hullRects, SECTORS, SECTOR_COUNT } from '../src/games/sky-raiders.js';
+import {
+  createGame,
+  createSkyState,
+  stepSky,
+  meta,
+  hullRects,
+  SECTORS,
+  SECTOR_COUNT,
+} from '../src/games/sky-raiders.js';
+import { makeCarrier } from '../src/games/sky-raiders-ai.js';
 import { VENT, VENT_KEYS, MUZZLE_OFFSET } from '../src/games/sky-raiders-vent.js';
 import { MINE } from '../src/games/sky-raiders-mines.js';
 import { SHARED_SOUNDS, voiceProblems } from '../src/shared/audio.js';
@@ -769,23 +778,33 @@ test('identity: enemy rounds fly through the flame untouched', () => {
 test('identity: the flame strips turret mounts but an armored core gives it nothing to burn', () => {
   const mounts = (boss) => boss.parts.l + boss.parts.r,
     bossOf = (s) => s.enemies.find((e) => e.boss && !e.dead),
-    strip = firstSeed([1, 2, 3, 4], (seed) =>
-      guided(5, seed, (s) => {
+    stripPlan = () => {
+      let hot = false;
+      return (s) => {
         const boss = bossOf(s);
-        if (!boss || !raidersGone(s) || boss.age < 4 || mounts(boss) === 0) return {};
+        if (!boss || !raidersGone(s) || boss.age < 4) return {};
+        if (s.player.heat >= 90) hot = true;
+        if (s.player.heat < VENT.heat) hot = false;
         return {
-          goal: { x: boss.x, y: boss.y + 110 },
-          press: s.vent.aimed && mounts(boss) >= 2 * VENT.damage,
+          goal: { x: hot ? boss.x : boss.x + (boss.x > 240 ? -80 : 80), y: boss.y + 110 },
+          fire: !hot,
+          press: hot && s.vent.aimed,
         };
-      }),
-    );
-  assert.ok(strip, 'the pilot vented under the turret carrier of sector 5');
-  const armed = bossOf(strip.before),
-    burned = bossOf(run(strip.g, 0.35));
-  assert.ok(mounts(armed) - mounts(burned) >= VENT.damage, 'a mount lost at least 4');
-  assert.equal(burned.hp, armed.hp, 'the core behind live turrets is untouched');
-  assert.equal(strip.g.getState().vent.burns, strip.before.vent.burns + 1);
-  assert.equal(strip.g.getState().vent.rest, VENT.recovery);
+      };
+    };
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const strip = guided(5, seed, stripPlan());
+    assert.ok(strip, `seed ${seed}: the pilot vented under the turret carrier of sector 5`);
+    const armed = bossOf(strip.before),
+      struck = bossOf(strip.after);
+    assert.equal(strip.after.vent.burns, strip.before.vent.burns + 1, `seed ${seed}: it burned`);
+    const lost = mounts(armed) - mounts(struck);
+    assert.ok(lost > 0 && lost <= 2 * VENT.damage, `seed ${seed}: the mounts lost ${lost}`);
+    const burned = bossOf(run(strip.g, 0.35));
+    assert.equal(burned.hp, armed.hp, 'the core behind live turrets is untouched');
+    assert.equal(strip.g.getState().vent.stalled, false, `seed ${seed}: no stall`);
+    assert.equal(strip.g.getState().vent.rest, VENT.recovery);
+  }
 
   let latched = false;
   const bare = firstSeed([1, 2, 3, 4], (seed) =>
@@ -836,6 +855,7 @@ test('identity: the venting pilot clears minefield sectors, and the flame lights
       `sector ${level}: ${flown.s.phase} (${flown.s.damageCause})`,
     );
     assert.ok(flown.s.vent.burns >= 1, `sector ${level}: the flame burned something`);
+    assert.equal(flown.s.vent.burns, flown.s.vent.used, `sector ${level}: every aimed vent burned`);
     assert.ok(flown.h.ends.length <= 1);
   }
   assert.ok(litByFlame >= 1, 'a flame lit at least one mine in ordinary play');
@@ -1157,7 +1177,81 @@ test('identity: ten minutes of a venting campaign stay finite, bounded and end a
   );
   assert.ok(s.elapsed > 500 || s.phase !== 'playing');
   assert.ok(s.level >= 8, `the venting pilot reached sector ${s.level}`);
-  assert.ok(s.vent.used >= 5 && s.vent.burns >= 3);
+  assert.ok(s.vent.used >= 5);
+  assert.equal(s.vent.burns, s.vent.used, 'a vent pressed on an aimed HUD always burns');
   assert.equal(h.ends.length, s.phase === 'playing' ? 0 : 1);
   assert.ok(s.score > 0 && Number.isFinite(s.score));
+});
+
+const TICK = 1 / 120;
+function underCarrier(shape, dx, dy, turrets = 9) {
+  const h = harness({ seed: 3 }),
+    s = createSkyState(5);
+  Object.assign(s, { spawnClock: 1e9, hazardClock: 1e9, spawned: s.quota, carrierSpawned: true });
+  const boss = Object.assign(makeCarrier(s), {
+    shape,
+    y: 88,
+    vx: 40,
+    vy: 0,
+    age: 3,
+    parts: { l: turrets, r: turrets },
+    partMax: 9,
+  });
+  s.enemies = [boss];
+  Object.assign(s.player, { x: boss.x + dx, y: boss.y + dy, heat: 95, invincible: 100 });
+  return { s, h, boss };
+}
+const mountSum = (boss) => boss.parts.l + boss.parts.r;
+for (const shape of ['carrier', 'dread', 'wasp'])
+  test(`identity: under a ${shape} with live turrets, a vent the HUD calls aimed always burns a mount`, (t) => {
+    let aimed = 0,
+      centred = 0,
+      refusedAim = 0;
+    for (const dx of [-120, -64, -48, -32, -16, 0, 16, 32, 48, 64, 120])
+      for (const dy of [56, 62, 68, 74, 80, 86, 92, 98, 104, 110, 116, 122, 128, 150])
+        for (let phase = 0; phase < 12; phase++) {
+          const { s, h, boss } = underCarrier(shape, dx, dy);
+          for (let n = 0; n <= phase; n++) stepSky(s, TICK, input(['ArrowRight']), h.env);
+          const label = `${shape} dx ${dx} dy ${dy} phase ${phase}`,
+            before = mountSum(boss),
+            hp = boss.hp;
+          if (!s.vent.aimed) {
+            refusedAim++;
+            continue;
+          }
+          aimed++;
+          if (dx === 0) centred++;
+          stepSky(s, TICK, input(['ArrowRight'], ['KeyV']), h.env);
+          assert.equal(s.vent.used, 1, label);
+          assert.equal(s.vent.burns, 1, `${label}: the flame burned on the tick of the press`);
+          assert.ok([4, 8].includes(before - mountSum(boss)), `${label}: a mount lost 4`);
+          for (let n = 0; n < 48; n++) stepSky(s, TICK, input(), h.env);
+          assert.equal(s.vent.stalled, false, `${label}: the cannon did not stall`);
+          assert.equal(s.vent.rest, VENT.recovery, label);
+          assert.ok(!h.sounds.includes('ventStall'), label);
+          assert.equal(boss.hp, hp, `${label}: the core is flame-proof`);
+          assert.ok(before - mountSum(boss) <= 8, `${label}: each mount burns once per flame`);
+        }
+    t.diagnostic(`${aimed} aimed vents (${centred} centred), ${refusedAim} positions out of reach`);
+    assert.ok(aimed >= 300, `${aimed} aimed vents were tried`);
+    assert.ok(centred >= 60, `${centred} of them were centred under the core`);
+    assert.ok(refusedAim >= 100, 'the grid also covers positions out of reach');
+  });
+
+test('identity: a carrier with no turrets left is never a target and its core never burns', () => {
+  for (const shape of ['carrier', 'dread', 'wasp'])
+    for (const dx of [-32, 0, 32])
+      for (const dy of [62, 86, 110])
+        for (let phase = 0; phase < 12; phase += 3) {
+          const { s, h, boss } = underCarrier(shape, dx, dy, 0);
+          for (let n = 0; n <= phase; n++) stepSky(s, TICK, input(), h.env);
+          assert.equal(s.vent.ready, true);
+          assert.equal(s.vent.aimed, false, `${shape} ${dx},${dy}: the core is not a target`);
+          const hp = boss.hp;
+          stepSky(s, TICK, input([], ['KeyV']), h.env);
+          for (let n = 0; n < 48; n++) stepSky(s, TICK, input(), h.env);
+          assert.equal(boss.hp, hp);
+          assert.equal(s.vent.burns, 0);
+          assert.equal(s.vent.stalled, true);
+        }
 });
