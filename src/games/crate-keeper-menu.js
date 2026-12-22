@@ -47,31 +47,50 @@ export function menuTarget(input, cursor, unlocked) {
 }
 
 export function drawMenu(ctx, menu, env) {
-  background(ctx, '#172c36');
-  ctx.fillStyle = '#142b35';
+  background(ctx, '#1a110a');
+  for (let n = 0; n < 20; n++) {
+    ctx.fillStyle = n % 2 ? '#21160d' : '#1d130b';
+    ctx.fillRect(n * 24, HEADER_HEIGHT, 23, 320 - HEADER_HEIGHT);
+  }
+  ctx.fillStyle = '#24160c';
   ctx.fillRect(0, 0, 480, HEADER_HEIGHT);
-  text(ctx, env.t('CHOOSE A WAREHOUSE', '选择仓库'), 240, 10, '#e0d7b6', 14, 'center');
+  ctx.fillStyle = '#4a3119';
+  ctx.fillRect(0, HEADER_HEIGHT - 1, 480, 1);
+  text(ctx, env.t('CHOOSE A WAREHOUSE', '选择仓库'), 240, 10, '#f6e7bd', 14, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) {
     const q = menuCell(n),
       open = n <= menu.unlocked,
       cleared = n < menu.unlocked,
       picked = n === menu.cursor;
-    ctx.fillStyle = picked ? '#e6e1b5' : '#36545f';
+    ctx.fillStyle = picked ? '#ffe6a8' : '#4a3119';
     ctx.fillRect(q.x - 2, q.y - 2, q.w + 4, q.h + 4);
-    ctx.fillStyle = open ? '#2b4651' : '#1b303a';
+    ctx.fillStyle = open ? '#7a5632' : '#2e1f12';
     ctx.fillRect(q.x, q.y, q.w, q.h);
-    text(ctx, String(n), q.x + q.w / 2, q.y + 3, open ? '#e0d7b6' : '#587079', 16, 'center');
+    if (open) {
+      ctx.fillStyle = '#93693e';
+      ctx.fillRect(q.x, q.y, q.w, 2);
+      ctx.fillStyle = '#5f4226';
+      ctx.fillRect(q.x, q.y + 19, q.w, 1);
+    }
+    text(ctx, String(n), q.x + q.w / 2, q.y + 3, open ? '#fff3c8' : '#6e5a44', 16, 'center');
     const label = cleared ? env.t('CLEARED', '已通关') : open ? '' : env.t('LOCKED', '未解锁');
-    text(ctx, label, q.x + q.w / 2, q.y + 22, cleared ? '#b5d59a' : '#7f949a', 11, 'center');
+    text(ctx, label, q.x + q.w / 2, q.y + 22, cleared ? '#d8f0a8' : '#8f7a60', 11, 'center');
+    if (menu.sealed?.includes(n)) {
+      ctx.fillStyle = '#c8321f';
+      ctx.fillRect(q.x + q.w - 10, q.y + 3, 6, 10);
+      ctx.fillRect(q.x + q.w - 12, q.y + 5, 10, 6);
+      ctx.fillStyle = '#f2e6c6';
+      ctx.fillRect(q.x + q.w - 9, q.y + 7, 4, 2);
+    }
   }
   const cursor = clamp(menu.cursor, 1, LEVEL_COUNT);
-  text(ctx, env.t(...TITLES[cursor - 1]), 240, 262, '#e0d7b6', 14, 'center');
+  text(ctx, env.t(...TITLES[cursor - 1]), 240, 262, '#f6e7bd', 14, 'center');
   text(
     ctx,
     `${env.t('PAR', '标准推数')} ${PAR_PUSHES[cursor - 1]} = ${env.t('fewest pushes', '最少推数')}`,
     240,
     282,
-    '#b5c2ad',
+    '#cdb98f',
     12,
     'center',
   );
@@ -80,7 +99,7 @@ export function drawMenu(ctx, menu, env) {
     env.t('Arrows move · Enter / tap to start · M back', '方向键移动 · 回车或点按开始 · M返回'),
     240,
     302,
-    '#a7bfc0',
+    '#cbb994',
     12,
     'center',
   );
