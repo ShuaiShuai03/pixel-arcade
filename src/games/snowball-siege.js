@@ -26,6 +26,13 @@ export const meta = {
     { label: { en: 'Roll a snowball', zh: '推动雪球' }, keys: '← →' },
     {
       label: {
+        en: 'Overpack: keep throwing at a resting snowball to grow it',
+        zh: '滚大雪球：继续向静止的雪球投雪',
+      },
+      keys: 'X / J',
+    },
+    {
+      label: {
         en: 'Two players: P1 move / jump / drop / snow',
         zh: '双人：P1 移动 / 跳 / 下落 / 投雪',
       },
@@ -62,6 +69,63 @@ export const meta = {
     ['ArrowDown', 'Down', '下', 'right'],
     ['Comma', 'Snow', '投雪', 'right'],
   ]),
+  audio: {
+    wave: 'triangle',
+    pitch: 1.3,
+    cues: {
+      shoot: [[760, 300, 0.06, 'sine']],
+      hit: [
+        [190, 70, 0.11, 'triangle'],
+        [560, 210, 0.04, 'sine'],
+      ],
+      pack1: [
+        [150, 95, 0.08, 'sine'],
+        [300, 210, 0.04, 'triangle', 0.02],
+      ],
+      pack2: [
+        [190, 120, 0.08, 'sine'],
+        [380, 265, 0.04, 'triangle', 0.02],
+      ],
+      pack3: [
+        [240, 150, 0.08, 'sine'],
+        [480, 335, 0.04, 'triangle', 0.02],
+      ],
+      grow: [
+        [130, 190, 0.09, 'sine'],
+        [260, 390, 0.08, 'triangle', 0.07],
+        [520, 780, 0.1, 'triangle', 0.14],
+      ],
+      rumble: [
+        [72, 46, 0.32, 'sawtooth'],
+        [96, 58, 0.3, 'triangle', 0.1],
+        [64, 40, 0.36, 'sawtooth', 0.28],
+        [52, 34, 0.3, 'triangle', 0.5],
+      ],
+      shatter: [
+        [1500, 520, 0.04, 'square'],
+        [980, 300, 0.05, 'sawtooth', 0.03],
+        [1900, 700, 0.03, 'square', 0.07],
+        [620, 150, 0.09, 'sawtooth', 0.1],
+        [240, 70, 0.14, 'triangle', 0.16],
+      ],
+      bounce: [
+        [420, 250, 0.04, 'triangle'],
+        [1250, 880, 0.03, 'sine', 0.02],
+      ],
+      thaw: [
+        [680, 420, 0.07, 'sine'],
+        [520, 300, 0.07, 'sine', 0.08],
+        [360, 170, 0.12, 'triangle', 0.16],
+      ],
+    },
+  },
+  signature: {
+    name: { en: 'Overpack', zh: '滚大雪球' },
+    description: {
+      en: 'Keep throwing snow at a resting snowball to grow it into a giant that bounces more and sweeps wider, while foes and the clock close in.',
+      zh: '继续向静止的雪球投雪，把它滚成反弹更多、扫得更宽的大雪球；但这要花时间，敌人和余烬幽灵不会等你。',
+    },
+  },
 };
 
 // Every rule number lives here. Units: pixels, seconds, px/s, px/s^2. The simulation advances in
@@ -120,6 +184,15 @@ export const RULES = Object.freeze({
   rangeBoost: 1.5,
   promptHold: 0.6,
   extraLives: [10000, 25000, 45000, 70000, 100000],
+});
+export const OVERPACK = Object.freeze({
+  stages: 3,
+  hits: 4,
+  sizes: Object.freeze([RULES.ballSize, 28, 34, 40]),
+  bounces: Object.freeze([RULES.ballBounces, 5, 6, 7]),
+  growTip: 8,
+  kickTip: 4,
+  shake: 0.3,
 });
 
 const { tile: T, cols: COLS, rows: ROWS, top: TOP, step: STEP } = RULES;
@@ -940,6 +1013,10 @@ export function loadFloor(s, index) {
   s.pickups = [];
   s.pops = [];
   s.fx = [];
+  s.frost = [];
+  s.shake = 0;
+  s.pack.focus = null;
+  s.pack.tip = null;
   s.chains = {};
   s.wraith = null;
   s.boss = boss ? makeBoss(s, def.boss, boss) : null;
@@ -977,6 +1054,13 @@ export function newState(rng = Math.random, mode = 1) {
     menuClock: 0,
     unlockTo: 0,
     hero: null,
+    pack: {
+      learned: false,
+      grow: Math.round(OVERPACK.growTip / STEP),
+      kick: 0,
+      focus: null,
+      tip: null,
+    },
     stats: {
       defeated: 0,
       bestChain: 0,
@@ -985,6 +1069,8 @@ export function newState(rng = Math.random, mode = 1) {
       pickups: 0,
       hurt: 0,
       shattered: 0,
+      overpacked: 0,
+      giants: 0,
     },
   };
   loadFloor(s, 0);
@@ -1018,6 +1104,80 @@ function burst(s, x, y, color, n = 6) {
     const a = (i / n) * Math.PI * 2 + s.ticks * 0.1;
     s.fx.push({ x, y, vx: Math.cos(a) * 60, vy: Math.sin(a) * 60 - 40, color, left: 0.5 });
   }
+}
+
+const FROST_CAP = 96;
+const scatter = (n) => {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+};
+function powder(s, x, y, n, o = {}) {
+  const list = s.frost ?? (s.frost = []);
+  const speed = o.speed ?? 46;
+  for (let i = 0; i < n && list.length < FROST_CAP; i++) {
+    const seed = s.ticks * 3 + list.length * 17 + i * 31;
+    const a = (o.from ?? 0) + (o.arc ?? Math.PI * 2) * scatter(seed);
+    const v = speed * (0.45 + 0.55 * scatter(seed + 7));
+    const life = (o.life ?? 0.55) * (0.6 + 0.4 * scatter(seed + 13));
+    list.push({
+      x,
+      y,
+      vx: Math.cos(a) * v + (o.vx ?? 0),
+      vy: Math.sin(a) * v - (o.lift ?? 18),
+      size: o.size ?? 3,
+      left: life,
+      life,
+    });
+  }
+}
+
+const ballStage = (b) => b.stage ?? 0;
+const bounceLimit = (b) => OVERPACK.bounces[ballStage(b)];
+const BALL_INSET = (RULES.ballSize - RULES.ballFoot) / 2;
+const PACK_CUES = ['pack1', 'pack2', 'pack3'];
+const STAGE_POPS = [
+  { en: 'Bigger!', zh: '变大了！' },
+  { en: 'Huge!', zh: '更大了！' },
+  { en: 'GIANT!', zh: '巨型雪球！' },
+];
+
+function growBall(grid, b) {
+  const size = OVERPACK.sizes[ballStage(b) + 1];
+  const d = size - b.w;
+  const probe = { x: b.x - d / 2, y: b.y - d, w: size, h: size };
+  if (probe.y < TOP) return false;
+  const x0 = probe.x;
+  if (!clearOfWalls(grid, probe) || Math.abs(probe.x - x0) > d) return false;
+  b.x = probe.x;
+  b.y = probe.y;
+  b.w = b.h = size;
+  return true;
+}
+
+function packBall(s, b, gain, emit) {
+  b.life = RULES.ballRest;
+  const stage = ballStage(b);
+  if (stage >= OVERPACK.stages) return;
+  const had = b.pack ?? 0;
+  b.pack = Math.min(OVERPACK.hits, had + gain);
+  s.pack.focus = b.id;
+  if (b.pack < OVERPACK.hits || !growBall(s.grid, b)) {
+    if (b.pack > had) {
+      powder(s, cx(b), cy(b), 4, { speed: 40 });
+      emit(PACK_CUES[stage]);
+    }
+    return;
+  }
+  b.stage = stage + 1;
+  b.pack = 0;
+  s.stats.overpacked++;
+  if (!s.pack.learned) {
+    s.pack.learned = true;
+    s.pack.kick = Math.round(OVERPACK.kickTip / STEP);
+  }
+  powder(s, cx(b), cy(b), 10, { speed: 70, size: 4 });
+  pop(s, cx(b), b.y - 26, STAGE_POPS[stage]);
+  emit('grow');
 }
 
 function newChain(s) {
@@ -1084,6 +1244,7 @@ function snowHit(s, e, gain, emit) {
   e.sinceHit = 0;
   e.flash = 0.12;
   emit('hit');
+  powder(s, cx(e), cy(e), 3, { speed: 36 });
   if (e.snow < RULES.snowFull) return;
   e.dead = true;
   const ball = {
@@ -1105,6 +1266,7 @@ function snowHit(s, e, gain, emit) {
   clearOfWalls(s.grid, ball);
   s.balls.push(ball);
   burst(s, cx(e), cy(e), '#ffffff', 5);
+  powder(s, cx(e), cy(e), 8, { speed: 60 });
 }
 
 // True when the box overlaps wall tiles (vents count as open for snowballs).
@@ -1134,6 +1296,13 @@ function clearOfWalls(grid, b) {
 
 // A rolling snowball is launched: its occupant is defeated and the ball keeps going.
 function launch(s, b, dir, chain, emit) {
+  const giant = ballStage(b) > 0;
+  if (giant) {
+    s.stats.giants++;
+    s.pack.kick = 0;
+    powder(s, cx(b), b.y + b.h - 2, 8, { speed: 50, from: Math.PI, arc: Math.PI });
+    emit('rumble');
+  }
   b.mode = 'roll';
   b.vx = dir * RULES.ballRoll;
   b.bounces = 0;
@@ -1146,14 +1315,17 @@ function launch(s, b, dir, chain, emit) {
     b.occupant = null;
     defeatFoe(s, occ, b.chain, cx(b), cy(b), emit);
   }
-  emit('move');
+  if (!giant) emit('move');
 }
 
 function shatter(s, b, emit) {
+  const stage = ballStage(b);
   b.dead = true;
   s.stats.shattered++;
   burst(s, cx(b), cy(b), '#e8f6ff', 8);
-  emit('hit');
+  powder(s, cx(b), cy(b), 8 + stage * 6, { speed: 60 + stage * 22, size: stage ? 4 : 3 });
+  if (stage) s.shake = Math.round(OVERPACK.shake / STEP);
+  emit('shatter');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1249,6 +1421,8 @@ function heroTick(s, h, ctl, emit) {
     h.vx = 0;
   }
   const hit = sweepY(s.grid, h, ((h.vy + vy1) / 2) * STEP, { plank: h.dropT <= 0 });
+  if (hit > 0 && !h.grounded && h.vy > 260)
+    powder(s, cx(h), h.y + h.h - 1, 4, { speed: 34, from: Math.PI, arc: Math.PI, lift: 6 });
   h.grounded = hit > 0;
   if (hit > 0) {
     h.ground = hit;
@@ -1395,8 +1569,6 @@ function foeTick(s, e) {
 // Snowballs
 // ---------------------------------------------------------------------------------------------
 
-const BALL_INSET = (RULES.ballSize - RULES.ballFoot) / 2;
-
 function breakOut(s, b) {
   b.dead = true;
   if (!b.occupant) return;
@@ -1408,16 +1580,30 @@ function breakOut(s, b) {
   e.grounded = false;
   s.enemies.push(e);
   burst(s, cx(b), cy(b), '#e8f6ff', 6);
+  powder(s, cx(b), cy(b), 6, { speed: 44 });
 }
 
 function ballTick(s, b, emit) {
   if (inWall(s.grid, b) && !clearOfWalls(s.grid, b)) return void (b.dead = true);
   if (b.mode === 'rest') {
     b.life -= STEP;
-    if (b.life <= 0) return b.occupant ? breakOut(s, b) : (b.dead = true);
+    if (b.life <= 0) {
+      if (!b.occupant) return (b.dead = true);
+      emit('thaw');
+      return breakOut(s, b);
+    }
   }
   const wall = sweepX(s.grid, b, b.vx * STEP, true);
   fall(s, b, { vent: true, inset: BALL_INSET });
+  if (b.mode === 'roll' && b.grounded && ballStage(b) > 0 && s.ticks % 4 === 0)
+    powder(s, b.vx > 0 ? b.x + 3 : b.x + b.w - 3, b.y + b.h - 3, ballStage(b) > 1 ? 2 : 1, {
+      speed: 30,
+      from: b.vx > 0 ? Math.PI * 0.75 : -Math.PI * 0.25,
+      arc: Math.PI * 0.5,
+      lift: 30,
+      life: 0.8,
+      size: 2 + ballStage(b),
+    });
   if (b.y > FIELD_BOTTOM + 4) {
     b.dead = true;
     if (b.occupant) defeatFoe(s, b.occupant, newChain(s), cx(b), FIELD_BOTTOM - 8, emit);
@@ -1426,8 +1612,9 @@ function ballTick(s, b, emit) {
   if (!wall || b.mode !== 'roll') return;
   b.bounces++;
   learn(s, 'bounce');
-  if (b.bounces >= RULES.ballBounces) shatter(s, b, emit);
-  else b.vx = -b.vx * RULES.ballKeep;
+  if (b.bounces >= bounceLimit(b)) return shatter(s, b, emit);
+  b.vx = -b.vx * RULES.ballKeep;
+  emit('bounce');
 }
 
 // Equal-mass elastic contacts: a rolling ball that meets a resting one hands over all its speed
@@ -1466,7 +1653,8 @@ function ballContacts(s, emit) {
       b.bounces++;
       learn(s, 'bounce');
       // pinned between a hero and a wall there is no room left: the ball breaks instead of sinking in
-      if (b.bounces >= RULES.ballBounces || inWall(s.grid, b)) shatter(s, b, emit);
+      if (b.bounces >= bounceLimit(b) || inWall(s.grid, b)) shatter(s, b, emit);
+      else emit('bounce');
       break;
     }
     if (b.dead) continue;
@@ -1596,7 +1784,7 @@ function shotTick(s, emit) {
       sh.dead = true;
       const t = best.target;
       if (best.kind === 'foe') snowHit(s, t, sh.gain, emit);
-      else if (best.kind === 'ball') t.life = RULES.ballRest;
+      else if (best.kind === 'ball') packBall(s, t, sh.gain, emit);
       else if (best.kind === 'ember') {
         t.dead = true;
         addScore(s, 20, emit);
@@ -1688,9 +1876,9 @@ function bossStruck(s, boss, b, emit) {
   const dir = sign(cx(b) - cx(boss)) || 1;
   b.vx = dir * Math.abs(b.vx) * RULES.ballKeep;
   b.x = dir > 0 ? boss.x + boss.w : boss.x - b.w;
-  if (inWall(s.grid, b)) b.bounces = RULES.ballBounces - 1;
+  if (inWall(s.grid, b)) b.bounces = bounceLimit(b) - 1;
   b.bounces++;
-  if (b.bounces >= RULES.ballBounces) shatter(s, b, emit);
+  if (b.bounces >= bounceLimit(b)) shatter(s, b, emit);
   if (boss.invuln > 0) return;
   boss.hp--;
   boss.invuln = BOSS_HIT_GAP;
@@ -1951,6 +2139,34 @@ function tickFx(s) {
     p.y -= 20 * STEP;
   }
   s.pops = s.pops.filter((p) => p.left > 0);
+  if (s.shake > 0) s.shake--;
+  if (!s.frost?.length) return;
+  for (const q of s.frost) {
+    q.left -= STEP;
+    q.x += q.vx * STEP;
+    q.y += q.vy * STEP;
+    q.vy += 150 * STEP;
+    q.vx *= 0.992;
+  }
+  s.frost = s.frost.filter((q) => q.left > 0);
+}
+
+function tipTick(s) {
+  const p = s.pack;
+  p.tip = null;
+  if (s.clear > 0 || s.phase !== 'playing') return;
+  const resting = s.balls.filter((b) => !b.dead && b.mode === 'rest');
+  if (!p.learned && p.grow > 0) {
+    const ball = resting.find((b) => ballStage(b) < OVERPACK.stages);
+    if (!ball) return;
+    p.grow--;
+    p.tip = { key: 'grow', ball: ball.id };
+  } else if (p.kick > 0) {
+    const ball = resting.find((b) => ballStage(b) > 0);
+    if (!ball) return;
+    p.kick--;
+    p.tip = { key: 'kick', ball: ball.id };
+  }
 }
 
 function sweepDead(s) {
@@ -1967,6 +2183,7 @@ function tick(s, ctl, emit) {
   tickFx(s);
   if (s.clear > 0) {
     for (const h of [s.hero, s.hero2]) if (h) h.pj = h.pt = false;
+    s.pack.tip = null;
     if (--s.clear === 0) loadFloor(s, s.floor + 1);
     else setPrompt(s);
     return;
@@ -1993,6 +2210,7 @@ function tick(s, ctl, emit) {
   pickupTick(s);
   contacts(s, emit);
   sweepDead(s);
+  tipTick(s);
   if (s.phase !== 'playing') return;
   if (s.boss) {
     if (s.boss.state === 'dying' && s.boss.timer <= 0) {
@@ -2603,6 +2821,43 @@ function buildStatus(s, prompt) {
   };
 }
 
+export const OVERPACK_TIPS = freeze({
+  grow: ['Keep throwing ({throw}): pack it bigger!', '继续投雪（{throw}）：把雪球滚大！'],
+  kick: ['Kick or push it: big balls bounce more', '踢它或推它：大雪球反弹更多、扫得更宽'],
+});
+
+function packFocus(s) {
+  const alive = s.balls.filter((b) => !b.dead);
+  return (
+    alive.find((b) => b.id === s.pack.focus) ??
+    [...alive].sort(
+      (p, q) => ballStage(q) - ballStage(p) || (q.pack ?? 0) - (p.pack ?? 0) || p.id - q.id,
+    )[0] ??
+    null
+  );
+}
+
+function overpackView(s) {
+  const tip = s.pack.tip;
+  const focus = packFocus(s);
+  return {
+    stages: OVERPACK.stages,
+    hits: OVERPACK.hits,
+    learned: s.pack.learned,
+    tip: tip
+      ? {
+          key: tip.key,
+          ball: tip.ball,
+          en: fillKeys(OVERPACK_TIPS[tip.key][0], s.coop, 'en'),
+          zh: fillKeys(OVERPACK_TIPS[tip.key][1], s.coop, 'zh'),
+        }
+      : null,
+    focus: focus
+      ? { id: focus.id, stage: ballStage(focus), pack: focus.pack ?? 0, mode: focus.mode }
+      : null,
+  };
+}
+
 const copyRect = (o) => ({ x: o.x, y: o.y, w: o.w, h: o.h });
 export const stageOf = (e) => Math.max(0, Math.min(RULES.snowFull, Math.ceil(e.snow - 1e-9)));
 
@@ -2679,7 +2934,9 @@ export function snapshot(s) {
       vy: b.vy,
       mode: b.mode,
       bounces: b.bounces,
-      bouncesLeft: RULES.ballBounces - b.bounces,
+      bouncesLeft: bounceLimit(b) - b.bounces,
+      stage: ballStage(b),
+      pack: b.pack ?? 0,
       life: b.life,
       wobbling: b.mode === 'rest' && b.life < RULES.ballWobble,
       holds: b.occupant ? b.occupant.kind : null,
@@ -2718,6 +2975,7 @@ export function snapshot(s) {
       wraithIn: at ? Math.max(0, at + RULES.hurryWarn - s.floorTime) : null,
     },
     chain: { last: s.lastChain, best: s.floorBest },
+    overpack: overpackView(s),
     hud: { top: [0, TOP], bottom: [FIELD_BOTTOM, 320] },
     prompt,
     message: s.msg ? { en: s.msg.en, zh: s.msg.zh } : null,
@@ -2731,17 +2989,52 @@ export function snapshot(s) {
 // ---------------------------------------------------------------------------------------------
 
 const THEMES = [
-  { bg: '#0d1d33', far: '#14304f', stone: '#41618c', hi: '#86abd6', lo: '#2a4366' },
-  { bg: '#1c1236', far: '#2a1b4f', stone: '#5a4a8c', hi: '#a592d6', lo: '#3a2d66' },
-  { bg: '#2a110f', far: '#44201a', stone: '#8c4a3d', hi: '#d68a72', lo: '#5e2f27' },
+  {
+    sky: ['#17467f', '#123a6e', '#0e305e', '#0b274f'],
+    far: '#1f5796',
+    farLit: '#2c6db3',
+    aurora: ['rgba(126,255,220,0.2)', 'rgba(140,205,255,0.16)'],
+    stone: '#6fa5dc',
+    hi: '#c4e4fb',
+    lo: '#3d6ea6',
+    ice: '#a8e4ff',
+    band: '#0b2748',
+    rule: '#8fd8ff',
+  },
+  {
+    sky: ['#3b2f8c', '#30267a', '#271e68', '#1f1856'],
+    far: '#4a3ea3',
+    farLit: '#6052c2',
+    aurora: ['rgba(214,150,255,0.2)', 'rgba(140,190,255,0.16)'],
+    stone: '#958ae6',
+    hi: '#e2dcff',
+    lo: '#574aa8',
+    ice: '#cdc4ff',
+    band: '#1a1548',
+    rule: '#c3b8ff',
+  },
+  {
+    sky: ['#6a2748', '#5a1f40', '#4a1838', '#3b122f'],
+    far: '#853457',
+    farLit: '#a3466b',
+    aurora: ['rgba(255,170,120,0.2)', 'rgba(255,128,170,0.16)'],
+    stone: '#d18a9c',
+    hi: '#ffe1e8',
+    lo: '#8c4760',
+    ice: '#ffd3de',
+    band: '#33102a',
+    rule: '#ffb6c9',
+  },
 ];
+const SNOW = '#f4fbff';
+const SNOW_SHADE = '#cbe5f8';
 const PAL = {
   h: '#e2574c',
   w: '#f4f8ff',
   s: '#f2c6a0',
   e: '#1b2233',
-  b: '#3a7bd5',
-  B: '#2a5aa5',
+  b: '#4f9bf5',
+  B: '#2f6fd0',
   o: '#ff9f1c',
   m: '#ffd9a0',
   k: '#2b2f45',
@@ -2894,7 +3187,8 @@ const SPRITE = {
 };
 const HEART = ['.hh.hh.', 'hhhhhhh', 'hhhhhhh', '.hhhhh.', '..hhh..', '...h...'];
 
-function drawTiles(ctx, s, theme) {
+function drawTiles(ctx, s, theme, f) {
+  const beat = Math.floor(f / 18);
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const ch = s.grid[r][c];
@@ -2902,38 +3196,97 @@ function drawTiles(ctx, s, theme) {
       const y = TOP + r * T;
       if (ch === SOLID) {
         rect(ctx, theme.stone, x, y, T, T);
-        rect(ctx, theme.hi, x, y, T, 3);
         rect(ctx, theme.lo, x, y + T - 3, T, 3);
         rect(ctx, theme.lo, x + 11, y + 3, 2, T - 6);
         rect(ctx, theme.lo, x, y + 11, T, 2);
+        if (r > 0 && s.grid[r - 1][c] !== SOLID) {
+          rect(ctx, SNOW, x, y, T, 4);
+          rect(ctx, SNOW, x + 2 + ((c * 5) % 7), y + 4, 5, 2);
+          rect(ctx, SNOW_SHADE, x + 13 + ((c * 3) % 5), y + 4, 4, 1);
+        } else rect(ctx, theme.hi, x, y, T, 3);
+        if (r < ROWS - 1 && s.grid[r + 1][c] === '.') {
+          rect(ctx, theme.ice, x + 4 + ((c * 7) % 5), y + T, 2, 3 + ((c + r) % 3));
+          rect(ctx, theme.ice, x + 15 + ((c * 3) % 4), y + T, 2, 2 + ((c * 2 + r) % 3));
+        }
+        if ((c * 7 + r * 13 + beat) % 19 === 0) {
+          rect(ctx, '#ffffff', x + 7, y + 14, 1, 5);
+          rect(ctx, '#ffffff', x + 5, y + 16, 5, 1);
+        } else if ((c * 11 + r * 5 + beat) % 23 === 0) rect(ctx, theme.hi, x + 16, y + 6, 2, 2);
       } else if (ch === PLANK) {
-        rect(ctx, '#7a4f2b', x, y, T, 8);
-        rect(ctx, '#d9a066', x, y, T, 3);
-        rect(ctx, '#4a2f19', x + 11, y + 3, 2, 5);
-        rect(ctx, '#3a2512', x, y + 8, T, 2);
-        rect(ctx, '#4a2f19', x + 4, y + 10, 3, 5);
-        rect(ctx, '#4a2f19', x + T - 7, y + 10, 3, 5);
+        rect(ctx, '#7d5a3a', x, y, T, 8);
+        rect(ctx, '#c79a68', x, y + 2, T, 2);
+        rect(ctx, SNOW, x, y, T, 2);
+        rect(ctx, SNOW, x + 3 + ((c * 5) % 9), y + 2, 6, 1);
+        rect(ctx, '#4a3320', x + 11, y + 4, 2, 4);
+        rect(ctx, '#3a2616', x, y + 8, T, 2);
+        rect(ctx, '#4a3320', x + 4, y + 10, 3, 5);
+        rect(ctx, '#4a3320', x + T - 7, y + 10, 3, 5);
       } else if (ch === VENT) {
-        rect(ctx, '#1a1e2b', x, y, T, T);
-        for (let i = 0; i < 4; i++) rect(ctx, '#7d889f', x + 2 + i * 6, y + 2, 3, T - 4);
-        rect(ctx, '#aab4c8', x, y, T, 2);
+        rect(ctx, '#081a33', x, y, T, T);
+        for (let i = 0; i < 4; i++) rect(ctx, '#7fa9cf', x + 2 + i * 6, y + 2, 3, T - 4);
+        rect(ctx, theme.ice, x, y, T, 2);
       }
     }
   }
 }
 
-function drawBackdrop(ctx, s, theme, f) {
-  background(ctx, theme.bg);
-  for (let i = 0; i < 5; i++) {
-    const x = i * 110 - 20;
-    rect(ctx, theme.far, x, 150 + (i % 2) * 22, 90, 140);
-    rect(ctx, theme.far, x + 10, 128 + (i % 2) * 22, 22, 24);
-    rect(ctx, theme.bg, x + 36, 170 + (i % 2) * 22, 12, 16);
+const TOWERS = [
+  [-16, 84, 96],
+  [84, 56, 150],
+  [152, 92, 78],
+  [258, 62, 172],
+  [332, 80, 104],
+  [424, 72, 136],
+];
+const FLAKES = [
+  [24, 1, 0.14, 0.03, '#86b8e4'],
+  [18, 2, 0.3, 0.08, '#d3eafc'],
+  [9, 3, 0.5, 0.16, '#ffffff'],
+];
+
+function drawFlakes(ctx, f, layer, height = 264) {
+  const [count, size, fall, drift, color] = FLAKES[layer];
+  for (let i = 0; i < count; i++) {
+    const sway = Math.sin(f * 0.02 + i * 1.7) * (3 + layer * 3);
+    const x = (i * 83 + layer * 37 + f * drift * (1 + (i % 3) * 0.4) + sway + 960) % 480;
+    const y = (i * 47 + layer * 61 + f * fall * (1 + (i % 4) * 0.25)) % height;
+    rect(ctx, color, x, TOP + y, size, size);
   }
-  for (let i = 0; i < 26; i++) {
-    const x = (i * 83 + f * (0.1 + (i % 3) * 0.05)) % 480;
-    const y = (i * 47 + f * (0.3 + (i % 4) * 0.1)) % 264;
-    rect(ctx, '#d6e6f7', x, TOP + y, 2, 2);
+}
+
+function drawBackdrop(ctx, s, theme, f) {
+  background(ctx, theme.sky[3]);
+  theme.sky.forEach((color, i) => rect(ctx, color, 0, TOP + i * 66, 480, 66));
+  for (let i = 0; i < 60; i++) {
+    const lift = Math.round(Math.sin(i * 0.33 + f * 0.011) * 9);
+    const tall = 9 + Math.round(Math.sin(i * 0.21 - f * 0.007) * 5);
+    rect(ctx, theme.aurora[0], i * 8, TOP + 20 + lift, 8, tall);
+    rect(ctx, theme.aurora[1], i * 8, TOP + 40 - lift, 8, Math.max(3, tall - 4));
+  }
+  drawFlakes(ctx, f, 0);
+  rect(ctx, theme.far, 0, FIELD_BOTTOM - 62, 480, 62);
+  TOWERS.forEach(([x, w, tall], i) => {
+    const top = FIELD_BOTTOM - tall;
+    rect(ctx, theme.far, x, top, w, tall);
+    for (let q = 0; q * 12 < w - 5; q++) rect(ctx, theme.far, x + q * 12, top - 6, 7, 6);
+    for (let q = 0; q * 12 < w - 5; q++) rect(ctx, theme.farLit, x + q * 12, top - 6, 7, 2);
+    rect(ctx, theme.farLit, x, top, w, 2);
+    rect(ctx, theme.farLit, x, top, 3, tall);
+    for (let q = 0; q < 2; q++) {
+      const lit = (Math.floor(f / 50) + i * 3 + q) % 5 !== 0;
+      const wx = x + 14 + q * Math.max(18, w - 40);
+      rect(ctx, lit ? '#ffe9a8' : theme.sky[3], wx, top + 22 + ((i + q) % 2) * 16, 5, 9);
+    }
+  });
+  drawFlakes(ctx, f, 1);
+}
+
+function disc(ctx, x, y, d, paint) {
+  const rad = d / 2;
+  for (let r = 0; r < d; r++) {
+    const dy = r + 0.5 - rad;
+    const half = Math.sqrt(Math.max(0, rad * rad - dy * dy));
+    rect(ctx, paint(r), x + rad - half, y + r, half * 2, 1);
   }
 }
 
@@ -2965,29 +3318,56 @@ function drawFoe(ctx, e, f) {
 }
 
 function drawBall(ctx, b, f) {
-  const wobble =
-    b.mode === 'rest' && b.life < RULES.ballWobble ? Math.round(Math.sin(f * 0.55) * 2.5) : 0;
-  const x = b.x + wobble;
-  const rad = b.w / 2;
-  for (let r = 0; r < b.h; r++) {
-    const dy = r + 0.5 - rad;
-    const half = Math.sqrt(Math.max(0, rad * rad - dy * dy));
-    rect(ctx, '#f4f8ff', x + rad - half, b.y + r, half * 2, 1);
+  const stage = ballStage(b);
+  const resting = b.mode === 'rest';
+  const wobbling = resting && b.life < RULES.ballWobble;
+  const x = b.x + (wobbling ? Math.round(Math.sin(f * 0.55) * 2.5) : 0);
+  const k = b.w / RULES.ballSize;
+  disc(ctx, x, b.y, b.w, (r) => (r >= b.h - 5 * k ? SNOW_SHADE : SNOW));
+  for (let i = 1; i <= stage; i++) {
+    const row = Math.round(b.h * (0.42 + i * 0.12));
+    const dy = row + 0.5 - b.w / 2;
+    const half = Math.sqrt(Math.max(0, (b.w * b.w) / 4 - dy * dy)) - 2;
+    rect(ctx, '#9fd4f5', x + b.w / 2 - half, b.y + row, half * 2, 1);
   }
-  rect(ctx, '#cfe3f5', x + 6, b.y + b.h - 5, 12, 3);
-  rect(ctx, '#ffffff', x + 4, b.y + 4, 5, 3);
+  rect(ctx, '#ffffff', x + 4 * k, b.y + 4 * k, 5 * k, 3 * k);
   if (b.occupant) {
     const color = { walker: '#ff6a2b', jumper: '#4fd1a5', flyer: '#ff9f1c', thrower: '#6c7390' }[
       b.occupant.kind
     ];
-    rect(ctx, color, x + 6, b.y + 8, 3, 3);
-    rect(ctx, color, x + 13, b.y + 8, 3, 3);
+    rect(ctx, color, x + 6 * k, b.y + 8 * k, 3 * k, 3 * k);
+    rect(ctx, color, x + 13 * k, b.y + 8 * k, 3 * k, 3 * k);
   }
-  if (b.mode === 'roll') {
+  if (!resting) {
     const turn = Math.floor(b.x / 6) % 2;
-    rect(ctx, '#aac9e6', x + 10 + turn * 3, b.y + 6, 2, 10);
+    rect(ctx, '#9cc4e8', x + (10 + turn * 3) * k, b.y + 6 * k, 2 * k, 10 * k);
+    if (stage && Math.floor(f / 4) % 2) {
+      rect(ctx, '#ffffff', x + b.w - 5, b.y + 3, 2, 2);
+      rect(ctx, '#ffffff', x + 2, b.y + b.h - 9, 2, 2);
+    }
+    if (stage && b.grounded) {
+      const back = b.vx > 0 ? -1 : 1;
+      const from = b.vx > 0 ? x : x + b.w;
+      const base = b.y + b.h;
+      for (let i = 0; i < stage + 2; i++) {
+        const reach = 6 + i * 9 + (Math.floor(f / 3 + i) % 2) * 2;
+        const tall = Math.max(1, stage + 2 - i);
+        rect(ctx, i % 2 ? SNOW_SHADE : SNOW, from + back * reach - 3, base - tall, 7, tall);
+      }
+    }
+    return;
   }
-  if (b.mode === 'rest' && b.life < RULES.ballWobble) rect(ctx, '#ff9f1c', x + 9, b.y - 6, 4, 4);
+  const mid = Math.round(x + b.w / 2);
+  for (let i = 0; i < OVERPACK.stages; i++) {
+    const px = mid - 10 + i * 7;
+    rect(ctx, '#0b2748', px - 1, b.y - 10, 8, 8);
+    rect(ctx, i < stage ? '#ffffff' : '#3f72a8', px, b.y - 9, 6, 6);
+    if (i === stage && b.pack > 0) {
+      const fill = Math.max(1, Math.round((6 * b.pack) / OVERPACK.hits));
+      rect(ctx, '#8fe0ff', px, b.y - 3 - fill, 6, fill);
+    }
+  }
+  if (wobbling) rect(ctx, '#ff9f1c', mid - 2, b.y - 16, 4, 4);
 }
 
 const POWER_COLOR = { speed: '#4fd1ff', range: '#6bd66b', power: '#ff6a5a', shield: '#8f9cff' };
@@ -3141,29 +3521,64 @@ function drawWraith(ctx, w, f) {
   rect(ctx, '#ff4a3a', w.x + 15, w.y + k, 3, 6);
 }
 
+const BOSS_BAR = 128;
 function bossBar(ctx, b) {
-  rect(ctx, '#3a2230', 200, 8, 160, 12);
+  rect(ctx, '#3a2230', 200, 8, BOSS_BAR, 12);
   rect(
     ctx,
     b.hp * 3 <= b.hpMax ? '#ff5a5a' : '#ff9f1c',
     202,
     10,
-    Math.max(0, ((160 - 4) * b.hp) / b.hpMax),
+    Math.max(0, ((BOSS_BAR - 4) * b.hp) / b.hpMax),
     8,
   );
-  rect(ctx, '#ffffff', 200, 8, 160, 1);
-  for (let i = 1; i < b.hpMax; i++) rect(ctx, '#3a2230', 200 + (160 * i) / b.hpMax, 8, 1, 12);
+  rect(ctx, '#ffffff', 200, 8, BOSS_BAR, 1);
+  for (let i = 1; i < b.hpMax; i++) rect(ctx, '#3a2230', 200 + (BOSS_BAR * i) / b.hpMax, 8, 1, 12);
   rect(ctx, '#e8f1ff', 190, 10, 6, 8);
   rect(ctx, '#e8f1ff', 187, 12, 12, 4);
+}
+
+const METER = [
+  [334, 7],
+  [344, 10],
+  [357, 14],
+];
+function packMeter(ctx, focus) {
+  METER.forEach(([x, d], i) => {
+    const y = 22 - d;
+    const done = !!focus && i < focus.stage;
+    const part = focus && i === focus.stage ? Math.ceil((d * focus.pack) / OVERPACK.hits) : 0;
+    disc(ctx, x - 1, y - 1, d + 2, () => (done ? '#8fd8ff' : '#3f72a8'));
+    disc(ctx, x, y, d, (r) => (done ? SNOW : r >= d - part ? '#8fe0ff' : '#0b2748'));
+  });
+}
+
+const textSpan = (str, size) =>
+  [...str].reduce((w, ch) => w + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 1 : 0.6) * size, 0);
+
+function drawTip(ctx, s, tip, lang) {
+  const ball = s.balls.find((b) => b.id === tip.ball);
+  if (!ball) return;
+  const str = tip[lang];
+  const w = textSpan(str, 14) + 12;
+  const x = Math.max(2, Math.min(478 - w, cx(ball) - w / 2));
+  const y = Math.max(TOP + 2, ball.y - 64);
+  rect(ctx, '#8fd8ff', x - 1, y - 1, w + 2, 22);
+  rect(ctx, '#0b2748', x, y, w, 20);
+  rect(ctx, '#8fd8ff', Math.max(x + 2, Math.min(x + w - 6, cx(ball) - 2)), y + 21, 4, 3);
+  text(ctx, str, x + w / 2, y + 3, '#ffffff', 14, 'center');
 }
 
 function drawBands(ctx, s, snap, env) {
   const t = env.t;
   const put = (str, x, y, color, align = 'left') => text(ctx, str, x, y, color, 14, align);
-  rect(ctx, '#0b111b', 0, 0, 480, TOP);
-  rect(ctx, '#0b111b', 0, FIELD_BOTTOM, 480, 320 - FIELD_BOTTOM);
-  rect(ctx, '#3b4a63', 0, TOP - 1, 480, 1);
-  rect(ctx, '#3b4a63', 0, FIELD_BOTTOM, 480, 1);
+  const theme = themeOf(s);
+  rect(ctx, theme.band, 0, 0, 480, TOP);
+  rect(ctx, theme.band, 0, FIELD_BOTTOM, 480, 320 - FIELD_BOTTOM);
+  rect(ctx, theme.rule, 0, TOP - 2, 480, 2);
+  rect(ctx, theme.rule, 0, FIELD_BOTTOM, 480, 2);
+  for (let i = 0; i < 30; i++) rect(ctx, SNOW, i * 16 + ((i * 7) % 9), TOP - 2, 5 + (i % 3) * 2, 1);
+  packMeter(ctx, snap.overpack.focus);
   put(
     t(`Floor ${s.floor + 1}/${FLOORS.length}`, `第${s.floor + 1}/${FLOORS.length}层`),
     6,
@@ -3187,9 +3602,9 @@ function drawBands(ctx, s, snap, env) {
   for (let i = 0; i < LETTERS.length; i++) {
     const got = i < s.letters;
     const x = 398 + i * 16;
-    rect(ctx, got ? '#ffe45e' : '#3b4a63', x, FIELD_BOTTOM + 5, 15, 18);
-    rect(ctx, '#0b111b', x + 1, FIELD_BOTTOM + 6, 13, 16);
-    text(ctx, LETTERS[i], x + 7.5, FIELD_BOTTOM + 6, got ? '#ffe45e' : '#56657f', 14, 'center');
+    rect(ctx, got ? '#ffe45e' : '#3f72a8', x, FIELD_BOTTOM + 5, 15, 18);
+    rect(ctx, theme.band, x + 1, FIELD_BOTTOM + 6, 13, 16);
+    text(ctx, LETTERS[i], x + 7.5, FIELD_BOTTOM + 6, got ? '#ffe45e' : '#6d9bcb', 14, 'center');
   }
 }
 
@@ -3197,7 +3612,8 @@ function drawOverlays(ctx, s, env) {
   const t = env.t;
   if (s.intro > 0) {
     const name = FLOORS[s.floor].name;
-    rect(ctx, '#0b111bcc', 80, 118, 320, 40);
+    rect(ctx, '#8fd8ff', 78, 116, 324, 44);
+    rect(ctx, '#0b2748', 80, 118, 320, 40);
     text(
       ctx,
       t(`Floor ${s.floor + 1}: ${name.en}`, `第${s.floor + 1}层：${name.zh}`),
@@ -3208,9 +3624,10 @@ function drawOverlays(ctx, s, env) {
       'center',
     );
   }
+  if (s.pack.tip) drawTip(ctx, s, snapshot(s).overpack.tip, env.lang);
   if (s.msg) {
-    rect(ctx, '#0b111bcc', 40, 80, 400, 22);
-    text(ctx, s.msg[env.lang], 240, 84, '#9fe3b0', 14, 'center');
+    rect(ctx, '#0b2748dd', 40, 80, 400, 22);
+    text(ctx, s.msg[env.lang], 240, 84, '#b8f5d0', 14, 'center');
   }
   for (const p of s.pops)
     text(
@@ -3227,27 +3644,32 @@ function drawOverlays(ctx, s, env) {
 function drawMenu(ctx, s, env) {
   const { cursor, unlocked } = s.menu;
   const f = Math.floor(s.menuClock * 60);
-  background(ctx, '#0d1624');
-  rect(ctx, '#0b111b', 0, 0, 480, TOP);
-  rect(ctx, '#3b4a63', 0, TOP - 1, 480, 1);
+  const frost = THEMES[0];
+  background(ctx, frost.sky[3]);
+  frost.sky.forEach((color, i) => rect(ctx, color, 0, TOP + i * 66, 480, 66));
+  drawFlakes(ctx, f, 0);
+  drawFlakes(ctx, f, 1);
+  rect(ctx, frost.band, 0, 0, 480, TOP);
+  rect(ctx, frost.rule, 0, TOP - 2, 480, 2);
   text(ctx, env.t('Snowball Siege: choose a floor', '雪球攻城：选择楼层'), 6, 6, '#e8f1ff', 14);
   FLOORS.forEach((def, i) => {
     const n = i + 1;
     const q = menuCell(n);
     const open = n <= unlocked;
-    rect(ctx, n === cursor ? '#ffe9a8' : '#3b4a63', q.x, q.y, q.w, q.h);
-    rect(ctx, open ? '#1d2a40' : '#121a28', q.x + 2, q.y + 2, q.w - 4, q.h - 4);
+    const tint = THEMES[Math.min(2, Math.floor(i / 10))];
+    rect(ctx, n === cursor ? '#ffe9a8' : open ? tint.stone : tint.lo, q.x, q.y, q.w, q.h);
+    rect(ctx, open ? tint.sky[1] : tint.sky[3], q.x + 2, q.y + 2, q.w - 4, q.h - 4);
     if (open && n < unlocked) rect(ctx, '#58d68d', q.x + 2, q.y + 2, q.w - 4, 4);
     if (n === unlocked && f % 60 < 40) rect(ctx, '#ffb347', q.x + 2, q.y + 2, q.w - 4, 4);
-    text(ctx, `${n}`, q.x + q.w / 2, q.y + 10, open ? '#ffffff' : '#56657f', 16, 'center');
+    text(ctx, `${n}`, q.x + q.w / 2, q.y + 10, open ? '#ffffff' : tint.stone, 16, 'center');
     if (def.boss) {
-      rect(ctx, open ? '#ff6a5a' : '#56657f', q.x + q.w / 2 - 6, q.y + q.h - 12, 12, 6);
+      rect(ctx, open ? '#ff6a5a' : tint.lo, q.x + q.w / 2 - 6, q.y + q.h - 12, 12, 6);
       rect(ctx, '#0b111b', q.x + q.w / 2 - 4, q.y + q.h - 10, 3, 2);
       rect(ctx, '#0b111b', q.x + q.w / 2 + 1, q.y + q.h - 10, 3, 2);
-    } else if (!open) rect(ctx, '#56657f', q.x + q.w / 2 - 5, q.y + q.h - 12, 10, 6);
+    } else if (!open) rect(ctx, tint.lo, q.x + q.w / 2 - 5, q.y + q.h - 12, 10, 6);
   });
-  rect(ctx, '#0b111b', 0, FIELD_BOTTOM, 480, 320 - FIELD_BOTTOM);
-  rect(ctx, '#3b4a63', 0, FIELD_BOTTOM, 480, 1);
+  rect(ctx, frost.band, 0, FIELD_BOTTOM, 480, 320 - FIELD_BOTTOM);
+  rect(ctx, frost.rule, 0, FIELD_BOTTOM, 480, 2);
   const name = FLOORS[cursor - 1].name;
   text(
     ctx,
@@ -3261,12 +3683,21 @@ function drawMenu(ctx, s, env) {
   if (s.msg) text(ctx, s.msg[env.lang], 474, FIELD_BOTTOM, '#ff9a8a', 14, 'right');
 }
 
+const themeOf = (s) => THEMES[Math.min(2, Math.floor(s.floor / 10))];
+const SHAKE_TICKS = Math.round(OVERPACK.shake / STEP);
+
 export function render(ctx, s, env) {
   if (s.menu) return drawMenu(ctx, s, env);
   const f = s.ticks / 2;
-  const theme = THEMES[Math.min(2, Math.floor(s.floor / 10))];
+  const theme = themeOf(s);
   drawBackdrop(ctx, s, theme, f);
-  drawTiles(ctx, s, theme);
+  const shaking = s.shake > 0;
+  if (shaking) {
+    const reach = Math.ceil((3 * s.shake) / SHAKE_TICKS);
+    ctx.save();
+    ctx.translate(Math.floor(f / 2) % 2 ? reach : -reach, Math.floor(f / 3) % 2 ? 1 : -1);
+  }
+  drawTiles(ctx, s, theme, f);
   for (const m of s.marks) {
     if (m.kind === 'rain') {
       rect(ctx, f % 6 < 3 ? '#ff6a2b' : '#ffe45e', m.x - 8, TOP, 16, 3);
@@ -3282,11 +3713,20 @@ export function render(ctx, s, env) {
   drawHero(ctx, s.hero, f);
   if (s.hero2) drawHero(ctx, s.hero2, f);
   for (const sh of s.shots) {
+    const tail = sh.vx > 0 ? sh.x - 6 : sh.x + sh.w + 2;
+    rect(ctx, '#bfe6ff', tail, sh.y + 3, 4, 2);
+    rect(ctx, '#86b8e4', tail + (sh.vx > 0 ? -6 : 6), sh.y + 3, 3, 2);
     rect(ctx, '#ffffff', sh.x + 1, sh.y, sh.w - 2, sh.h);
     rect(ctx, '#cfe3f5', sh.x, sh.y + 2, sh.w, sh.h - 4);
   }
   if (s.wraith) drawWraith(ctx, s.wraith, f);
   for (const q of s.fx) rect(ctx, q.color, q.x, q.y, 3, 3);
+  for (const q of s.frost ?? []) {
+    const size = Math.max(1, Math.round((q.size * q.left) / q.life));
+    rect(ctx, q.left * 2 > q.life ? '#ffffff' : '#bfe6ff', q.x, q.y, size, size);
+  }
+  drawFlakes(ctx, f, 2);
+  if (shaking) ctx.restore();
   drawBands(ctx, s, snapshot(s), env);
   drawOverlays(ctx, s, env);
 }
