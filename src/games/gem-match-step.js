@@ -10,6 +10,7 @@ import {
   hintSwap,
   chooseColor,
   makeBoard,
+  rakeRow,
   POD,
 } from './gem-match-rules.js';
 
@@ -26,7 +27,9 @@ const GRAVITY = 680,
   MAX_COMBO = 5,
   HINT_SECONDS = 3,
   FEEDBACK_SECONDS = 1.5,
-  SPARKLE_CAP = 98;
+  SPARKLE_CAP = 98,
+  CHIME_STEPS = 4;
+export const RAKE = Object.freeze({ cost: 1, seconds: 0.4, furrowSeconds: 6 });
 export const center = (x, y) => ({ x: X + x * CELL + CELL / 2, y: Y + y * CELL + CELL / 2 });
 const emptyBoard = () => Array.from({ length: SIZE }, () => Array(SIZE).fill(-1));
 const podGoal = (data) => data.goals.find((g) => g.kind === 'pods')?.target ?? 0;
@@ -74,9 +77,25 @@ export function createGemState(env, level = 1, carriedScore = 0) {
     sparkles: [],
     totalCleared: 0,
     mixes: 0,
+    rake: null,
+    rakes: 0,
+    rakeTaught: false,
+    lastRake: null,
+    furrows: Array(SIZE).fill(0),
   };
 }
 export const gemObjective = (s) => levelObjective(LEVELS[s.level - 1], s);
+export function rakeOffer(s) {
+  const state =
+    s.phase !== 'playing' || s.mode === 'garden-clear'
+      ? 'off'
+      : s.mode !== 'ready'
+        ? 'busy'
+        : rakeRow(s.board, s.cursor.y, 1)
+          ? 'ready'
+          : 'blocked';
+  return { state, row: s.cursor.y + 1, cost: RAKE.cost, used: s.rakes };
+}
 
 function end(s, env, won) {
   s.phase = won ? 'won' : 'lost';
@@ -158,7 +177,7 @@ function settle(s, env) {
   s.mode = 'clear';
   s.clearTime = CLEAR_TIME;
   s.hint = null;
-  env.sound('coin');
+  env.sound(`chime${Math.min(s.combo, CHIME_STEPS)}`);
 }
 /** While pods are still owed, a refill drops new ones in as the lowest new cell of emptied columns. */
 function seedPods(s, env, target, missing) {
@@ -214,11 +233,15 @@ function beginFall(s, env, wholeBoard = null) {
   s.mode = 'fall';
 }
 function removeMatches(s, env) {
+  let turned = 0;
   for (const key of s.pending) {
     const [y, x] = key.split(',').map(Number),
       color = s.board[y][x];
     s.collected[color]++;
-    if (s.soil[y][x] === color) s.soil[y][x] = -1;
+    if (s.soil[y][x] === color) {
+      s.soil[y][x] = -1;
+      turned++;
+    }
     s.board[y][x] = -1;
     s.sparkles.push({ ...center(x, y), life: 0.35, color });
   }
@@ -227,12 +250,24 @@ function removeMatches(s, env) {
   s.levelScore += points;
   s.totalCleared += s.pending.length;
   s.pending = [];
+  if (turned) env.sound('pat');
   beginFall(s, env);
 }
 function feedback(s, kind, env) {
   s.feedback = kind;
   s.feedbackTime = FEEDBACK_SECONDS;
-  env.sound(kind === 'invalid' ? 'hit' : 'move');
+  env.sound(kind === 'invalid' || kind === 'rake-refused' ? 'hit' : 'move');
+}
+function startRake(s, direction, env) {
+  const y = s.cursor.y,
+    target = rakeRow(s.board, y, direction);
+  s.hint = null;
+  if (!target) return feedback(s, 'rake-refused', env);
+  s.selected = null;
+  s.drag = null;
+  s.rake = { y, direction, time: 0, duration: RAKE.seconds, target };
+  s.mode = 'rake';
+  env.sound('rake');
 }
 function choose(s, x, y, env) {
   if (s.mode !== 'ready' || !validCell(s.board, { x, y })) return;
@@ -296,10 +331,13 @@ function handleInput(s, input, env) {
         time: s.time,
         mixes: s.mixes,
         totalCleared: s.totalCleared,
+        rakeTaught: s.rakeTaught,
       });
     return;
   }
   if (s.mode !== 'ready') return;
+  const rakeDirection = Number(input.pressed('KeyE')) - Number(input.pressed('KeyQ'));
+  if (rakeDirection) return startRake(s, rakeDirection, env);
   if (input.pressed('KeyH')) {
     s.hint = hintSwap(s.board) ?? null;
     s.hintTime = HINT_SECONDS;
@@ -322,6 +360,7 @@ function advance(s, time) {
   s.feedbackTime = Math.max(0, s.feedbackTime - time);
   s.hintTime = Math.max(0, s.hintTime - time);
   if (!s.hintTime) s.hint = null;
+  for (let y = 0; y < SIZE; y++) s.furrows[y] = Math.max(0, s.furrows[y] - time);
   for (const p of s.sparkles) p.life -= time;
   s.sparkles = s.sparkles.filter((p) => p.life > 0).slice(-SPARKLE_CAP);
 }
@@ -347,6 +386,28 @@ function stepSwap(s, env, remaining) {
     s.swap = null;
     settle(s, env);
   }
+  return time;
+}
+function stepRake(s, env, remaining) {
+  const r = s.rake,
+    time = Math.min(remaining, r.duration - r.time);
+  advance(s, time);
+  r.time += time;
+  if (r.time < r.duration - EPS) return time;
+  const matched = findMatches(r.target).length > 0;
+  s.board = r.target;
+  s.moves -= RAKE.cost;
+  s.rakes++;
+  s.rakeTaught = true;
+  s.rake = null;
+  s.furrows[r.y] = RAKE.furrowSeconds;
+  s.lastRake = { y: r.y, direction: r.direction, matched };
+  if (!matched) {
+    s.feedback = 'rake-wasted';
+    s.feedbackTime = FEEDBACK_SECONDS;
+    env.sound('thud');
+  }
+  settle(s, env);
   return time;
 }
 function stepClear(s, env, remaining) {
@@ -388,7 +449,13 @@ function stepMix(s, env, remaining) {
   }
   return time;
 }
-const STEPPERS = { swap: stepSwap, clear: stepClear, fall: stepFall, 'mix-lift': stepMix };
+const STEPPERS = {
+  swap: stepSwap,
+  rake: stepRake,
+  clear: stepClear,
+  fall: stepFall,
+  'mix-lift': stepMix,
+};
 
 export function stepGem(s, dt, input, env) {
   if (s.phase !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;

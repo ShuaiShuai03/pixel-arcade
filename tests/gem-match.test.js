@@ -15,6 +15,7 @@ import {
   meta,
 } from '../src/games/gem-match.js';
 import { chooseColor, POD } from '../src/games/gem-match-rules.js';
+import { rakeRow } from '../src/games/gem-match-rules.js';
 import { harness, input, mockContext, seeded } from './harness.js';
 
 const at = (p) => ({ x: 139 + p.x * 34, y: 65 + p.y * 34, clicked: true });
@@ -704,4 +705,56 @@ test('the hint prefers a match, then a pod step down, and pod-only boards still 
   assert.equal(s.mode, 'ready');
   assert.ok(matchingSwaps(s.board).length);
   assert.deepEqual(podsOf(s.board), ['3,2']);
+});
+
+test('a row slides one step with a wrap, and a row that cannot change is not rakeable', () => {
+  const board = [
+    [0, 1, 2, 3],
+    [2, 2, 2, 2],
+    [1, -1, 0, 3],
+  ];
+  assert.deepEqual(rakeRow(board, 0, 1)[0], [3, 0, 1, 2]);
+  assert.deepEqual(rakeRow(board, 0, -1)[0], [1, 2, 3, 0]);
+  assert.deepEqual(rakeRow(board, 0, 1).slice(1), board.slice(1));
+  assert.deepEqual(board[0], [0, 1, 2, 3], 'the input board is untouched');
+  assert.equal(rakeRow(board, 1, 1), null, 'a slide that changes nothing');
+  assert.equal(rakeRow(board, 2, 1), null, 'a row with an empty cell');
+  assert.equal(rakeRow(board, 7, 1), null);
+  assert.equal(rakeRow(board, 0, 0), null);
+  assert.equal(rakeRow(board, 0, 2), null);
+});
+
+test('a rake on a row with a gap is refused once, for free, and its prompt is withdrawn', async () => {
+  const { drawGame } = await import('../src/games/gem-match-draw.js');
+  for (const lang of ['en', 'zh']) {
+    const h = harness({ lang }),
+      g = createGame(h.env),
+      s = createGemState(h.env),
+      drawn = [],
+      ctx = mockContext();
+    ctx.fillText = (t) => drawn.push(String(t));
+    s.board[0][3] = -1;
+    const before = structuredClone(s);
+    drawGame(ctx, s, h.env);
+    assert.ok(drawn.includes(lang === 'en' ? 'NOT THIS ROW' : '这行不能耙'));
+    assert.ok(!drawn.includes('Q') && !drawn.includes('E'));
+    stepGem(s, 1 / 60, input([], ['KeyE']), h.env);
+    assert.equal(s.mode, 'ready');
+    assert.equal(s.moves, before.moves);
+    assert.equal(s.rakes, 0);
+    assert.deepEqual(s.board, before.board);
+    assert.equal(s.feedback, 'rake-refused');
+    assert.deepEqual(h.sounds, ['hit']);
+    drawn.length = 0;
+    drawGame(ctx, s, h.env);
+    assert.ok(
+      drawn.includes(
+        lang === 'en' ? 'This row cannot be raked · no move cost' : '这一行不能耙 · 不扣步数',
+      ),
+    );
+    stepGem(s, 1 / 60, input([], ['ArrowDown']), h.env);
+    stepGem(s, 1 / 60, input([], ['KeyE']), h.env);
+    assert.equal(s.mode, 'rake', 'the next row is rakeable');
+    assert.equal(g.getState().rakeOffer.state, 'ready');
+  }
 });

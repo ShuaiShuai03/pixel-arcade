@@ -52,6 +52,17 @@ export function applySwap(board, a, b) {
   return matches.includes(`${a.y},${a.x}`) || matches.includes(`${b.y},${b.x}`) ? out : null;
 }
 
+export function rakeRow(board, y, direction) {
+  const row = board[y];
+  if (!row || (direction !== 1 && direction !== -1) || row.some((v) => v < 0)) return null;
+  const width = row.length,
+    slid = row.map((_, x) => row[(x - direction + width) % width]);
+  if (slid.every((v, x) => v === row[x])) return null;
+  const out = board.map((r) => r.slice());
+  out[y] = slid;
+  return out;
+}
+
 export function legalSwaps(board) {
   const result = [];
   for (let y = 0; y < board.length; y++)
