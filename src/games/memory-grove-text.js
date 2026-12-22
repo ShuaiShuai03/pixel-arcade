@@ -1,5 +1,6 @@
 // Memory Grove wording: the one-line prompt, and line breaking for long tips.
 import { LEVELS } from './memory-grove-levels.js';
+import { beamCost, beamRefusal, beamRow } from './memory-grove-moon.js';
 
 const WIDE_GLYPH = /[　-〿一-鿿＀-￯]/;
 const glyphWidth = (ch, size) => (WIDE_GLYPH.test(ch) ? size : size * 0.62);
@@ -48,12 +49,57 @@ const HINT = Object.freeze({
   triples: ['Turn three cards with the same symbol', '翻开三张相同图案的牌'],
 });
 
-/** The single line shown under the board for the current moment. */
-export function promptText(s, t) {
+const MOON_NOTES = Object.freeze({
+  'lit-pairs': ['this row shows its hidden cards', '这一行的暗牌现出图案'],
+  'lit-triples': ['this row shows its hidden cards', '这一行的暗牌现出图案'],
+  'lit-route': ['this row shows, tagged with lantern numbers', '这一行现出图案和灯笼编号'],
+  'lit-echo': ['cue cards in this row show their numbers', '这一行的提示牌现出顺序编号'],
+  'lit-none': ['no cue card is in this row', '这一行没有提示牌'],
+  'deny-wait': ['wait until the cards are still', '等牌停稳再用'],
+  'deny-leaf': ['the last leaf cannot be spent', '最后一片叶子不能花'],
+  'deny-row': ['no hidden card is in this row', '这一行没有暗牌'],
+});
+function moonNote(s, t) {
+  const [en, zh] = MOON_NOTES[s.beamNote];
+  if (s.beamNote.startsWith('deny')) return t(`MOONBEAM: ${en}`, `月光：${zh}`);
+  return s.lives === null
+    ? t(`MOONBEAM (free here): ${en}`, `月光（此处免费）：${zh}`)
+    : t(`MOONBEAM (-1 leaf): ${en}`, `月光（-1 叶）：${zh}`);
+}
+function moonHint(s, t) {
+  const cue = s.rule === 'echo',
+    en = cue ? "shows this row's cue numbers" : 'lights this row',
+    zh = cue ? '现出这一行的提示编号' : '照亮这一行';
+  return beamCost(s)
+    ? t(`M or Beam: a moonbeam ${en} for one leaf`, `M 键或“月光”：花一片叶子，${zh}`)
+    : t(`M or Beam: a moonbeam ${en} (free here)`, `M 键或“月光”：${zh}（此处免费）`);
+}
+export function moonStatus(s, t) {
+  if (s.phase !== 'playing' || s.mode === 'level-clear') return t('Moonbeam resting', '月光歇息');
+  if (s.mode === 'beam' && s.beam)
+    return t(`Moonbeam on row ${s.beam.row + 1}`, `月光照着第 ${s.beam.row + 1} 行`);
+  const why = beamRefusal(s);
+  if (why === 'wait') return t('Moonbeam waits for still cards', '月光等牌停稳');
+  if (why === 'leaf') return t('Moonbeam unavailable: last leaf', '月光不可用：只剩最后一片叶子');
+  if (why === 'row')
+    return t(
+      `Moonbeam: no hidden card in row ${beamRow(s) + 1}`,
+      `月光：第 ${beamRow(s) + 1} 行没有暗牌`,
+    );
+  return beamCost(s)
+    ? t(
+        `Moonbeam ready: M spends 1 of ${s.lives} leaves`,
+        `月光可用：按 M 花掉 ${s.lives} 片叶子中的 1 片`,
+      )
+    : t('Moonbeam ready: M is free here', '月光可用：按 M，此处免费');
+}
+
+function mainPrompt(s, t) {
   if (s.phase === 'won') return t('THE GROVE IS RESTORED', '森林已经修复');
   if (s.phase === 'lost') return t('THE GROVE SLEEPS: VISIT AGAIN', '森林睡着了：重新探访');
   if (s.mode === 'level-clear')
     return t('CLEARING RESTORED: NEXT WHEN READY', '空地已修复：准备好后继续');
+  if (s.beamNoteTime > 0 && MOON_NOTES[s.beamNote]) return moonNote(s, t);
   if (s.mode === 'preview')
     return t('Study the cards: Space or a tap skips', '记住这些牌：空格键或点按跳过');
   if (s.mode === 'listen') return t('Get ready to watch the cues', '准备观看提示');
@@ -69,6 +115,9 @@ export function promptText(s, t) {
     return t(tip.en, tip.zh);
   }
   if (s.mode !== 'ready') return t('Remember the symbols: clock paused', '记住这些图案：计时暂停');
+  return null;
+}
+function idlePrompt(s, t) {
   if (s.rule === 'echo')
     return t(
       `REPEAT ${s.echo.input + 1} of ${s.echo.length}`,
@@ -76,3 +125,10 @@ export function promptText(s, t) {
     );
   return t(...HINT[s.rule]);
 }
+export function promptLines(s, t) {
+  const main = mainPrompt(s, t);
+  if (main !== null) return [main];
+  return s.beamHint && !beamRefusal(s) ? [idlePrompt(s, t), moonHint(s, t)] : [idlePrompt(s, t)];
+}
+/** The single line shown under the board for the current moment. */
+export const promptText = (s, t) => promptLines(s, t).join(' · ');

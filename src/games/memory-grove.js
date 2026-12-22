@@ -2,13 +2,15 @@ import { clamp } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './memory-grove-levels.js';
 import { MENU_COLUMNS, menuTarget } from './memory-grove-menu.js';
 import {
+  STEP_CAP,
   createLevelState,
   memoryCardOpen,
   nextLevelState,
   stepMemory,
 } from './memory-grove-rules.js';
 import { drawMemory, drawSelect } from './memory-grove-draw.js';
-import { promptText } from './memory-grove-text.js';
+import { moonStatus, promptLines } from './memory-grove-text.js';
+import { BEAM, BEAM_KEY, beamCost, beamRefusal, beamRow } from './memory-grove-moon.js';
 
 export { createLevelState, drawMemory, memoryCardOpen, stepMemory };
 export { makeDeck } from './memory-grove-rules.js';
@@ -33,6 +35,13 @@ export const meta = {
     },
     { label: { en: 'Choose a card or clearing', zh: '选择卡片或空地' }, keys: 'Tap' },
     { label: { en: 'Relaxed mode (no clock)', zh: '休闲模式（不计时）' }, keys: 'T' },
+    {
+      label: {
+        en: 'Moonbeam: light the focused row for one leaf',
+        zh: '月光：花一片叶子照亮焦点所在的一行',
+      },
+      keys: 'M',
+    },
   ],
   touchControls: [
     { code: 'ArrowLeft', side: 'left', label: { en: 'Left', zh: '向左' } },
@@ -41,7 +50,61 @@ export const meta = {
     { code: 'ArrowDown', side: 'left', label: { en: 'Down', zh: '向下' } },
     { code: 'Space', side: 'right', label: { en: 'Turn / Next', zh: '翻牌 / 下一关' } },
     { code: 'KeyT', side: 'right', label: { en: 'Relax', zh: '休闲' } },
+    { code: BEAM_KEY, side: 'right', label: { en: 'Beam', zh: '月光' } },
   ],
+  signature: {
+    name: { en: 'Moonbeam', zh: '月光' },
+    description: {
+      en: "Press M: one leaf shows the focused row's hidden cards for 1.2 s. Wrong turns cost leaves too, none grow back, and the last leaf is kept.",
+      zh: '按 M 花一片叶子，让焦点所在一行的暗牌亮出 1.2 秒。翻错同样掉叶子，叶子不会再长，最后一片叶子会留着。',
+    },
+  },
+  audio: {
+    wave: 'sine',
+    pitch: 1.1,
+    cues: {
+      pluckLow: [
+        [392, 388, 0.16, 'triangle'],
+        [784, 780, 0.06, 'sine'],
+      ],
+      pluckMid: [
+        [494, 490, 0.16, 'triangle'],
+        [988, 984, 0.06, 'sine'],
+      ],
+      pluckHigh: [
+        [587, 583, 0.16, 'triangle'],
+        [1175, 1170, 0.06, 'sine'],
+      ],
+      moonbeam: [
+        [660, 1320, 0.22, 'sine'],
+        [990, 1980, 0.22, 'sine', 0.1],
+        [1320, 2640, 0.24, 'sine', 0.2],
+        [1980, 2970, 0.3, 'triangle', 0.32],
+      ],
+      beamDenied: [
+        [233, 196, 0.1, 'triangle'],
+        [185, 147, 0.14, 'triangle', 0.1],
+      ],
+      leafFall: [
+        [988, 740, 0.12, 'sine'],
+        [740, 494, 0.2, 'sine', 0.1],
+      ],
+      gust: [
+        [180, 420, 0.3, 'sine'],
+        [420, 240, 0.34, 'sine', 0.24],
+        [900, 1400, 0.2, 'triangle', 0.1],
+      ],
+      hit: [
+        [370, 330, 0.16, 'sine'],
+        [294, 262, 0.3, 'sine', 0.2],
+      ],
+      coin: [
+        [523, 523, 0.2, 'triangle'],
+        [659, 659, 0.2, 'triangle', 0.05],
+        [784, 784, 0.26, 'triangle', 0.1],
+      ],
+    },
+  },
 };
 
 function readUnlocked(progress) {
@@ -72,6 +135,7 @@ export function createGame(env) {
   let unlocked = env.progress ? readUnlocked(env.progress) : 1,
     s = createLevelState(1, env.random),
     menu = unlocked > 1 ? { cursor: unlocked } : null,
+    menuTime = 0,
     ended = false,
     savedFor = 0;
 
@@ -106,16 +170,22 @@ export function createGame(env) {
   return {
     update(dt, input) {
       if (ended || !Number.isFinite(dt) || dt <= 0) return;
-      if (menu) return menuStep(input);
+      if (menu) {
+        menuTime += Math.min(dt, STEP_CAP);
+        return menuStep(input);
+      }
       stepMemory(s, dt, input, env.sound);
       if (s.mode === 'level-clear' || s.phase === 'won') record();
       if (s.next) s = nextLevelState(s, env.random);
       if (s.phase !== 'playing') finish();
     },
-    draw: (ctx) => (menu ? drawSelect(ctx, env, { ...menu, unlocked }) : drawMemory(ctx, s, env)),
+    draw: (ctx) =>
+      menu ? drawSelect(ctx, env, { ...menu, unlocked, time: menuTime }) : drawMemory(ctx, s, env),
     getState: () => {
       const visible = s.deck.map((value, i) => (memoryCardOpen(s, i) >= 0.5 ? value : null)),
-        def = LEVELS[s.level - 1];
+        def = LEVELS[s.level - 1],
+        prompt = (t) => promptLines(s, t)[0],
+        refusal = beamRefusal(s);
       return {
         ...publicCopy(s),
         visible,
@@ -131,12 +201,22 @@ export function createGame(env) {
           gap: def.echo?.gap ?? 0,
         },
         lit: s.echo ? s.echo.lit : -1,
+        moonbeam: {
+          key: BEAM_KEY,
+          seconds: BEAM,
+          ready: !menu && !refusal,
+          refusal: menu ? 'wait' : refusal,
+          cost: beamCost(s),
+          row: beamRow(s),
+          lit: s.beam ? s.beam.row : -1,
+          used: s.beams,
+        },
         menu: menu
           ? { cursor: menu.cursor, unlocked, total: LEVEL_COUNT, columns: MENU_COLUMNS }
           : null,
         status: {
-          en: `Clearing ${s.level}/${LEVEL_COUNT} ${def.name.en} · ${promptText(s, (en) => en)}`,
-          zh: `空地 ${s.level}/${LEVEL_COUNT} ${def.name.zh} · ${promptText(s, (_, zh) => zh)}`,
+          en: `Clearing ${s.level}/${LEVEL_COUNT} ${def.name.en} · ${prompt((en) => en)} · ${moonStatus(s, (en) => en)}`,
+          zh: `空地 ${s.level}/${LEVEL_COUNT} ${def.name.zh} · ${prompt((_, zh) => zh)} · ${moonStatus(s, (_, zh) => zh)}`,
         },
       };
     },

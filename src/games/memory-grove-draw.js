@@ -1,42 +1,31 @@
 // Memory Grove rendering: scenery, the cards, rule panels, the timing strip and the select screen.
-import { background, drawPixelText, pixelSprite } from '../shared/utils.js';
-import { ICONS, LEAF, PALETTE } from './memory-grove-art.js';
+import { drawPixelText, pixelSprite } from '../shared/utils.js';
+import { CRESCENT, ICONS, LEAF, MOONLIGHT, PALETTE } from './memory-grove-art.js';
 import { LEVELS, LEVEL_COUNT, RULE_NAMES, levelBand } from './memory-grove-levels.js';
 import { menuCell } from './memory-grove-menu.js';
+import {
+  BEAM_BUTTON,
+  LEAF_DROP,
+  beamCost,
+  beamRefusal,
+  beamRow,
+  rowCells,
+} from './memory-grove-moon.js';
 import { NEXT_BUTTON, memoryCardOpen } from './memory-grove-rules.js';
-import { promptText, wrapText } from './memory-grove-text.js';
+import { fireflies, groveScene, moonShaft, panel } from './memory-grove-scene.js';
+import { promptLines, wrapText } from './memory-grove-text.js';
 
-const SKY = Object.freeze(['#638274', '#5a6f7a', '#365371']);
-const GROUND = Object.freeze(['#18372f', '#233a37', '#1c2e42']);
 const GOLD = '#f0d18a';
-const INK = '#a1b69b';
+const INK = '#a9c0b4';
 const CREAM = '#efdeb3';
-const WARN = '#e99e86';
+const WARN = '#f0a48c';
+const SHADOW = '#050d14';
+const BARK = Object.freeze({ base: '#4d3c30', lit: '#84705c', groove: '#32261f', rim: '#7c6248' });
+const BIRCH = '#e7d6a7';
+const MOSS = '#3a6a55';
 const TIP_WIDTH = 440;
 
-function scenery(ctx, band) {
-  background(ctx, GROUND[band]);
-  ctx.fillStyle = SKY[band];
-  ctx.fillRect(0, 0, 480, 92);
-  ctx.fillStyle = band === 2 ? '#cbd8b5' : '#e7d39a';
-  ctx.fillRect(band === 1 ? 362 : 380, 21, 21, 21);
-  for (let layer = 0; layer < 3; layer++)
-    for (let i = 0; i < 9; i++) {
-      const x = i * 67 - layer * 21,
-        y = 38 + layer * 28 + (i % 3) * 9;
-      ctx.fillStyle = ['#466b5a', '#2b5447', '#1b3b34'][layer];
-      ctx.fillRect(x + 24, y, 9, 220);
-      ctx.fillRect(x + 5, y + 18, 47, 15);
-      ctx.fillRect(x + 13, y + 4, 31, 22);
-    }
-  ctx.fillStyle = '#152c29';
-  ctx.fillRect(0, 267, 480, 53);
-  ctx.fillStyle = '#112a29';
-  ctx.fillRect(0, 0, 480, 34);
-}
-function mark(ctx, kind, x, y, size) {
-  ctx.strokeStyle = kind === 'check' ? '#f5e3a7' : WARN;
-  ctx.lineWidth = 3;
+function strokeMark(ctx, kind, x, y, size) {
   ctx.beginPath();
   if (kind === 'check') {
     ctx.moveTo(x - size, y);
@@ -50,22 +39,41 @@ function mark(ctx, kind, x, y, size) {
   }
   ctx.stroke();
 }
+function mark(ctx, kind, x, y, size) {
+  ctx.strokeStyle = SHADOW;
+  ctx.lineWidth = 5;
+  strokeMark(ctx, kind, x, y, size);
+  ctx.strokeStyle = kind === 'check' ? '#f5e3a7' : WARN;
+  ctx.lineWidth = 3;
+  strokeMark(ctx, kind, x, y, size);
+}
+function cardBack(ctx, rect, scale) {
+  const half = rect.w / 2;
+  ctx.fillStyle = BARK.base;
+  ctx.fillRect(-half, -half, rect.w, rect.h);
+  ctx.fillStyle = BARK.lit;
+  ctx.fillRect(-half + 2, -half + 2, rect.w - 4, 2);
+  ctx.fillStyle = BARK.groove;
+  ctx.fillRect(-half + Math.round(rect.w * 0.22), -half + 6, 1, rect.h - 10);
+  ctx.fillRect(-half + Math.round(rect.w * 0.78), -half + 5, 1, rect.h - 12);
+  ctx.fillRect(-half, half - 3, rect.w, 3);
+  pixelSprite(ctx, LEAF, -3.5 * scale, -3.5 * scale, scale, PALETTE);
+}
 function cardFace(ctx, s, i, rect, open) {
   const half = rect.w / 2,
-    front = open >= 0.5,
     cell = LEVELS[s.level - 1].layout.cell,
     scale = cell >= 56 ? 4 : 3;
-  ctx.fillStyle = s.matched[i] ? '#4d7c61' : front ? '#e7d6a7' : '#3d6457';
-  ctx.fillRect(-half, -half, rect.w, rect.h);
-  ctx.fillStyle = front ? '#f6e9bf' : '#779380';
-  ctx.fillRect(-half + 2, -half + 2, rect.w - 4, 2);
-  if (front) {
-    pixelSprite(ctx, ICONS[s.deck[i]], -4 * scale, -4 * scale, scale, PALETTE);
+  if (open < 0.5) {
+    cardBack(ctx, rect, scale - 1);
     return;
   }
-  ctx.fillStyle = '#9db18d';
-  ctx.fillRect(-1, -half + 6, 3, rect.h - 12);
-  ctx.fillRect(-half + 6, -1, rect.w - 12, 3);
+  ctx.fillStyle = s.matched[i] ? '#234636' : BARK.rim;
+  ctx.fillRect(-half, -half, rect.w, rect.h);
+  ctx.fillStyle = s.matched[i] ? MOSS : BIRCH;
+  ctx.fillRect(-half + 2, -half + 2, rect.w - 4, rect.h - 4);
+  ctx.fillStyle = s.matched[i] ? '#5d9478' : '#f6e9bf';
+  ctx.fillRect(-half + 2, -half + 2, rect.w - 4, 2);
+  pixelSprite(ctx, ICONS[s.deck[i]], -4 * scale, -4 * scale, scale, PALETTE);
 }
 /** Where card i is drawn: its own slot, or gliding toward its partner's slot during a gust. */
 function cardRect(s, i) {
@@ -88,6 +96,16 @@ function cardRect(s, i) {
 function gustLeaves(ctx, s) {
   if (!s.gust) return;
   const k = Math.min(1, s.t / s.dur);
+  ctx.fillStyle = MOONLIGHT;
+  for (let n = 0; n < 7; n++) {
+    const length = 26 + ((n * 13) % 30),
+      x = 84 + Math.round((n * 83 + k * 520) % 300),
+      left = Math.max(112, x),
+      right = Math.min(368, x + length);
+    ctx.globalAlpha = 0.16 + 0.2 * Math.sin(k * Math.PI);
+    if (right > left) ctx.fillRect(left, 62 + ((n * 43) % 200), right - left, 1);
+  }
+  ctx.globalAlpha = 1;
   for (let n = 0; n < 9; n++) {
     const x = 112 + ((n * 61 + k * 300) % 256),
       y = 66 + ((n * 37) % 190) + Math.sin(k * 6 + n) * 6;
@@ -95,13 +113,60 @@ function gustLeaves(ctx, s) {
     ctx.fillRect(x, y, 4, 2);
   }
 }
+function rowBand(s, row) {
+  const cells = rowCells(s, row).map((i) => LEVELS[s.level - 1].layout.cards[i]);
+  return { top: cells[0].y - 3, bottom: cells[0].y + cells[0].h + 3 };
+}
+function beamLight(ctx, s) {
+  if (s.mode !== 'beam' || !s.beam) return;
+  const { top, bottom } = rowBand(s, s.beam.row);
+  moonShaft(ctx, top, bottom, Math.min(1, s.t / s.dur));
+}
+function beamReady(ctx, s) {
+  if (beamRefusal(s)) return;
+  const { top, bottom } = rowBand(s, beamRow(s)),
+    mid = Math.round((top + bottom) / 2);
+  ctx.fillStyle = MOONLIGHT;
+  ctx.fillRect(113, mid - 5, 2, 10);
+  ctx.fillRect(365, mid - 5, 2, 10);
+}
+function beamTag(ctx, s, i, rect) {
+  if (s.mode !== 'beam' || !s.beam) return;
+  const at = s.beam.cards.indexOf(i);
+  if (at < 0 || memoryCardOpen(s, i) < 0.5) return;
+  const tag = s.rule === 'echo' ? s.beam.steps[at] : s.route.indexOf(s.deck[i]) + 1;
+  ctx.strokeStyle = MOONLIGHT;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(rect.x - 2, rect.y - 2, rect.w + 4, rect.h + 4);
+  if (tag <= 0) return;
+  ctx.fillStyle = SHADOW;
+  ctx.fillRect(rect.x, rect.y, 12, 14);
+  drawPixelText(ctx, String(tag), rect.x + 3, rect.y + 2, MOONLIGHT, 11);
+}
+function leafFall(ctx, s) {
+  if (s.phase !== 'playing' || !(s.leafDrop > 0) || s.lives === null) return;
+  const k = 1 - s.leafDrop / LEAF_DROP,
+    x0 = 13 + (s.lives % 7) * 13,
+    y0 = 110 + Math.floor(s.lives / 7) * 12;
+  ctx.globalAlpha = Math.min(1, (1 - k) * 3);
+  for (let n = 0; n < 3; n++)
+    pixelSprite(
+      ctx,
+      LEAF,
+      x0 + n * 9 + Math.sin(k * 7 + n * 2) * 7,
+      y0 + k * (120 + n * 18) - n * 6,
+      n ? 1 : 2,
+      PALETTE,
+    );
+  ctx.globalAlpha = 1;
+}
 function card(ctx, s, i) {
   const rect = cardRect(s, i),
     open = memoryCardOpen(s, i),
     cx = rect.x + rect.w / 2,
     cy = rect.y + rect.h / 2,
     lit = s.echo?.lit === i;
-  ctx.fillStyle = '#081c20';
+  ctx.fillStyle = SHADOW;
   ctx.fillRect(rect.x - 2, rect.y - 2, rect.w + 4, rect.h + 4);
   ctx.save();
   ctx.translate(cx, cy);
@@ -111,6 +176,7 @@ function card(ctx, s, i) {
   const shown = s.flipped.includes(i) && s.mode === 'reveal' && open >= 1;
   if (s.matched[i] || (shown && s.correct)) mark(ctx, 'check', cx + rect.w / 4, cy + rect.h / 4, 5);
   else if (shown) mark(ctx, 'cross', cx, cy, rect.w / 4);
+  beamTag(ctx, s, i, rect);
   if (lit) {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 4;
@@ -151,6 +217,10 @@ export function timingStrip(s, t) {
         label: t(`LOOK ${secs}`, `观察 ${secs}`),
         fill: s.mode === 'reveal' ? left / s.dur : 1,
       };
+    case 'beam':
+      return { label: t(`MOONBEAM ${secs}`, `月光 ${secs}`), fill: left / s.dur };
+    case 'gust':
+      return { label: t(`WIND ${secs}`, `起风 ${secs}`), fill: left / s.dur };
     case 'ready':
       if (s.timed && s.clock > 0 && s.started)
         return {
@@ -162,18 +232,23 @@ export function timingStrip(s, t) {
       return { label: '', fill: 0 };
   }
 }
-function strip(ctx, s, t) {
+function strip(ctx, s, t, night) {
   const { label, fill } = timingStrip(s, t);
+  panel(ctx, night, 112, 37, 256, 16, 0.86);
   drawPixelText(ctx, label, 114, 40, CREAM, 10);
-  ctx.fillStyle = '#0a1c1c';
+  ctx.fillStyle = SHADOW;
   ctx.fillRect(214, 41, 154, 10);
-  ctx.fillStyle = fill < 0.2 && s.mode === 'ready' && s.timed && s.clock > 0 ? WARN : GOLD;
+  ctx.fillStyle =
+    fill < 0.2 && s.mode === 'ready' && s.timed && s.clock > 0
+      ? WARN
+      : s.mode === 'beam'
+        ? MOONLIGHT
+        : GOLD;
   ctx.fillRect(216, 43, Math.round(150 * fill), 6);
 }
-function leftPanel(ctx, s, t) {
+function leftPanel(ctx, s, t, night) {
   const def = LEVELS[s.level - 1];
-  ctx.fillStyle = '#102724';
-  ctx.fillRect(9, 47, 97, 224);
+  panel(ctx, night, 9, 47, 97, 224);
   drawPixelText(ctx, t('CLEARING', '林间空地'), 14, 52, INK, 10);
   drawPixelText(ctx, `${s.level}/${LEVEL_COUNT}`, 14, 66, GOLD, 20);
   drawPixelText(ctx, t('LEAVES', '叶子'), 14, 96, INK, 10);
@@ -182,6 +257,7 @@ function leftPanel(ctx, s, t) {
     drawPixelText(ctx, `x${s.lives}`, 62, 96, CREAM, 11);
     for (let k = 0; k < s.lives; k++)
       pixelSprite(ctx, LEAF, 13 + (k % 7) * 13, 110 + Math.floor(k / 7) * 12, 2, PALETTE);
+    leafFall(ctx, s);
   }
   drawPixelText(ctx, t('CLOCK', '思考时间'), 14, 160, INK, 10);
   const running = def.clock > 0 && s.timed;
@@ -215,7 +291,7 @@ function routePanel(ctx, s, t) {
     const x = 385 + (n % 3) * 29,
       y = 124 + Math.floor(n / 3) * 40,
       done = n < s.routeIndex;
-    ctx.fillStyle = done ? '#375c45' : '#29433b';
+    ctx.fillStyle = done ? MOSS : BARK.base;
     ctx.fillRect(x, y, 26, 36);
     pixelSprite(ctx, ICONS[symbol], x + 5, y + 2, 2, PALETTE);
     drawPixelText(ctx, String(n + 1), x + 13, y + 22, CREAM, 10, 'center');
@@ -234,9 +310,9 @@ function slotsPanel(ctx, s, t, total, filled, label) {
   for (let k = 0; k < total; k++) {
     const x = 387 + (k % 4) * 21,
       y = 124 + Math.floor(k / 4) * 28;
-    ctx.fillStyle = k < filled ? '#e6cf96' : '#4b6e5a';
+    ctx.fillStyle = k < filled ? '#e6cf96' : BARK.base;
     ctx.fillRect(x, y, 17, 23);
-    ctx.fillStyle = '#203c34';
+    ctx.fillStyle = k < filled ? '#203c34' : BARK.groove;
     ctx.fillRect(x + 5, y + 7, 7, 9);
     if (k < filled) mark(ctx, 'check', x + 9, y + 12, 3);
   }
@@ -245,10 +321,50 @@ function slotsPanel(ctx, s, t, total, filled, label) {
     drawPixelText(ctx, String(s.levelTurns), 387, 204, CREAM, 15);
   }
 }
-function rightPanel(ctx, s, t) {
+function moonBadge(ctx, s, t) {
+  const b = BEAM_BUTTON,
+    live = s.phase === 'playing' && s.mode !== 'level-clear',
+    lit = live && s.mode === 'beam',
+    why = live ? beamRefusal(s) : 'rest',
+    bright = lit || !why,
+    state = lit
+      ? t('ROW LIT', '照亮中')
+      : !why
+        ? beamCost(s)
+          ? t('M: -1 LEAF', 'M：花 1 叶')
+          : t('M: FREE', 'M：免费')
+        : {
+            rest: t('RESTING', '歇息'),
+            wait: t('NOT NOW', '稍候'),
+            leaf: t('LAST LEAF', '仅剩一叶'),
+            row: t('ROW CLEAR', '此行无暗牌'),
+          }[why];
+  ctx.fillStyle = lit ? '#3a517c' : bright ? '#22365c' : '#141d30';
+  ctx.fillRect(b.x, b.y, b.w, b.h);
+  if (bright) {
+    ctx.strokeStyle = MOONLIGHT;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
+  }
+  pixelSprite(ctx, CRESCENT, b.x + 4, b.y + 4, 1, { m: bright ? MOONLIGHT : '#6f7c96' });
+  drawPixelText(ctx, t('MOONBEAM', '月光'), b.x + 14, b.y + 2, bright ? MOONLIGHT : '#8e9ab3', 10);
+  drawPixelText(
+    ctx,
+    state,
+    b.x + 5,
+    b.y + 13,
+    why === 'leaf' || (s.beamNote.startsWith('deny') && s.beamNoteTime > 0)
+      ? WARN
+      : bright
+        ? CREAM
+        : '#8e9ab3',
+    10,
+  );
+}
+function rightPanel(ctx, s, t, night) {
   const def = LEVELS[s.level - 1];
-  ctx.fillStyle = '#102724';
-  ctx.fillRect(378, 47, 93, 224);
+  panel(ctx, night, 378, 47, 93, 224);
+  moonBadge(ctx, s, t);
   drawPixelText(ctx, t(RULE_NAMES[s.rule].en, RULE_NAMES[s.rule].zh), 387, 52, INK, 10);
   const total = s.rule === 'echo' ? s.echo.length : s.matched.length / def.group,
     done = s.rule === 'echo' ? s.echo.input : s.matched.filter(Boolean).length / def.group;
@@ -265,35 +381,35 @@ function rightPanel(ctx, s, t) {
       def.group === 3 ? t('THREE CARDS', '翻开三张') : t('TWO CARDS', '翻开两张'),
     );
 }
-function bottomBar(ctx, s, t) {
-  ctx.fillStyle = '#102724';
-  ctx.fillRect(0, 283, 480, 37);
+function bottomBar(ctx, s, t, night) {
+  panel(ctx, night, 0, 283, 480, 37, 0.9);
   if (s.mode === 'level-clear') {
     const b = NEXT_BUTTON;
-    ctx.fillStyle = '#637548';
+    ctx.fillStyle = BARK.rim;
     ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = BARK.base;
+    ctx.fillRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4);
     drawPixelText(ctx, t('NEXT CLEARING', '下一空地'), 240, b.y + 7, '#f5e4b6', 12, 'center');
     return;
   }
-  const lines = wrapText(promptText(s, t), 10, TIP_WIDTH);
+  const [main, hint] = promptLines(s, t),
+    lines = wrapText(main, 10, TIP_WIDTH).map((line) => ({ line, color: '#d6dcc0' }));
+  if (hint) lines.push({ line: wrapText(hint, 10, TIP_WIDTH)[0], color: MOONLIGHT });
   lines
     .slice(0, 2)
-    .forEach((line, n) =>
-      drawPixelText(
-        ctx,
-        line,
-        240,
-        (lines.length > 1 ? 287 : 295) + n * 13,
-        '#d0d7b4',
-        10,
-        'center',
-      ),
+    .forEach(({ line, color }, n) =>
+      drawPixelText(ctx, line, 240, (lines.length > 1 ? 287 : 295) + n * 13, color, 10, 'center'),
     );
 }
 export function drawMemory(ctx, s, env) {
-  const t = env.t;
+  const t = env.t,
+    time = Number.isFinite(s.time) ? s.time : 0,
+    live = s.phase === 'playing',
+    night = groveScene(ctx, levelBand(s.level), time, {
+      lean: live && s.gust ? Math.sin(Math.min(1, s.t / s.dur) * Math.PI) * 1.5 : 0,
+      shine: live && s.mode === 'beam',
+    });
   ctx.save();
-  scenery(ctx, levelBand(s.level));
   drawPixelText(
     ctx,
     `${s.level}. ${t(LEVELS[s.level - 1].name.en, LEVELS[s.level - 1].name.zh)}`.toUpperCase(),
@@ -303,17 +419,22 @@ export function drawMemory(ctx, s, env) {
     13,
     'center',
   );
-  leftPanel(ctx, s, t);
-  rightPanel(ctx, s, t);
-  ctx.fillStyle = '#0d2528';
+  leftPanel(ctx, s, t, night);
+  rightPanel(ctx, s, t, night);
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = night.panel;
   ctx.fillRect(112, 54, 256, 218);
-  strip(ctx, s, t);
+  ctx.globalAlpha = 1;
+  fireflies(ctx, night, time);
+  strip(ctx, s, t, night);
+  beamReady(ctx, s);
   // Gusting cards draw last so they glide over their neighbours.
   const moving = s.gust ? [s.gust.a, s.gust.b] : [];
   for (let i = 0; i < s.deck.length; i++) if (!moving.includes(i)) card(ctx, s, i);
   for (const i of moving) card(ctx, s, i);
   gustLeaves(ctx, s);
-  bottomBar(ctx, s, t);
+  beamLight(ctx, s);
+  bottomBar(ctx, s, t, night);
   ctx.restore();
 }
 
@@ -321,8 +442,12 @@ function selectCell(ctx, n, menu) {
   const q = menuCell(n),
     locked = n > menu.unlocked,
     def = LEVELS[n - 1];
-  ctx.fillStyle = locked ? '#16282a' : n < menu.unlocked ? '#375c45' : '#4b6e5a';
+  ctx.fillStyle = SHADOW;
+  ctx.fillRect(q.x - 1, q.y - 1, q.w + 2, q.h + 2);
+  ctx.fillStyle = locked ? '#1a1d2a' : n < menu.unlocked ? MOSS : BARK.base;
   ctx.fillRect(q.x, q.y, q.w, q.h);
+  ctx.fillStyle = locked ? '#262a3b' : n < menu.unlocked ? '#5d9478' : BARK.lit;
+  ctx.fillRect(q.x + 2, q.y + 2, q.w - 4, 2);
   drawPixelText(ctx, String(n), q.x + 18, q.y + 8, locked ? '#5d6f69' : CREAM, 16, 'center');
   if (locked) {
     ctx.fillStyle = '#5d6f69';
@@ -348,11 +473,15 @@ function selectCell(ctx, n, menu) {
   }
 }
 export function drawSelect(ctx, env, menu) {
-  const t = env.t;
+  const t = env.t,
+    time = Number.isFinite(menu.time) ? menu.time : 0,
+    night = groveScene(ctx, levelBand(menu.cursor), time);
   ctx.save();
-  background(ctx, GROUND[levelBand(menu.cursor)]);
+  panel(ctx, night, 9, 26, 462, 196, 0.4);
+  fireflies(ctx, night, time);
   drawPixelText(ctx, t('CHOOSE A CLEARING', '选择空地'), 240, 10, '#eddbad', 13, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) selectCell(ctx, n, menu);
+  panel(ctx, night, 0, 228, 480, 92, 0.82);
   const def = LEVELS[menu.cursor - 1],
     top = menuCell(LEVEL_COUNT).y + 46;
   drawPixelText(

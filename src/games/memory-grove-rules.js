@@ -1,6 +1,17 @@
 // Memory Grove rules: one state machine for pairs, lantern routes, triples and echoes.
 import { clamp } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './memory-grove-levels.js';
+import {
+  BEAM,
+  BEAM_DENY,
+  BEAM_KEY,
+  BEAM_NOTE,
+  LEAF_DROP,
+  beamCards,
+  beamRefusal,
+  beamRow,
+  onBeamButton,
+} from './memory-grove-moon.js';
 
 export const FLIP = 0.22;
 export const MATCH_SHOW = 0.6;
@@ -17,8 +28,9 @@ const CLEAR_BONUS = 150;
 const WELCOME_SECONDS = 4;
 const NOTICE_SECONDS = 2.5;
 const QUEUE_MAX = 2;
+const PLUCKS = Object.freeze(['pluckLow', 'pluckMid', 'pluckHigh']);
 /** Animation locks: arrows still move the cursor and one or two taps wait for the next ready. */
-const LOCKS = new Set(['opening', 'reveal', 'closing', 'gust']);
+const LOCKS = new Set(['opening', 'reveal', 'closing', 'gust', 'beam']);
 /** Modes that run for a fixed duration; the rest wait for the player. */
 const TIMED_MODES = new Set([
   'preview',
@@ -29,6 +41,7 @@ const TIMED_MODES = new Set([
   'cue-on',
   'cue-gap',
   'gust',
+  'beam',
 ]);
 
 export function shuffled(values, random) {
@@ -97,6 +110,12 @@ export function createLevelState(level, random, carry = {}) {
     gust: null,
     gusts: 0,
     rolls: def.wind ? Array.from({ length: GUST_ROLLS }, () => random()) : [],
+    beam: null,
+    beams: 0,
+    beamNote: '',
+    beamNoteTime: 0,
+    beamHint: carry.beamHint ?? true,
+    leafDrop: 0,
   };
   if (echo) setMode(s, 'listen', LISTEN);
   else if (def.preview > 0) setMode(s, 'preview', def.preview);
@@ -110,6 +129,7 @@ export const nextLevelState = (s, random) =>
     bestStreak: s.bestStreak,
     timed: s.timed,
     time: s.time,
+    beamHint: s.beamHint,
   });
 
 function setMode(s, mode, dur = 0) {
@@ -121,10 +141,17 @@ function setMode(s, mode, dur = 0) {
 function notice(s, feedback, seconds = NOTICE_SECONDS) {
   s.feedback = feedback;
   s.feedbackTime = seconds;
+  s.beamNoteTime = 0;
+}
+function spendLeaf(s) {
+  s.lives--;
+  s.leafDrop = LEAF_DROP;
 }
 function lose(s, sound) {
   s.phase = 'lost';
   s.mode = 'terminal';
+  s.beam = null;
+  s.leafDrop = 0;
   notice(s, 'lost', 0);
   sound('lose');
 }
@@ -134,6 +161,7 @@ function complete(s, sound) {
   if (s.level === LEVEL_COUNT) {
     s.phase = 'won';
     s.mode = 'terminal';
+    s.leafDrop = 0;
     notice(s, 'won', 0);
   } else {
     setMode(s, 'level-clear');
@@ -144,7 +172,7 @@ function complete(s, sound) {
 /** How far card i is turned up, 0 (back) to 1 (front). */
 export function memoryCardOpen(s, i) {
   if (s.matched[i] || s.echo?.lit === i) return 1;
-  if (s.mode === 'preview')
+  if (s.mode === 'preview' || (s.mode === 'beam' && s.beam?.cards.includes(i)))
     return Math.min(1, smooth(clamp(s.t / FLIP, 0, 1)), smooth(clamp((s.dur - s.t) / FLIP, 0, 1)));
   if (!s.flipped.includes(i)) return 0;
   if (s.mode === 'opening' && s.flipped[s.flipped.length - 1] === i)
@@ -178,6 +206,33 @@ function relax(s, sound) {
   notice(s, s.timed ? 'timed' : 'relaxed');
   sound('move');
 }
+function refuseBeam(s, why, sound) {
+  const note = `deny-${why}`;
+  if (s.beamNote !== note || s.beamNoteTime <= 0) sound('beamDenied');
+  s.beamNote = note;
+  s.beamNoteTime = BEAM_DENY;
+}
+function moonbeam(s, sound) {
+  const why = beamRefusal(s);
+  if (why) {
+    refuseBeam(s, why, sound);
+    return;
+  }
+  const cards = beamCards(s),
+    echo = s.rule === 'echo';
+  if (s.lives !== null) spendLeaf(s);
+  s.beam = {
+    row: beamRow(s),
+    cards,
+    steps: echo ? cards.map((i) => s.sequence.indexOf(i) + 1) : [],
+  };
+  s.beams++;
+  s.beamHint = false;
+  s.beamNote = echo ? (cards.length ? 'lit-echo' : 'lit-none') : `lit-${s.rule}`;
+  s.beamNoteTime = BEAM_NOTE;
+  setMode(s, 'beam', BEAM);
+  sound('moonbeam');
+}
 function turnCard(s, i, sound) {
   if (s.mode !== 'ready' || !(i >= 0 && i < s.deck.length)) return;
   if (s.matched[i] || s.flipped.includes(i)) {
@@ -188,7 +243,7 @@ function turnCard(s, i, sound) {
   s.started = true;
   s.flipped.push(i);
   setMode(s, 'opening', FLIP);
-  sound('move');
+  sound(PLUCKS[s.deck[i] % PLUCKS.length]);
 }
 function moveCursor(s, input) {
   const { cols, rows } = LEVELS[s.level - 1].layout,
@@ -206,6 +261,8 @@ function handleInput(s, input, sound) {
   }
   const p = input.pointer?.clicked ? input.pointer : null,
     confirm = input.pressed('Space', 'Enter');
+  if (s.mode !== 'level-clear' && (input.pressed(BEAM_KEY) || (p && onBeamButton(p))))
+    moonbeam(s, sound);
   if (s.mode === 'level-clear') s.next = confirm || Boolean(p && onNext(p));
   else if (s.mode === 'preview') {
     if (confirm || (p && cardAt(s.level, p) >= 0)) s.t = Math.max(s.t, s.dur - FLIP);
@@ -251,7 +308,7 @@ function checkGroup(s, sound) {
     return;
   }
   s.streak = 0;
-  if (s.lives !== null) s.lives--;
+  if (s.lives !== null) spendLeaf(s);
   notice(s, same ? 'order' : 'mismatch', 3);
   sound('hit');
 }
@@ -271,7 +328,7 @@ function checkEcho(s, sound) {
     return;
   }
   s.streak = 0;
-  s.lives--;
+  spendLeaf(s);
   notice(s, 'echo-slip', 3);
   sound('hit');
 }
@@ -291,7 +348,7 @@ function startGust(s, sound) {
   s.queue = s.queue.map((i) => (i === a ? s.gust.b : i === s.gust.b ? a : i));
   setMode(s, 'gust', GUST);
   notice(s, 'gust', GUST);
-  sound('move');
+  sound('gust');
   return true;
 }
 function endGust(s) {
@@ -356,6 +413,10 @@ function finishMode(s, sound) {
     case 'gust':
       endGust(s);
       break;
+    case 'beam':
+      s.beam = null;
+      setMode(s, 'ready');
+      break;
     case 'listen':
       s.echo.step = 0;
       lightCue(s, sound);
@@ -384,6 +445,14 @@ function advance(s, left, sound) {
   if (running) used = Math.min(used, s.remaining);
   s.time += used;
   s.feedbackTime = Math.max(0, s.feedbackTime - used);
+  s.beamNoteTime = Math.max(0, s.beamNoteTime - used);
+  if (s.leafDrop > 0) {
+    s.leafDrop = Math.max(0, s.leafDrop - used);
+    if (s.leafDrop <= EPS) {
+      s.leafDrop = 0;
+      sound('leafFall');
+    }
+  }
   if (running) {
     s.remaining = Math.max(0, s.remaining - used);
     if (s.remaining <= EPS) {
