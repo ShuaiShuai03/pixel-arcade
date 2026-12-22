@@ -25,6 +25,15 @@ import { harness, input, mockContext, seeded } from './harness.js';
 const OWN_CUES = ['clink', 'refuse', 'relight', 'thud', 'creak', 'sputter', 'wind', 'gale'];
 const STILL_LEDGES = [1, 2, 5, 10, 12, 14, 17];
 const DECKS = [4, 7, 8, 11, 15, 16];
+const HUNG_ABOVE = [
+  [1, 0],
+  [2, 0],
+  [5, 3],
+  [10, 9],
+  [12, 9],
+  [14, 13],
+  [17, 13],
+];
 const SEEDS = [1, 2, 3, 5, 8, 13];
 const CJK = /\p{Script=Han}/u;
 const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -127,8 +136,53 @@ function start({ seed = 1, lang = 'en', hz = 60, ...style } = {}) {
         g.update(1 / hz, input(held, [code]));
         return g.getState();
       },
+      drive(steer, until, seconds = 60) {
+        for (let n = 0; n < hz * seconds; n++) {
+          const s = g.getState();
+          if (s.phase !== 'playing' || until(s)) return s;
+          g.update(1 / hz, steer(s));
+        }
+        return g.getState();
+      },
     };
   return run;
+}
+function descentPilot(useRails) {
+  let last = -1,
+    committed = false;
+  return (s) => {
+    const p = s.player,
+      cx = p.x + p.w / 2;
+    if (p.ground !== null && p.ground !== last) {
+      last = p.ground;
+      committed = false;
+    }
+    if (last <= s.checkpoint) {
+      const home = s.ledges[last],
+        off = home.x + home.w / 2 - cx;
+      return input(
+        p.ground !== null && Math.abs(off) > 12 ? [off > 0 ? 'ArrowRight' : 'ArrowLeft'] : [],
+      );
+    }
+    const from = s.ledges[last],
+      lower = s.ledges[last - 1],
+      railStep = RAIL_STEPS.includes(last - 1),
+      onRail = railStep && useRails && p.y + p.h < lower.y - 24;
+    if (p.grip !== null) return input(onRail ? ['KeyZ', 'ArrowDown'] : ['KeyZ', 'ArrowRight']);
+    if (p.ground === null) {
+      if (onRail) return input(cx > s.rails[0].x + 4 ? ['KeyZ', 'ArrowLeft'] : ['KeyZ']);
+      const centre = lower.x + lower.w / 2;
+      return input(cx < centre - 6 ? ['ArrowRight'] : cx > centre + 6 ? ['ArrowLeft'] : []);
+    }
+    const dir = lower.x + lower.w / 2 > from.x + from.w / 2 ? 1 : -1,
+      toEdge = dir > 0 ? from.x + from.w - (p.x + p.w) : p.x - from.x;
+    if (railStep && useRails)
+      return input(toEdge > 12 || p.vx < 40 ? ['ArrowRight', 'KeyZ'] : ['KeyZ']);
+    const gap = dir > 0 ? lower.x - p.w - (from.x + from.w) : from.x - p.w - (lower.x + lower.w),
+      opening = dir > 0 ? lower.vx - from.vx : from.vx - lower.vx;
+    if (!committed && toEdge <= 40 && gap + Math.max(0, opening) * 0.8 <= 42) committed = true;
+    return input(committed || toEdge > 40 ? [dir > 0 ? 'ArrowRight' : 'ArrowLeft'] : []);
+  };
 }
 function restOn(ledge, options = {}) {
   const run = start({ ...options, stopAt: ledge }),
@@ -354,38 +408,128 @@ test('lantern identity: without a hung lantern a lost life still returns to the 
   assert.equal(s.hook, 'ready');
   assert.equal(s.hung, null);
 });
-test('lantern identity: the hung lantern saves the climb after a fall, and the fall line rises with it', () => {
-  for (const seed of SEEDS) {
-    const trip = (hang) => {
-      const run = start({ seed, hangAt: hang ? [17] : [] });
-      let s = run.fly((t) => t.player.ground === 17 && (hang ? t.hangs === 1 : t.resting));
-      assert.equal(s.player.ground, 17);
-      const from = s.time;
-      s = run.hold(['ArrowRight'], (t) => t.lives < 4, 20);
-      assert.equal(s.lives, 3, `seed ${seed} hang ${hang}`);
-      const drop = s.time - from;
-      s = run.hold([], (t) => t.respawn === 0, 2);
-      const back = s.player.ground,
-        lamp = s.light;
-      s = run.fly(() => false);
-      return { s, drop, back, lamp };
-    };
-    const hung = trip(true),
-      plain = trip(false);
-    assert.equal(hung.back, 17);
-    assert.equal(plain.back, 13);
-    assert.ok(hung.drop < plain.drop - 0.2, `${hung.drop} against ${plain.drop}`);
-    assert.ok(
-      hung.lamp < 50 && plain.lamp > 99,
-      'the brazier gives a full lamp, the hook only its half',
-    );
-    assert.equal(hung.s.phase, 'won', `seed ${seed}`);
-    assert.equal(plain.s.phase, 'won', `seed ${seed}`);
-    assert.ok(hung.s.time < plain.s.time - 8, `${hung.s.time} against ${plain.s.time}`);
-    assert.equal(hung.s.lives, 3);
-    assert.equal(hung.s.medal.id, 'silver', 'the hook keeps a silver pace after the fall');
-    assert.equal(plain.s.medal.id, 'bronze');
+test('lantern identity: with the lamp hung above, the way down to the brazier stays safe by ledge and by rail', () => {
+  for (const hz of [30, 60, 120])
+    for (const seed of hz === 60 ? SEEDS : [1, 2])
+      for (const [ledge, brazier] of HUNG_ABOVE)
+        for (const useRails of RAIL_STEPS.includes(brazier) ? [false, true] : [false]) {
+          const label = `lamp on ${ledge}, brazier ${brazier}, rail ${useRails}, seed ${seed}, ${hz}Hz`,
+            run = start({ seed, hz, hunt: true, hangAt: [ledge] });
+          let s = run.fly((t) => t.hangs === 1);
+          assert.equal(s.hung?.ledge, ledge, label);
+          assert.equal(s.checkpoint, brazier, label);
+          const hung = s.hung,
+            relights = s.relights,
+            line = s.ledges[brazier].y + 180,
+            oldLine = s.ledges[ledge].y + 180,
+            home = s.ledges[brazier];
+          assert.equal(s.fallLine, line, 'hanging the lamp leaves the fall line at the brazier');
+          let deepest = -Infinity,
+            gripped = false;
+          s = run.drive(descentPilot(useRails), (t) => {
+            deepest = Math.max(deepest, t.player.y + t.player.h);
+            gripped ||= t.player.grip !== null;
+            return (
+              t.lives < 4 ||
+              (t.canRelight && Math.abs(t.player.x + t.player.w / 2 - home.x - home.w / 2) <= 12)
+            );
+          });
+          assert.equal(s.lives, 4, `${label}: ${s.lastCause}`);
+          assert.equal(s.player.ground, brazier, label);
+          assert.equal(s.canRelight, true);
+          assert.equal(gripped, useRails, label);
+          assert.ok(Math.abs(deepest - home.y) < 1e-6, label);
+          if (home.y - 22 > oldLine) assert.ok(deepest > oldLine + 22, label);
+          assert.deepEqual(s.hung, hung, 'the hung lamp is untouched by the trip down');
+          assert.equal(s.hook, 'hung');
+          assert.equal(s.anchor, ledge);
+          assert.equal(s.fallLine, line);
+          s = run.press('KeyX');
+          assert.ok(s.light > 99.5, `${label}: refilled to ${s.light}`);
+          assert.equal(s.relights, relights + 1);
+          assert.deepEqual(s.hung, hung, 'a refill below does not take the hung lamp down');
+          assert.equal(s.anchor, ledge);
+          assert.equal(s.checkpoint, brazier);
+          s = run.fly((t) => t.lives < 4 || t.player.ground === ledge, 120);
+          assert.equal(s.lives, 4, `${label}: ${s.lastCause} on the way back`);
+          assert.equal(s.player.ground, ledge, label);
+          assert.deepEqual(s.hung, hung);
+          assert.equal(s.hangs, 1);
+          assert.equal(s.hangBlock, 'hung');
+        }
+  assert.deepEqual(
+    HUNG_ABOVE.map(([ledge]) => ledge),
+    STILL_LEDGES,
+  );
+});
+test('lantern identity: the reviewed case, lamp on ledge 12 and down the rail to brazier 9, costs nothing', () => {
+  for (const hz of [30, 60, 120]) {
+    const run = start({ hz, hunt: true, hangAt: [12] });
+    let s = run.fly((t) => t.hangs === 1);
+    const lamp = s.ledges[12],
+      brazier = s.ledges[9],
+      half = s.light;
+    assert.equal(s.checkpoint, 9);
+    assert.ok(brazier.y - lamp.y > 180 + 22, 'brazier 9 lies below the reach of the old line');
+    let onRailBelow = false;
+    s = run.drive(descentPilot(true), (t) => {
+      onRailBelow ||= t.player.grip !== null && t.player.y > lamp.y + 180;
+      assert.equal(t.lives, 4, `${hz}Hz at y ${t.player.y}`);
+      return t.canRelight;
+    });
+    assert.ok(onRailBelow, 'the climber held the rail below the hung lamp line');
+    assert.equal(s.player.ground, 9);
+    assert.ok(s.light < half);
+    assert.ok(run.press('KeyX').light > 99.5);
+    assert.equal(run.state().hung.ledge, 12);
+    assert.equal(run.state().lives, 4);
   }
+});
+test('lantern identity: a real fall past the brazier line still costs a life and returns to the hung lamp', () => {
+  for (const hz of [30, 60, 120])
+    for (const seed of hz === 60 ? SEEDS : [1, 2]) {
+      const trip = (hang) => {
+        const run = start({ seed, hz, hangAt: hang ? [17] : [] });
+        let s = run.fly((t) => t.player.ground === 17 && (hang ? t.hangs === 1 : t.resting));
+        assert.equal(s.player.ground, 17);
+        assert.equal(s.checkpoint, 13);
+        const line = s.ledges[13].y + 180;
+        assert.equal(s.fallLine, line);
+        let alive = s;
+        s = run.hold(
+          ['ArrowRight'],
+          (t) => {
+            if (t.lives === 4) alive = t;
+            return t.lives < 4;
+          },
+          20,
+        );
+        assert.equal(s.lives, 3, `seed ${seed} ${hz}Hz hang ${hang}`);
+        assert.equal(s.lastCause, 'fall');
+        assert.ok(Math.abs(s.player.y - line) < 1e-6, `lost at ${s.player.y}, line ${line}`);
+        assert.ok(alive.player.y > s.ledges[17].y + 180, 'alive well below the hung ledge');
+        s = run.hold([], (t) => t.respawn === 0, 2);
+        const back = s.player.ground,
+          lamp = s.light;
+        s = run.fly(() => false);
+        return { s, back, lamp };
+      };
+      const hung = trip(true),
+        plain = trip(false);
+      assert.equal(hung.back, 17);
+      assert.equal(plain.back, 13);
+      assert.ok(
+        hung.lamp < 50 && plain.lamp > 99,
+        'the brazier gives a full lamp, the hook only its half',
+      );
+      if (hz !== 60) continue;
+      assert.equal(hung.s.phase, 'won', `seed ${seed}`);
+      assert.equal(plain.s.phase, 'won', `seed ${seed}`);
+      assert.ok(hung.s.time < plain.s.time - 8, `${hung.s.time} against ${plain.s.time}`);
+      assert.equal(hung.s.lives, 3);
+      assert.equal(hung.s.medal.id, 'silver', 'the hook keeps a silver pace after the fall');
+      assert.equal(plain.s.medal.id, 'bronze');
+    }
 });
 test('lantern identity: half the oil is a real price this far above the last brazier', () => {
   for (const seed of SEEDS) {

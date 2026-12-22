@@ -126,7 +126,8 @@ const EPS = 1e-8,
   MIN_X = 32,
   MAX_X = 434,
   RAIL_REACH = 16,
-  CLIMB_SPEED = 48;
+  CLIMB_SPEED = 48,
+  FALL_DEPTH = 180;
 export function createClimbState(random = null) {
   const { ledges, rails, embers } = createLayout(random);
   return {
@@ -544,7 +545,7 @@ function tick(s, h, command) {
     if (wall) events.push({ type: 'wall', ...wall });
     const exit = exitTime(s, remaining);
     if (exit !== null) events.push({ type: 'exit', time: exit });
-    const fall = s.ledges[anchorOf(s)].y + 180;
+    const fall = s.ledges[s.checkpoint].y + FALL_DEPTH;
     for (const t of roots(p.y, p.vy, p.ay, fall, remaining))
       if (p.vy + p.ay * t > 0) events.push({ type: 'fall', time: t });
     const fuel = s.light / lightRate(s);
@@ -715,6 +716,7 @@ export function createGame(env) {
         hangBlock: block,
         hook: s.hung ? 'hung' : s.hookReady ? 'ready' : 'spent',
         anchor: anchorOf(s),
+        fallLine: s.ledges[s.checkpoint].y + FALL_DEPTH,
         status: {
           en: `Summit ${s.level}/3 · Grip ${Math.ceil(s.stamina)} · Lamp ${Math.ceil(s.light)} · ${s.player.grip !== null ? 'GRIPPING' : rest ? 'RESTING' : 'CLIMBING'} · ${hook.en} · ${hint.en}`,
           zh: `峰塔${s.level}/3 · 体力${Math.ceil(s.stamina)} · 灯油${Math.ceil(s.light)} · ${s.player.grip !== null ? '抓握中' : rest ? '休息中' : '攀登中'} · ${hook.zh} · ${hint.zh}`,
