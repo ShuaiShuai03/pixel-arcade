@@ -19,6 +19,15 @@ import {
 } from './bubble-pop-rules.js';
 import { capturePlan, nextEvent, trace } from './bubble-pop-aim.js';
 import { saveUnlocked } from './bubble-pop-menu.js';
+import {
+  BLOW_KEY,
+  bankAir,
+  blowAdvance,
+  onTank,
+  playCues,
+  releaseTank,
+  tankTime,
+} from './bubble-pop-tank.js';
 const LOSS_TEXT = {
   line: [
     'The pusher rack crossed the safety line. Clear matching groups sooner.',
@@ -103,6 +112,7 @@ function finishCapture(s, env) {
   const c = s.capture,
     removed = resolveBubble(s, c.row, c.col, c.color, env);
   s.capture = null;
+  bankAir(s);
   if (removed) s.misses = Math.max(0, s.misses - (removed >= 6 ? 2 : 1));
   else if (++s.misses >= s.maxMisses) {
     s.misses = 0;
@@ -170,6 +180,7 @@ function advance(s, dt, input) {
     p.vz += 600 * dt;
   }
   s.popped = s.popped.filter((p) => p.life > 0).slice(-180);
+  tankTime(s, dt);
 }
 function smooth(t) {
   return 3 * t * t - 2 * t * t * t;
@@ -195,6 +206,7 @@ function ceilingAdvance(s, dt, input, env) {
     }
   }
   const time = Math.max(0, endTime - m.time);
+  if (m.time === 0) env.sound('creak');
   advance(s, time, input);
   m.time = endTime;
   s.ceiling = m.from + (m.to - m.from) * smooth(m.time / m.duration);
@@ -215,8 +227,10 @@ function ceilingAdvance(s, dt, input, env) {
 function tick(s, dt, input, env) {
   progress(s, env);
   if (s.phase !== 'playing') return;
-  const busy = isBusy(s),
-    pointer = readPointer(input);
+  const pointer = readPointer(input),
+    tankTapped = pointer.clicked && onTank(pointer);
+  if (input.pressed(BLOW_KEY) || tankTapped) releaseTank(s, env);
+  const busy = isBusy(s);
   const axis = Number(input.held('ArrowRight', 'KeyD')) - Number(input.held('ArrowLeft', 'KeyA'));
   if (axis) {
     s.aimTarget = null;
@@ -226,8 +240,12 @@ function tick(s, dt, input, env) {
   const swapTapped =
     pointer.clicked && Math.hypot(pointer.x - NEXT_AT.x, pointer.y - NEXT_AT.y) < 22;
   if (swapTapped) s.swapPress = true;
-  const aimable = !s.swapPress;
-  if (!pointer.down) s.swapPress = false;
+  if (tankTapped) s.tankPress = true;
+  const aimable = !s.swapPress && !s.tankPress;
+  if (!pointer.down) {
+    s.swapPress = false;
+    s.tankPress = false;
+  }
   if (pointer.down && pointer.y < 292 && aimable) s.aimTarget = aimAt(pointer);
   if (pointer.clicked && pointer.y < 292 && aimable && !busy) {
     s.aimTarget = aimAt(pointer);
@@ -259,6 +277,12 @@ function tick(s, dt, input, env) {
           next = s.level + 1;
         Object.assign(s, createBubbleState(env, next), saved);
       }
+      continue;
+    }
+    if (s.blow) {
+      const time = blowAdvance(s, remaining);
+      advance(s, time, input);
+      remaining -= time;
       continue;
     }
     if (s.pressureWarning > 0) {
@@ -326,6 +350,7 @@ function tick(s, dt, input, env) {
     advance(s, remaining, input);
     remaining = 0;
   }
+  playCues(s, dt, env);
   progress(s, env);
 }
 export function stepBubble(s, dt, input, env) {

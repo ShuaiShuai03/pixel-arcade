@@ -88,6 +88,7 @@ export function createBubbleState(env, level = 1) {
     next: 0,
     colorBag: [],
     ceiling: spec.drop * ROW_H,
+    ceilingStart: spec.drop * ROW_H,
     ceilingMotion: null,
     pressureWarning: 0,
     misses: 0,
@@ -102,6 +103,19 @@ export function createBubbleState(env, level = 1) {
     combo: 0,
     message: '',
     messageTime: 0,
+    air: 0,
+    airWasted: 0,
+    blowBacks: 0,
+    holdBacks: 0,
+    blow: null,
+    lastDrop: 0,
+    tankPress: false,
+    tankNote: '',
+    tankNoteTime: 0,
+    tankGain: 0,
+    spray: [],
+    shake: 0,
+    cues: [],
   };
   s.current = nextColor(s, env);
   s.next = nextColor(s, env);
@@ -144,7 +158,8 @@ export function resolveBubble(s, row, col, color, env) {
     s.board[r][c] = -1;
     removed++;
   };
-  let blasted = 0;
+  let blasted = 0,
+    dropped = 0;
   if (cluster.length >= 3) {
     for (const [r, c] of cluster) drain(r, c, 'match');
     // A puffer touched by the match bursts and pops the ring around it; a burst can set off another.
@@ -174,11 +189,14 @@ export function resolveBubble(s, row, col, color, env) {
       for (const [r, c] of neighbors(...queue[at])) anchor(r, c);
     for (let r = 0; r < ROWS; r++)
       for (let c = 0; c < slots(r); c++)
-        if (s.board[r][c] >= 0 && !anchored.has(`${r},${c}`)) drain(r, c, 'detach');
+        if (s.board[r][c] >= 0 && !anchored.has(`${r},${c}`)) {
+          drain(r, c, 'detach');
+          dropped++;
+        }
     // With every symbol gone, idle puffers have nothing left to guard: they swim off as a bonus.
     if (puffersLeft(s) && cellsLeft(s) === puffersLeft(s))
       for (let r = 0; r < ROWS; r++)
-        for (let c = 0; c < slots(r); c++) if (s.board[r][c] === PUFFER) drain(r, c, 'detach');
+        for (let c = 0; c < slots(r); c++) if (s.board[r][c] === PUFFER) drain(r, c, 'swim');
     s.combo = removed;
     s.freed += rescued;
     s.score +=
@@ -186,11 +204,12 @@ export function resolveBubble(s, row, col, color, env) {
       (removed - cluster.length - rescued) * 35 +
       rescued * 150 +
       blasted * 40;
-    env.sound('coin');
+    env.sound(removed >= 9 ? 'popBig' : removed >= 5 ? 'popMid' : 'coin');
   } else {
     s.combo = 0;
     env.sound('move');
   }
+  s.lastDrop = dropped;
   return removed;
 }
 export function deepest(s) {
@@ -210,6 +229,7 @@ export const isBusy = (s) =>
     s.shot ||
     s.capture ||
     s.ceilingMotion ||
+    s.blow ||
     s.transition > 0 ||
     drainBusy(s) ||
     goalMet(s) ||

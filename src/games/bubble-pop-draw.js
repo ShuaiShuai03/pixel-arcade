@@ -1,5 +1,5 @@
 // Rendering: cavern, bubbles with symbol cues, aim guide, HUD and the level select.
-import { drawPixelText as text, background } from '../shared/utils.js';
+import { drawPixelText as text } from '../shared/utils.js';
 import {
   CREATURE,
   PUFFER,
@@ -17,6 +17,19 @@ import {
 import { trace } from './bubble-pop-aim.js';
 import { LEVELS, deepFreeze } from './bubble-pop-levels.js';
 import { menuCell } from './bubble-pop-menu.js';
+import {
+  BRASS,
+  MATERIALS,
+  drawMenuBackdrop,
+  drawRack,
+  drawSpray,
+  drawTank,
+  drawWalls,
+  drawWater,
+  materialOf,
+  plaque,
+} from './bubble-pop-scene.js';
+import { tankNoteText, tankPrompt } from './bubble-pop-tank.js';
 /** Colour-blind cue: every symbol is a distinct shape, as [x, y, w, h] pixels around the centre. */
 export const SYMBOLS = deepFreeze([
   [[-1.5, -0.5, 3, 1]],
@@ -111,6 +124,8 @@ function dotted(ctx, from, to, color = '#759c9c', spacing = 10) {
     dy = to.y - from.y,
     length = Math.hypot(dx, dy);
   for (let d = 5; d < length; d += spacing) {
+    ctx.fillStyle = 'rgba(4,16,22,0.5)';
+    ctx.fillRect(from.x + (dx * d) / length - 2, from.y + (dy * d) / length - 2, 4, 4);
     ctx.fillStyle = color;
     ctx.fillRect(from.x + (dx * d) / length - 1, from.y + (dy * d) / length - 1, 2, 2);
   }
@@ -127,91 +142,74 @@ function guidePath(ctx, segments, color) {
     } else dotted(ctx, p.from, p.to, color, 6);
   }
 }
+function fallingCapsule(ctx, s, p) {
+  const wobble =
+    p.kind === 'detach' && p.z < 8
+      ? Math.round(Math.sin(s.time * 46 + p.x * 0.7) * 2.4 * (1 - p.z / 8))
+      : 0;
+  ctx.fillStyle = '#06181f';
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 12.5, 0, TAU);
+  ctx.fill();
+  const scale = Math.max(1.5, R / (1 + p.z / 22));
+  bubble(ctx, p.x + wobble, p.y, p.color, scale);
+  ctx.strokeStyle = 'rgba(200,240,235,0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 13, 0, TAU);
+  ctx.stroke();
+  const age = Math.max(0, 0.75 - p.life);
+  if (p.kind === 'blast') {
+    const spread = 14 + age * 40;
+    ctx.fillStyle = '#f0c56a';
+    for (let n = 0; n < 8; n++)
+      ctx.fillRect(
+        p.x + Math.cos((n * TAU) / 8) * spread - 1,
+        p.y + Math.sin((n * TAU) / 8) * spread - 1,
+        3,
+        3,
+      );
+  } else if (p.kind === 'match' && age < 0.3) {
+    const spread = 9 + age * 34;
+    ctx.fillStyle = '#eafffb';
+    for (let n = 0; n < 6; n++)
+      ctx.fillRect(
+        Math.round(p.x + Math.cos((n * TAU) / 6 + 0.5) * spread) - 1,
+        Math.round(p.y + Math.sin((n * TAU) / 6 + 0.5) * spread) - 1,
+        2,
+        2,
+      );
+  } else if (p.kind === 'detach' && p.z >= 8 && age < 0.5) {
+    ctx.fillStyle = 'rgba(214,245,240,0.6)';
+    ctx.fillRect(Math.round(p.x - 5), Math.round(p.y - 15 - age * 26), 2, 2);
+    ctx.fillRect(Math.round(p.x + 4), Math.round(p.y - 12 - age * 34), 2, 2);
+  }
+}
 function drawCavern(ctx, s, env) {
-  const materials = [
-    { back: '#192d39', rock: '#31424a', edge: '#738d89', floor: '#254650', light: '#9fc7b8' },
-    { back: '#1a2631', rock: '#303747', edge: '#6f8293', floor: '#263e50', light: '#aac0d0' },
-    { back: '#203234', rock: '#364d44', edge: '#8b9874', floor: '#2b4947', light: '#c0cd9b' },
-  ][(s.level - 1) % 3];
-  background(ctx, materials.back);
-  for (let side = 0; side < 2; side++)
-    for (let row = 0; row < 8; row++) {
-      const x = side ? 398 + (row % 3) * 5 : 7 + (row % 3) * 4,
-        y = 31 + row * 34;
-      ctx.fillStyle = materials.rock;
-      ctx.fillRect(x, y, 70 - (row % 2) * 9, 26);
-      ctx.fillRect(x + 7, y - 4, 45, 34);
-      ctx.fillStyle = materials.edge;
-      ctx.fillRect(x + 10, y + 1, 23, 2);
-      if ((s.level - 1) % 3 === 0) {
-        ctx.fillStyle = '#56777a';
-        ctx.fillRect(x + 45, y + 9, 4, 5);
-      }
-      if ((s.level - 1) % 3 === 1) {
-        ctx.fillStyle = '#465267';
-        ctx.fillRect(x + 4, y + 18, 36, 3);
-      }
-      if ((s.level - 1) % 3 === 2) {
-        ctx.fillStyle = '#638572';
-        ctx.fillRect(x + 38, y + 3, 3, 22);
-        ctx.fillRect(x + 29, y + 12, 12, 3);
-      }
-    }
-  ctx.fillStyle = '#102834';
-  ctx.fillRect(92, 28, 296, 288);
-  ctx.fillStyle = materials.floor;
-  ctx.fillRect(96, 36, 288, 278);
-  ctx.fillStyle = '#1d3743';
-  ctx.fillRect(96, 270, 288, 44);
-  for (let r = 0; r < ROWS; r++)
-    for (let c = 0; c < slots(r); c++) {
-      const p = point(r, c, s.ceiling);
-      if (p.y > 264 || p.y < 36 + s.ceiling) continue;
-      ctx.fillStyle = '#42636a';
-      ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
-    }
-  for (const [x, flip] of [
-    [92, 1],
-    [384, -1],
-  ]) {
-    ctx.fillStyle = materials.edge;
-    ctx.fillRect(x, 28, 4, 288);
-    ctx.fillStyle = '#bdd0b4';
-    ctx.fillRect(x + (flip > 0 ? 2 : 0), 28, 1, 288);
-    ctx.fillStyle = '#1b3541';
-    for (let y = 37; y < 314; y += 12) ctx.fillRect(x, y, 2, 5);
+  const materials = MATERIALS[materialOf(s.level)],
+    shaking = s.phase === 'playing' && s.shake > 0;
+  if (shaking) {
+    ctx.save();
+    ctx.translate(Math.round(Math.sin(s.time * 91) * 2), Math.round(Math.cos(s.time * 77) * 2));
   }
-  const roof = 36 + s.ceiling;
-  ctx.fillStyle = '#354d58';
-  ctx.fillRect(96, 28, 288, roof - 28);
-  ctx.fillStyle = materials.light;
-  ctx.fillRect(96, roof - 3, 288, 3);
-  ctx.fillStyle = '#48636a';
-  for (let x = 104; x < 380; x += 12) ctx.fillRect(x, roof - 6, 5, 3);
-  for (const x of [84, 389]) {
-    ctx.fillStyle = '#496c73';
-    ctx.fillRect(x, 168, 7, 50);
-    ctx.fillStyle = '#8cb2ac';
-    for (let k = 0; k < 4; k++)
-      ctx.fillRect(x + 1, 172 + k * 12 + (Math.floor(s.time * 8) % 3), 5, 2);
-  }
-  ctx.fillStyle = '#ad8b74';
-  for (let x = 98; x < 383; x += 10) ctx.fillRect(x, 269, 5, 2);
+  drawWalls(ctx, s);
+  drawWater(ctx, s);
+  drawRack(ctx, s);
   for (const o of s.obstacles) {
     const p = point(o.row, o.col, s.ceiling);
-    ctx.fillStyle = '#1d303e';
+    ctx.fillStyle = '#1b1612';
     ctx.beginPath();
     ctx.arc(p.x, p.y, R, 0, TAU);
     ctx.fill();
-    ctx.strokeStyle = '#a1b2b6';
+    ctx.strokeStyle = '#c9a35e';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(p.x, p.y, R - 1, 0, TAU);
     ctx.stroke();
-    ctx.fillStyle = '#7f929d';
+    ctx.fillStyle = '#8a6a3a';
     ctx.fillRect(p.x - 6, p.y - 2, 12, 4);
     ctx.fillRect(p.x - 2, p.y - 6, 4, 12);
-    ctx.fillStyle = '#d5ded0';
+    ctx.fillStyle = '#f2e2b0';
     ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
   }
   for (let r = 0; r < ROWS; r++)
@@ -220,49 +218,27 @@ function drawCavern(ctx, s, env) {
         const p = point(r, c, s.ceiling);
         bubble(ctx, p.x, p.y, s.board[r][c]);
       }
-  for (const p of s.popped) {
-    ctx.fillStyle = '#132c39';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 12.5, 0, TAU);
-    ctx.fill();
-    const scale = Math.max(1.5, R / (1 + p.z / 22));
-    bubble(ctx, p.x, p.y, p.color, scale);
-    ctx.strokeStyle = '#8baba6';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 13, 0, TAU);
-    ctx.stroke();
-    if (p.kind === 'blast') {
-      const spread = 14 + Math.max(0, 0.75 - p.life) * 40;
-      ctx.fillStyle = '#f0c56a';
-      for (let n = 0; n < 8; n++)
-        ctx.fillRect(
-          p.x + Math.cos((n * TAU) / 8) * spread - 1,
-          p.y + Math.sin((n * TAU) / 8) * spread - 1,
-          3,
-          3,
-        );
-    }
-  }
+  for (const p of s.popped) fallingCapsule(ctx, s, p);
+  drawSpray(ctx, s);
   const busy = isBusy(s);
   if (!busy) {
     const preview = trace(s, s.angle);
     for (const segment of preview.segments)
       dotted(ctx, segment.from, segment.to, preview.plan ? '#8eb8aa' : '#ba8c80');
     if (preview.plan) {
-      guidePath(ctx, preview.plan.segments, '#9cc9bb');
+      guidePath(ctx, preview.plan.segments, '#b9e6d6');
       const p = preview.plan.target;
-      ctx.strokeStyle = '#c5e7bc';
+      ctx.strokeStyle = '#e4ffd6';
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.arc(p.x, p.y, R, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#c5e7bc';
+      ctx.fillStyle = '#e4ffd6';
       ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
     } else if (preview.contact) {
-      ctx.strokeStyle = '#dfaf8c';
+      ctx.strokeStyle = '#ffb48c';
       ctx.beginPath();
       ctx.moveTo(preview.contact.x - 4, preview.contact.y - 4);
       ctx.lineTo(preview.contact.x + 4, preview.contact.y + 4);
@@ -272,48 +248,59 @@ function drawCavern(ctx, s, env) {
     }
   }
   if (s.capture) {
-    guidePath(ctx, s.capture.segments, '#d1e2ae');
+    guidePath(ctx, s.capture.segments, '#f0f2b4');
     const p = s.capture.target;
-    ctx.strokeStyle = '#bedbaa';
+    ctx.strokeStyle = '#e6f0b0';
     ctx.strokeRect(p.x - 14, p.y - 14, 28, 28);
     bubble(ctx, s.capture.x, s.capture.y, s.capture.color);
   }
   if (s.shot) bubble(ctx, s.shot.x, s.shot.y, s.shot.color);
+  ctx.fillStyle = 'rgba(8,13,18,0.6)';
+  ctx.fillRect(98, 276, 284, 14);
   // The launch cup is open above the air-table plane; its aim vane is a projected sight.
-  ctx.fillStyle = '#67858a';
+  ctx.fillStyle = BRASS.dark;
   ctx.fillRect(220, 311, 40, 5);
   ctx.fillRect(227, 308, 6, 6);
   ctx.fillRect(247, 308, 6, 6);
-  ctx.fillStyle = '#afc9b5';
+  ctx.fillStyle = BRASS.mid;
   ctx.fillRect(227, 311, 26, 2);
   const aim = { x: 240 + Math.cos(s.angle) * 21, y: SHOT_Y + Math.sin(s.angle) * 21 };
-  ctx.fillStyle = '#c2d9ba';
+  ctx.fillStyle = '#fff3c4';
   ctx.fillRect(aim.x - 2, aim.y - 2, 4, 4);
-  ctx.fillStyle = '#789e9c';
+  ctx.fillStyle = BRASS.lite;
   ctx.fillRect(238, 312, 4, 3);
   if (!s.shot && !s.capture) bubble(ctx, 240, SHOT_Y, s.current);
-  text(ctx, env.t('CURRENT', '当前'), 44, 229, '#d4d8bc', 10, 'center');
+  plaque(ctx, 8, 58, 74, 80);
+  drawTank(ctx, s, env);
+  plaque(ctx, 14, 224, 60, 50);
+  plaque(ctx, 404, 224, 62, 66);
+  text(ctx, env.t('CURRENT', '当前'), 44, 229, '#e6d7ab', 10, 'center');
   bubble(ctx, 44, 256, s.current, 9);
-  text(ctx, env.t('NEXT', '下个'), 435, 229, '#d4d8bc', 10, 'center');
+  text(ctx, env.t('NEXT', '下个'), 435, 229, '#e6d7ab', 10, 'center');
   bubble(ctx, 435, 256, s.next, 9);
-  text(ctx, env.t('SWAP X', 'X 交换'), 435, 276, '#abbfb7', 10, 'center');
-  text(ctx, env.t('PRESSURE', '推板压力'), 44, 64, '#cfbea0', 10, 'center');
+  text(ctx, env.t('SWAP X', 'X 交换'), 435, 276, '#bfe0da', 10, 'center');
+  text(ctx, env.t('PRESSURE', '推板压力'), 44, 64, '#f0c9a0', 10, 'center');
   for (let n = 0; n < s.maxMisses; n++) {
-    ctx.fillStyle = n < s.misses ? '#d69d7b' : '#40565d';
+    ctx.fillStyle = n < s.misses ? '#ff9a5c' : '#40545a';
     ctx.fillRect(17 + n * 11, 84, 8, 7);
   }
-  text(ctx, String(s.maxMisses - s.misses), 44, 104, '#e3c992', 16, 'center');
-  text(ctx, env.t('MISSES LEFT', '还可失误'), 44, 125, '#9fb8b2', 9, 'center');
+  text(ctx, String(s.maxMisses - s.misses), 44, 104, '#ffe08a', 16, 'center');
+  text(ctx, env.t('MISSES LEFT', '还可失误'), 44, 125, '#bfe0da', 9, 'center');
+  if (s.obstacles.length || s.goal === 'free')
+    plaque(ctx, 398, 64, 76, s.goal === 'free' ? 92 : 40);
   if (s.obstacles.length) {
-    text(ctx, env.t('BOLTS', '固定栓'), 435, 72, '#b8c9c0', 10, 'center');
-    text(ctx, env.t('DO NOT MATCH', '不可消除'), 435, 88, '#91a7a8', 9, 'center');
+    text(ctx, env.t('BOLTS', '固定栓'), 435, 72, '#e6d7ab', 10, 'center');
+    text(ctx, env.t('DO NOT MATCH', '不可消除'), 435, 88, '#bfe0da', 9, 'center');
   }
   if (s.goal === 'free') {
     bubble(ctx, 435, 124, CREATURE, 9);
-    text(ctx, env.t('FREE ALL', '全部放出'), 435, 140, '#b8c9c0', 10, 'center');
+    text(ctx, env.t('FREE ALL', '全部放出'), 435, 140, '#e6d7ab', 10, 'center');
   }
-  ctx.fillStyle = '#112b37';
+  if (shaking) ctx.restore();
+  ctx.fillStyle = '#0c1216';
   ctx.fillRect(0, 0, 480, 25);
+  ctx.fillStyle = BRASS.dark;
+  ctx.fillRect(0, 24, 480, 1);
   const spec = LEVELS[s.level - 1];
   text(
     ctx,
@@ -323,7 +310,7 @@ function drawCavern(ctx, s, env) {
     ),
     12,
     2,
-    '#d0dfc4',
+    '#f0dfb0',
     11,
   );
   if (s.shotBudget)
@@ -332,7 +319,7 @@ function drawCavern(ctx, s, env) {
       env.t(`CAPSULES ${s.shotsLeft}`, `泡泡 ${s.shotsLeft}`),
       240,
       2,
-      s.shotsLeft <= 3 ? '#f0bd8d' : '#e3c992',
+      s.shotsLeft <= 3 ? '#ff9d6e' : '#ffd98a',
       11,
       'center',
     );
@@ -344,26 +331,45 @@ function drawCavern(ctx, s, env) {
       : env.t(`DRAIN ${left}`, `待排空 ${left}`),
     468,
     2,
-    '#c6d9c8',
+    '#bfe9e2',
     11,
     'right',
   );
-  text(ctx, env.t(spec.tip.en, spec.tip.zh), 12, 15, '#9fb8b2', 9);
-  let state = env.t('AIR TABLE · MATCH THREE', '气垫台 · 三个同色配对');
-  if (s.shot) state = env.t('CAPSULE IN FLIGHT', '泡泡飞行中');
+  text(ctx, env.t(spec.tip.en, spec.tip.zh), 12, 15, '#a9c9c4', 9);
+  const note = tankNoteText(s),
+    prompt = tankPrompt(s);
+  let state = env.t(
+      'MATCH THREE · DROPPED CAPSULES FILL THE TANK',
+      '三个同符号配对 · 掉落的泡泡为气罐充气',
+    ),
+    tint = '#bfe0da';
+  if (s.pressureWarning > 0) {
+    state = prompt ? env.t(prompt.en, prompt.zh) : env.t('PUSHER WARNING', '推板即将移动');
+    tint = '#ffb07a';
+  } else if (note) {
+    state = env.t(note.en, note.zh);
+    tint = '#ffe08a';
+  } else if (s.shot) state = env.t('CAPSULE IN FLIGHT', '泡泡飞行中');
   else if (s.capture) state = env.t('SOCKET GUIDE ACTIVE', '卡槽导引中');
-  else if (s.pressureWarning > 0) state = env.t('PUSHER WARNING', '推板即将移动');
   else if (s.ceilingMotion) state = env.t('PUSHER MOVING', '推板移动中');
+  else if (s.blow) state = env.t('BLOWING THE PUSHER BACK', '正在顶回推板');
   else if (drainBusy(s) || isBusy(s)) state = env.t('DRAINS CLEARING', '排放槽清理中');
   else if (s.queuedFire) state = env.t('AIMING · SHOT QUEUED', '瞄准中 · 已排队发射');
   else if (s.messageTime > 0)
     state = env.t('NO CLEAR SOCKET · ADJUST AIM', '无可达卡槽 · 调整瞄准');
-  text(ctx, state, 240, 278, s.pressureWarning > 0 ? '#f0bd8d' : '#9cbcb7', 10, 'center');
+  else if (prompt) {
+    state = env.t(prompt.en, prompt.zh);
+    tint = '#ffe08a';
+  }
+  text(ctx, state, 240, 278, tint, 10, 'center');
   if (s.transition > 0) {
-    ctx.fillStyle = '#18333be8';
+    ctx.fillStyle = '#0b1218e8';
     ctx.fillRect(107, 174, 266, 39);
-    text(ctx, env.t('TABLE DRAINED', '气垫台已排空'), 240, 180, '#e5d5a9', 14, 'center');
-    text(ctx, env.t('NEXT CAVERN LOADING', '下一座洞穴准备中'), 240, 198, '#b8d2c1', 10, 'center');
+    ctx.fillStyle = BRASS.mid;
+    ctx.fillRect(107, 174, 266, 1);
+    ctx.fillRect(107, 212, 266, 1);
+    text(ctx, env.t('TABLE DRAINED', '气垫台已排空'), 240, 180, '#ffe08a', 14, 'center');
+    text(ctx, env.t('NEXT CAVERN LOADING', '下一座洞穴准备中'), 240, 198, '#bfe9e2', 10, 'center');
   }
   if (s.combo >= 6)
     text(
@@ -371,10 +377,12 @@ function drawCavern(ctx, s, env) {
       env.t(`${s.combo} DRAINED!`, `${s.combo} 个排空！`),
       240,
       256,
-      '#ead19f',
+      '#ffe9a8',
       11,
       'center',
     );
+  ctx.fillStyle = materials.light;
+  ctx.fillRect(0, 25, 480, 1);
 }
 const TIER_COLOR = { teach: '#6fa890', combo: '#c9a35e', master: '#c9705e', puffer: '#b884b4' };
 const TIER_NAME = {
@@ -389,15 +397,14 @@ function cellLabel(n, unlocked, env) {
   return n === LEVELS.length ? env.t('FINAL', '最终') : env.t('NEXT', '下一关');
 }
 function drawMenu(ctx, menu, env) {
-  ctx.fillStyle = '#0f1d2e';
-  ctx.fillRect(0, 0, 480, 320);
-  text(ctx, env.t('CHOOSE A CAVERN', '选择洞穴'), 240, 8, '#d8e8e5', 14, 'center');
+  drawMenuBackdrop(ctx);
+  text(ctx, env.t('CHOOSE A CAVERN', '选择洞穴'), 240, 8, '#f0dfb0', 14, 'center');
   for (let n = 1; n <= LEVELS.length; n++) {
     const q = menuCell(n),
       open = n <= menu.unlocked;
-    ctx.fillStyle = open ? TIER_COLOR[LEVELS[n - 1].tier] : '#25364a';
+    ctx.fillStyle = open ? TIER_COLOR[LEVELS[n - 1].tier] : '#2a3a3c';
     ctx.fillRect(q.x, q.y, q.w, q.h);
-    ctx.fillStyle = open ? '#13263a' : '#1a2838';
+    ctx.fillStyle = open ? '#0c1d22' : '#14232a';
     ctx.fillRect(q.x + 2, q.y + 2, q.w - 4, q.h - 4);
     text(ctx, String(n), q.x + q.w / 2, q.y + 5, open ? '#f2f0dc' : '#58697c', 16, 'center');
     text(
