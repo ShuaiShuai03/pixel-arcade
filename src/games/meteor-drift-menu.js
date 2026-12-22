@@ -1,6 +1,7 @@
 // Sector select: a grid of numbered sectors, locked beyond the saved progress.
 import { clamp, drawPixelText, background } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './meteor-drift-levels.js';
+import { BELT } from './meteor-drift-scene.js';
 
 export const MENU_COLUMNS = 8;
 const CELL = { w: 52, h: 40, gap: 6, x: 15, y: 30 };
@@ -70,17 +71,22 @@ export function wrapText(text, size, maxWidth = TIP_WIDTH) {
   return lines;
 }
 export function drawSelect(ctx, env, menu) {
-  background(ctx, '#0b1727');
+  background(ctx, BELT.void);
+  ctx.fillStyle = '#111d25';
+  ctx.fillRect(0, 24, 480, 190);
+  ctx.fillStyle = BELT.rule;
+  ctx.fillRect(0, 24, 480, 1);
+  ctx.fillRect(0, 213, 480, 1);
   const lang = env.t('en', 'zh');
-  drawPixelText(ctx, env.t('CHOOSE A SECTOR', '选择星区'), 240, 8, '#b4dbd2', 13, 'center');
+  drawPixelText(ctx, env.t('CHOOSE A SECTOR', '选择星区'), 240, 8, BELT.steel, 13, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) {
     const q = menuCell(n),
       locked = n > menu.unlocked,
       chosen = n === menu.cursor;
-    ctx.fillStyle = locked ? '#16222f' : chosen ? '#38667a' : '#203c4d';
+    ctx.fillStyle = locked ? '#141c22' : chosen ? '#3d5c6c' : '#22353f';
     ctx.fillRect(q.x, q.y, q.w, q.h);
     if (chosen) {
-      ctx.strokeStyle = '#ffdc83';
+      ctx.strokeStyle = BELT.amber;
       ctx.lineWidth = 2;
       ctx.strokeRect(q.x + 1, q.y + 1, q.w - 2, q.h - 2);
     }
@@ -89,22 +95,26 @@ export function drawSelect(ctx, env, menu) {
       : n < menu.unlocked
         ? env.t('CLEARED', '已通关')
         : env.t('NEXT', '下一关');
-    const dim = locked ? '#566a7c' : '#f0f6e5';
+    if (!locked) {
+      ctx.fillStyle = n < menu.unlocked ? BELT.rust : BELT.amber;
+      ctx.fillRect(q.x, q.y + q.h - 3, q.w, 3);
+    }
+    const dim = locked ? '#4f6170' : '#eef3f2';
     drawPixelText(ctx, String(n), q.x + q.w / 2, q.y + 6, dim, 15, 'center');
-    drawPixelText(ctx, label, q.x + q.w / 2, q.y + 26, locked ? '#566a7c' : '#9fe8d4', 9, 'center');
+    drawPixelText(ctx, label, q.x + q.w / 2, q.y + 26, locked ? '#4f6170' : '#a7d3df', 9, 'center');
   }
   const sector = LEVELS[menu.cursor - 1],
     top = menuCell(Math.ceil(LEVEL_COUNT / MENU_COLUMNS) * MENU_COLUMNS).y + 46;
-  drawPixelText(ctx, `${menu.cursor}. ${sector.name[lang]}`, 240, top, '#e5d4b0', 13, 'center');
+  drawPixelText(ctx, `${menu.cursor}. ${sector.name[lang]}`, 240, top, '#f0c99a', 13, 'center');
   wrapText(sector.tip[lang], TIP_SIZE).forEach((line, i) =>
-    drawPixelText(ctx, line, 240, top + 18 + i * 13, '#c9d8e6', TIP_SIZE, 'center'),
+    drawPixelText(ctx, line, 240, top + 18 + i * 13, '#cfdde3', TIP_SIZE, 'center'),
   );
   drawPixelText(
     ctx,
     env.t('ARROWS MOVE · SPACE / TAP STARTS', '方向键移动 · 空格 / 点击开始'),
     240,
     304,
-    '#e7dcb6',
+    '#e3c9a0',
     10,
     'center',
   );

@@ -1,5 +1,5 @@
 // Meteor Drift simulation: the pilot, weapons, sector flow and the fixed-step update.
-import { wrap, delta, WIDTH, HEIGHT } from './meteor-drift-math.js';
+import { wrap, delta, torusDistance, WIDTH, HEIGHT } from './meteor-drift-math.js';
 import { LEVEL_COUNT, LEVELS, makeRocks, WELL_SOFTENING } from './meteor-drift-levels.js';
 import {
   rockRadius,
@@ -12,6 +12,18 @@ import {
   resolvePair,
   safestLaunch,
 } from './meteor-drift-physics.js';
+import {
+  MINE_KEY,
+  MINE_EJECT,
+  MINE_ARM,
+  MINE_FUSE,
+  NOTE_SECONDS,
+  mineBlock,
+  mineReach,
+  minePower,
+  cue,
+  stepMine,
+} from './meteor-drift-mine.js';
 
 export const HULL_RADIUS = 15;
 export const MAX_HULL = 3;
@@ -32,6 +44,10 @@ const ROCK_BIRTH = 1.1;
 const HIT_SHIELD = 1.2;
 const LAUNCH_SHIELD = 2;
 const LEVEL_SHIELD = 1.1;
+const THRUM_SECONDS = 0.45;
+const PUFF_SECONDS = 0.04;
+const PUFF_LIFE = 0.4;
+const PUFF_LIMIT = 30;
 
 export function launchShip(ammo, x = WIDTH / 2, y = HEIGHT / 2) {
   return {
@@ -53,6 +69,8 @@ function beginLevel(s, level, random) {
   s.reload = 0;
   s.shots = [];
   s.banner = TIP_SECONDS;
+  s.mine = null;
+  s.mineNote = null;
   s.wells = LEVELS[level - 1].wells.map((w) => ({ ...w }));
   s.rocks = makeRocks(level, random, s.ship).map((r) => ({
     ...r,
@@ -88,6 +106,16 @@ export function createMeteorState(random, level = 1) {
       shotsFired: 0,
       wells: [],
       coreHits: 0,
+      mine: null,
+      mineNote: null,
+      minesDropped: 0,
+      mineBlasts: 0,
+      blast: null,
+      cues: [],
+      thrum: 0,
+      exhaust: [],
+      puff: 0,
+      puffs: 0,
     };
   beginLevel(s, level, random);
   return s;
@@ -126,6 +154,75 @@ export function fire(s, charged) {
   }
   if (s.ammo < 5 && s.reserve > 0 && s.reload <= 0) s.reload = RELOAD_SECONDS;
   return true;
+}
+export function jettison(s) {
+  const blocked = mineBlock(s);
+  if (blocked) {
+    if (s.mineNote?.reason !== blocked) {
+      s.mineNote = { reason: blocked, life: NOTE_SECONDS };
+      cue(s, 'refuse');
+    }
+    return false;
+  }
+  const rounds = s.ammo,
+    mass = rounds * ROUND_MASS,
+    ship = s.ship,
+    dx = -Math.cos(ship.angle),
+    dy = -Math.sin(ship.angle),
+    oldVx = ship.vx,
+    oldVy = ship.vy;
+  s.mine = {
+    x: wrap(ship.x + dx * 18, WIDTH),
+    y: wrap(ship.y + dy * 18, HEIGHT),
+    vx: oldVx + dx * MINE_EJECT,
+    vy: oldVy + dy * MINE_EJECT,
+    rounds,
+    mass,
+    reach: mineReach(rounds),
+    hits: minePower(rounds),
+    arm: MINE_ARM,
+    fuse: MINE_FUSE,
+    tick: 0,
+    pace: 0,
+  };
+  ship.mass -= mass;
+  ship.vx -= (dx * MINE_EJECT * mass) / ship.mass;
+  ship.vy -= (dy * MINE_EJECT * mass) / ship.mass;
+  s.ammo = 0;
+  if (s.reserve > 0) s.reload = RELOAD_SECONDS;
+  s.minesDropped++;
+  s.mineNote = null;
+  cue(s, 'jettison');
+  return true;
+}
+function stepEffects(s, dt) {
+  if (s.mineNote && (s.mineNote.life -= dt) <= 0) s.mineNote = null;
+  if (s.blast && (s.blast.life -= dt) <= 0) s.blast = null;
+  s.thrum = Math.max(0, s.thrum - dt);
+  s.puff = Math.max(0, s.puff - dt);
+  if (s.thrusting && s.thrum <= 0) {
+    cue(s, 'thrum');
+    s.thrum = THRUM_SECONDS;
+  }
+  if (s.thrusting && s.puff <= 0) {
+    const dx = Math.cos(s.ship.angle),
+      dy = Math.sin(s.ship.angle),
+      side = ((s.puffs++ * 3) % 5) - 2;
+    s.exhaust.push({
+      x: wrap(s.ship.x - dx * 14, WIDTH),
+      y: wrap(s.ship.y - dy * 14, HEIGHT),
+      vx: s.ship.vx - dx * 70 - dy * side * 9,
+      vy: s.ship.vy - dy * 70 + dx * side * 9,
+      life: PUFF_LIFE,
+    });
+    s.puff = PUFF_SECONDS;
+  }
+  for (const p of s.exhaust) {
+    p.x = wrap(p.x + p.vx * dt, WIDTH);
+    p.y = wrap(p.y + p.vy * dt, HEIGHT);
+    p.life -= dt;
+  }
+  s.exhaust = s.exhaust.filter((p) => p.life > 0).slice(-PUFF_LIMIT);
 }
 export function stepMeteors(s, dt, input, random) {
   if (s.phase !== 'playing') return;
@@ -186,6 +283,7 @@ export function simulateMeteors(s, dt, input, random) {
     gravityKick(s.wells, s.ship, dt);
     for (const r of s.rocks) if (!r.dead) gravityKick(s.wells, r, dt);
     for (const shot of s.shots) if (shot.life > 0) gravityKick(s.wells, shot, dt);
+    if (s.mine) gravityKick(s.wells, s.mine, dt);
   }
   for (const key of [
     'invulnerable',
@@ -203,6 +301,7 @@ export function simulateMeteors(s, dt, input, random) {
       const rounds = Math.min(MAGAZINE - s.ammo, s.reserve);
       s.ammo += rounds;
       s.reserve -= rounds;
+      cue(s, 'reload');
     }
   }
   const turn =
@@ -246,6 +345,7 @@ export function simulateMeteors(s, dt, input, random) {
     }
   }
   s.turning = Math.abs(alpha) > 0.01 ? Math.sign(alpha) : 0;
+  if (input.pressed(MINE_KEY)) jettison(s);
   const charged = input.pressed('ShiftLeft', 'ShiftRight') && s.pulseCooldown <= 0 && fire(s, true);
   if (
     !charged &&
@@ -309,6 +409,7 @@ export function simulateMeteors(s, dt, input, random) {
   }
   if (remaining > 0) advance(remaining);
   s.shots = s.shots.filter((b) => b.life > 0);
+  const blast = stepMine(s, dt, random);
   for (const r of [...s.rocks]) {
     if (r.dead) continue;
     r.birth = Math.max(0, (r.birth ?? 0) - dt);
@@ -342,6 +443,8 @@ export function simulateMeteors(s, dt, input, random) {
   }
   s.shots = s.shots.filter((b) => b.life > 0);
   const contacts = [];
+  if (blast && torusDistance(s.ship, blast) < blast.reach + HULL_RADIUS)
+    contacts.push({ speed: Infinity, x: s.ship.x, y: s.ship.y });
   for (const w of s.wells ?? []) {
     const contact = coreContact(w, s.ship, HULL_RADIUS, s.ship.mass);
     if (contact) {
@@ -356,6 +459,7 @@ export function simulateMeteors(s, dt, input, random) {
   for (const contact of contacts) {
     if (!contact || contact.speed < 55 || s.invulnerable > 0) continue;
     s.hull--;
+    cue(s, 'hull');
     s.impactFlash = 0.35;
     s.invulnerable = HIT_SHIELD;
     dust(s, { x: contact.x, y: contact.y, vx: s.ship.vx, vy: s.ship.vy, mass: 0, size: 1 });
@@ -381,10 +485,12 @@ export function simulateMeteors(s, dt, input, random) {
     p.life -= dt;
   }
   s.particles = s.particles.filter((p) => p.life > 0).slice(-120);
+  stepEffects(s, dt);
   if (
     s.ammo === 0 &&
     s.reserve === 0 &&
     s.shots.length === 0 &&
+    !s.mine &&
     s.rocks.length &&
     !s.rocks.some((r) => r.fuse !== undefined)
   ) {

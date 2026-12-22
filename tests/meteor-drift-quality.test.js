@@ -718,9 +718,12 @@ test('the status line tracks the sector in both languages', () => {
     s = g.getState();
   assert.equal(
     s.status.en,
-    `Sector 2/${LEVEL_COUNT} · 3 rocks · Hull 3/3 · Ammo ${LEVELS[1].ammo}`,
+    `Sector 2/${LEVEL_COUNT} · 3 rocks · Hull 3/3 · Ammo ${LEVELS[1].ammo} · Mine ×6`,
   );
-  assert.equal(s.status.zh, `星区 2/${LEVEL_COUNT} · 3 块陨石 · 船体 3/3 · 弹药 ${LEVELS[1].ammo}`);
+  assert.equal(
+    s.status.zh,
+    `星区 2/${LEVEL_COUNT} · 3 块陨石 · 船体 3/3 · 弹药 ${LEVELS[1].ammo} · 水雷 ×6`,
+  );
   assert.equal(s.totalLevels, LEVEL_COUNT);
   assert.ok(MAGAZINE < LEVELS[1].ammo);
 });
