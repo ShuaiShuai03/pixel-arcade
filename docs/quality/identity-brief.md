@@ -68,6 +68,8 @@ Give the game the look assigned in your task: its own palette, motion and effect
 - Test every input route to the mechanic, including a canvas tap or click away from the player's piece: a pointer press can also move or aim on the same step and change the outcome a preview promised.
 - Check how the player's own objects (shots, pieces, followers) interact with the mechanic's object on the step it appears: they must not damage, block or consume it by accident.
 - Wherever the game places the player without their choice (respawn, level start, a retry, a teleport), the spot must be safe from anything the mechanic left behind.
+- The mechanic must change decisions on most levels, starting with the first minutes of play. If it depends on a feature only a few levels have, widen the rule (not the level data) until it matters wherever the core loop does, and say in your report on how many levels it offers a real choice.
+- A new checkpoint, anchor or marker must not change what is safe elsewhere: ground, routes and refills that were safe before must stay safe after the mechanic is used.
 - Blind play (idle, mashing, random keys, touring stations) must stay well under the existing win caps with your mechanic in use: measure over many seeds, not only the seeds a test happens to use.
 
 ## Tests
