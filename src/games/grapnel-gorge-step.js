@@ -131,6 +131,24 @@ function resolvePenetration(s) {
 }
 const MAX_STALLED_EVENTS = 24;
 const STALL_SPAN = 1e-6;
+const RATCHET_PITCH = 24;
+const FACING_SPEED = 25;
+const CRACK_WARNING = 0.6;
+function ropeCues(s, env, before) {
+  const rope = s.rope;
+  if (!rope || !before || rope.id !== before.id) return;
+  if (
+    rope.snapAt !== undefined &&
+    rope.snapAt - before.time > CRACK_WARNING &&
+    rope.snapAt - s.routeTime <= CRACK_WARNING
+  )
+    env.sound('crack');
+  else if (
+    rope.rate < 0 &&
+    Math.floor(before.length / RATCHET_PITCH) !== Math.floor(rope.length / RATCHET_PITCH)
+  )
+    env.sound('ratchet');
+}
 export function stepPhysics(s, h, controls, env) {
   if (s.recovering > 0) {
     s.recovering = Math.max(0, s.recovering - h);
@@ -140,6 +158,8 @@ export function stepPhysics(s, h, controls, env) {
   }
   const floor = support(s);
   s.player.ground = !!floor;
+  if (controls.walk) s.facing = controls.walk;
+  else if (!floor && Math.abs(s.player.vx) > FACING_SPEED) s.facing = Math.sign(s.player.vx);
   if (floor) {
     const target = controls.walk * PHYSICS.walkSpeed,
       before = s.player.vx;
@@ -155,6 +175,7 @@ export function stepPhysics(s, h, controls, env) {
     }
   }
   setRate(s, controls.reel * PHYSICS.reelSpeed);
+  const roped = s.rope && { id: s.rope.id, length: s.rope.length, time: s.routeTime };
   let remaining = h,
     stalled = 0;
   while (remaining > 1e-10 && s.phase === 'playing' && !s.betweenRoutes) {
@@ -423,6 +444,7 @@ export function stepPhysics(s, h, controls, env) {
     if (!kind) break;
   }
   s.player.ground = !!support(s);
+  ropeCues(s, env, roped);
   if (s.flash) {
     s.flash.time -= h;
     if (s.flash.time <= 0) s.flash = null;

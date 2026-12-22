@@ -13,6 +13,22 @@ export function support(s) {
     ) || null
   );
 }
+const PITONS_PER_ROUTE = 1;
+function freshPiton() {
+  return {
+    stock: PITONS_PER_ROUTE,
+    id: null,
+    x: 0,
+    y: 0,
+    nx: 0,
+    ny: 0,
+    note: 'ready',
+    cueAt: -1,
+    holding: false,
+    hold: 0,
+    rest: 90,
+  };
+}
 function freshLedger() {
   return { winch: 0, anchor: 0, ground: 0, contactLoss: 0, captureLoss: 0, numerical: 0, spent: 0 };
 }
@@ -38,6 +54,8 @@ export function setRoute(s, level) {
   s.notice = s.route.lesson;
   s.lastEvent = 'route';
   s.walkInput = 0;
+  s.facing = 1;
+  s.piton = freshPiton();
 }
 export function createGrapnelState(level = 1) {
   const s = {
@@ -50,6 +68,7 @@ export function createGrapnelState(level = 1) {
     pending: [],
     collected: [],
     completed: [],
+    pitonsDriven: 0,
   };
   setRoute(s, level);
   return s;
@@ -67,6 +86,7 @@ export function available(s) {
       ...p,
       distance,
       brittle: a.brittle || 0,
+      piton: !!a.piton,
       broken,
       eligible:
         !broken &&
@@ -132,6 +152,10 @@ export function rescue(s, env, reason = 'fall') {
   const pad = s.route.pads.find((p) => p.id === s.checkpoint),
     x = pad.x + pad.w / 2;
   s.player = { x, y: pad.y - R, vx: 0, vy: 0, ground: true };
+  s.facing = 1;
+  s.piton.holding = false;
+  s.piton.hold = 0;
+  s.piton.rest = 90;
   s.charge = PHYSICS.battery;
   s.recovering = 0.35;
   s.ledger = freshLedger();
@@ -142,7 +166,7 @@ export function rescue(s, env, reason = 'fall') {
     'Rescued to the last cairn. One life spent; winch recharged.',
     '已返回上一石台，消耗一条生命，绞盘已充电。',
   );
-  env.sound('hit');
+  env.sound(reason === 'fall' ? 'splash' : 'hit');
 }
 /** Seconds a snapped brittle anchor takes to re-form. */
 export const REFORM_TIME = 2.5;
@@ -191,6 +215,11 @@ export function cutRope(s, env, hit) {
 const HOOK_STILL_SPEED = 30;
 // Below the lowest cairn top plus this margin the canyon wall is too far from any anchor to hook.
 const HOOK_LOW_MARGIN = 12;
+export function tooLow(s) {
+  return (
+    !s.player.ground && s.player.y > Math.max(...s.route.pads.map((p) => p.y)) - R + HOOK_LOW_MARGIN
+  );
+}
 export function hook(s, env) {
   if (s.rope) {
     s.rope = null;
@@ -212,10 +241,7 @@ export function hook(s, env) {
     env.sound('hit');
     return;
   }
-  if (
-    !s.player.ground &&
-    s.player.y > Math.max(...s.route.pads.map((p) => p.y)) - R + HOOK_LOW_MARGIN
-  ) {
+  if (tooLow(s)) {
     notify(
       s,
       'Too low to hook: you fell below the cairns. Press Z to be rescued.',
@@ -249,11 +275,18 @@ export function hook(s, env) {
   const brittle = s.route.anchors[a.id].brittle;
   if (brittle) s.rope.snapAt = s.routeTime + brittle;
   s.lastEvent = 'hook';
-  notify(
-    s,
-    'Hook secured. Up reels; Down pays out; Space releases.',
-    '钩索已固定。上键收绳，下键放绳，空格松开。',
-  );
+  if (s.route.anchors[a.id].piton)
+    notify(
+      s,
+      'Hooked to your piton: it will not crumble. Up reels; Down pays out; Space releases.',
+      '已钩住你的岩钉，它不会崩落。上键收绳，下键放绳，空格松开。',
+    );
+  else
+    notify(
+      s,
+      'Hook secured. Up reels; Down pays out; Space releases.',
+      '钩索已固定。上键收绳，下键放绳，空格松开。',
+    );
   env.sound('shoot');
 }
 export function setRate(s, rate) {

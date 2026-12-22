@@ -13,6 +13,7 @@ import {
 import { stepPhysics, landingPreview } from './grapnel-gorge-step.js';
 import { draw } from './grapnel-gorge-draw.js';
 import { MENU_COLUMNS, menuTarget, drawSelect } from './grapnel-gorge-menu.js';
+import { pitonAim, pitonInput, firePiton } from './grapnel-gorge-piton.js';
 
 export {
   PHYSICS,
@@ -35,8 +36,8 @@ export const meta = {
   players: '1',
   touch: true,
   description: {
-    en: 'Cross thirty canyon routes and land at each flag. Walk on stone; flight keeps its momentum. Space hooks the marked clear anchor 58–238 pixels away, or releases. Up powers the winch inward; Down pays rope out. Rest motionless on a cairn to recharge. X selects an anchor. Rock blocks hooks and cuts a touching rope. Cracked anchors crumble a few seconds after you hook them. Z returns to the last cairn for one life. Enter travels after a clear. Relics are optional. Landing dots end in a check for safe stone or a cross for rock/water. Tap an anchor to aim. Pick up from your last route.',
-    zh: '穿越三十条峡谷路线，在每个旗台着陆。石台上步行，腾空后保持惯性。空格连接58至238像素内高亮且无遮挡的锚点，或松开绳索。上键驱动绞盘收绳，下键放绳；在石台静止休息补充电量。X选择锚点。岩石阻挡钩索，也会切断接触它的绳索。裂纹锚点被钩住几秒后会崩落。Z消耗一条生命返回上一石台，通关后回车前进。遗物可选，松绳落点的对勾表示安全石台，叉号表示岩石或水面。点按锚点即可瞄准，并可从上次路线继续。',
+    en: 'Cross thirty canyon routes and land at each flag. Walk on stone; flight keeps its momentum. Space hooks the marked clear anchor 58–238 pixels away, or releases. Up powers the winch inward; Down pays rope out. Rest motionless on a cairn to recharge. X selects an anchor. Rock blocks hooks and cuts a touching rope. Cracked anchors crumble a few seconds after you hook them. C drives your one piton per route into the rock at the steel mark (hold C to slide the mark ahead, release to drive): an anchor of your own that never crumbles. Z returns to the last cairn for one life. Enter travels after a clear. Relics are optional. Landing dots end in a check for safe stone or a cross for rock/water. Tap an anchor to aim. Pick up from your last route.',
+    zh: '穿越三十条峡谷路线，在每个旗台着陆。石台上步行，腾空后保持惯性。空格连接58至238像素内高亮且无遮挡的锚点，或松开绳索。上键驱动绞盘收绳，下键放绳；在石台静止休息补充电量。X选择锚点。岩石阻挡钩索，也会切断接触它的绳索。裂纹锚点被钩住几秒后会崩落。按C把每条路线唯一的岩钉打进钢色标记处的岩壁（长按C让标记向前滑动，松开打入），成为你自己的、不会崩落的锚点。Z消耗一条生命返回上一石台，通关后回车前进。遗物可选，松绳落点的对勾表示安全石台，叉号表示岩石或水面。点按锚点即可瞄准，并可从上次路线继续。',
   },
   keys: [
     {
@@ -46,6 +47,10 @@ export const meta = {
     { label: { en: 'Hook / release', zh: '连接 / 松开' }, keys: 'Space' },
     { label: { en: 'Reel in / pay out', zh: '收绳 / 放绳' }, keys: 'W S / ↑ ↓' },
     { label: { en: 'Select available anchor', zh: '选择可用锚点' }, keys: 'X / tap anchor' },
+    {
+      label: { en: 'Piton: one per route', zh: '岩钉：每条路线一枚' },
+      keys: { en: 'C (hold to aim, release to drive)', zh: 'C（长按瞄准，松开打入）' },
+    },
     { label: { en: 'Rescue: one life', zh: '救援：消耗一条生命' }, keys: 'Z' },
     { label: { en: 'Travel after landing at flag', zh: '旗台着陆后前进' }, keys: 'Enter / tap' },
     {
@@ -57,12 +62,45 @@ export const meta = {
     { code: 'ArrowLeft', side: 'left', label: { en: 'Walk left', zh: '向左步行' } },
     { code: 'ArrowRight', side: 'left', label: { en: 'Walk right', zh: '向右步行' } },
     { code: 'KeyX', side: 'left', label: { en: 'Target', zh: '选锚点' } },
+    { code: 'KeyC', side: 'left', label: { en: 'Piton', zh: '岩钉' } },
     { code: 'Space', side: 'right', label: { en: 'Hook / release', zh: '连接 / 松开' } },
     { code: 'ArrowUp', side: 'right', label: { en: 'Reel in', zh: '收绳' } },
     { code: 'ArrowDown', side: 'right', label: { en: 'Pay out', zh: '放绳' } },
     { code: 'KeyZ', side: 'right', label: { en: 'Rescue −1 life', zh: '救援 −1生命' } },
     { code: 'Enter', side: 'right', label: { en: 'Next route', zh: '下一路线' } },
   ],
+  signature: {
+    name: { en: 'Piton', zh: '岩钉' },
+    description: {
+      en: 'C drives your one piton at the steel mark; hold C to slide the mark ahead. A sound anchor of your own: one per route, nothing returns it.',
+      zh: '按C把唯一的岩钉打在钢色标记处，长按C可让标记向前滑动。这是你自己的牢固锚点：每条路线只有一枚，打出后不会归还。',
+    },
+  },
+  audio: {
+    wave: 'sawtooth',
+    pitch: 1.4,
+    cues: {
+      shoot: [
+        [640, 250, 0.08, 'sawtooth'],
+        [190, 340, 0.12, 'triangle', 0.05],
+      ],
+      piton: [
+        [920, 700, 0.04, 'square'],
+        [980, 740, 0.04, 'square', 0.12],
+        [1960, 1740, 0.3, 'sine', 0.22],
+      ],
+      dull: [[150, 96, 0.06, 'triangle']],
+      crack: [
+        [260, 170, 0.05, 'sawtooth'],
+        [210, 120, 0.08, 'sawtooth', 0.08],
+      ],
+      splash: [
+        [720, 190, 0.12, 'triangle'],
+        [280, 90, 0.22, 'sine', 0.08],
+      ],
+      ratchet: [[1250, 940, 0.025, 'square']],
+    },
+  },
 };
 
 const MAX_PENDING = 8;
@@ -99,6 +137,7 @@ function queueActions(s, input) {
   if (input.pressed('Space')) actions.push({ type: 'hook' });
   if (input.pressed('KeyZ') && !s.recovering) actions.push({ type: 'rescue' });
   for (const action of actions) if (s.pending.length < MAX_PENDING) s.pending.push(action);
+  pitonInput(s, input);
 }
 function runAction(s, action, env) {
   if (action.type === 'rescue') return rescue(s, env, 'rescue');
@@ -128,9 +167,13 @@ export function updateGrapnelState(s, dt, input, env) {
   s.accumulator += dt;
   while (s.accumulator + 1e-12 >= PHYSICS.step && s.phase === 'playing' && !s.betweenRoutes) {
     s.accumulator = Math.max(0, s.accumulator - PHYSICS.step);
+    if (s.pending[0]?.type === 'piton' && !s.recovering) {
+      firePiton(s, env, s.pending.shift());
+    }
     if (s.pending.length && !s.recovering) runAction(s, s.pending.shift(), env);
     if (s.phase !== 'playing') return;
     stepPhysics(s, PHYSICS.step, controls, env);
+    if (s.piton.holding && !s.recovering) s.piton.hold += PHYSICS.step;
   }
   if (s.betweenRoutes) {
     s.accumulator = 0;
@@ -186,10 +229,15 @@ export function createGame(env) {
         en: `Choose a route · ${menu.cursor}/${LEVEL_COUNT}`,
         zh: `选择路线 · ${menu.cursor}/${LEVEL_COUNT}`,
       };
-    const winch = Math.ceil((s.charge / PHYSICS.battery) * 100);
+    const winch = Math.ceil((s.charge / PHYSICS.battery) * 100),
+      piton = s.piton.holding
+        ? { en: 'piton aiming', zh: '岩钉瞄准中' }
+        : s.piton.stock > 0
+          ? { en: 'piton ready (C)', zh: '岩钉待用（C）' }
+          : { en: 'piton driven', zh: '岩钉已打入' };
     return {
-      en: `${s.route.name.en} ${s.level}/${LEVEL_COUNT} · ${s.lives} ${s.lives === 1 ? 'life' : 'lives'} · ${winch}% winch · ${s.notice.en}`,
-      zh: `${s.route.name.zh} ${s.level}/${LEVEL_COUNT} · ${s.lives}生命 · 绞盘${winch}% · ${s.notice.zh}`,
+      en: `${s.route.name.en} ${s.level}/${LEVEL_COUNT} · ${s.lives} ${s.lives === 1 ? 'life' : 'lives'} · ${winch}% winch · ${piton.en} · ${s.notice.en}`,
+      zh: `${s.route.name.zh} ${s.level}/${LEVEL_COUNT} · ${s.lives}生命 · 绞盘${winch}% · ${piton.zh} · ${s.notice.zh}`,
     };
   }
   return {
@@ -204,6 +252,7 @@ export function createGame(env) {
       state.platforms = structuredClone(s.route.pads);
       state.relics = s.route.relics.map((r) => ({ ...r, taken: s.collected.includes(r.id) }));
       state.landing = landingPreview(s);
+      state.pitonAim = pitonAim(s);
       state.energyBalance =
         mechanicalEnergy(s.player) -
         s.energyBaseline -

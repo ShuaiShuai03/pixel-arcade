@@ -1,6 +1,7 @@
 // Route select: layout, keyboard/touch input and drawing, plus text wrapping shared with the HUD.
-import { clamp, background, drawPixelText as text } from '../shared/utils.js';
+import { clamp, drawPixelText as text } from '../shared/utils.js';
 import { LEVELS, LEVEL_COUNT } from './grapnel-gorge-levels.js';
+import { themeOf, drawBackdrop } from './grapnel-gorge-scene.js';
 
 export const MENU_COLUMNS = 6;
 const CELL = { w: 70, h: 36, gap: 6, x: 15, y: 28 };
@@ -69,17 +70,24 @@ export function menuTarget(input, cursor, unlocked) {
   return { cursor: next, moved: next !== cursor, denied, start };
 }
 export function drawSelect(ctx, env, menu) {
-  background(ctx, '#27384a');
-  const lang = env.t('en', 'zh');
-  text(ctx, env.t('CHOOSE A ROUTE', '选择路线'), 240, 8, '#f0d49b', 13, 'center');
+  const lang = env.t('en', 'zh'),
+    route = LEVELS[menu.cursor - 1];
+  drawBackdrop(ctx, themeOf(route), 0);
+  ctx.fillStyle = '#1c0b14b0';
+  ctx.fillRect(0, 0, 480, 320);
+  text(ctx, env.t('CHOOSE A ROUTE', '选择路线'), 240, 8, '#ffd89a', 13, 'center');
   for (let n = 1; n <= LEVEL_COUNT; n++) {
     const q = menuCell(n),
       locked = n > menu.unlocked,
       chosen = n === menu.cursor;
-    ctx.fillStyle = locked ? '#1a2832' : chosen ? '#3d6f8c' : '#2c4a5c';
+    ctx.fillStyle = locked ? '#1a0b12' : chosen ? '#b24a2a' : '#5a2430';
     ctx.fillRect(q.x, q.y, q.w, q.h);
+    if (!locked) {
+      ctx.fillStyle = chosen ? '#ffb86a' : '#8a3a3a';
+      ctx.fillRect(q.x, q.y, q.w, 2);
+    }
     if (chosen) {
-      ctx.strokeStyle = '#ffdc83';
+      ctx.strokeStyle = '#ffe9a8';
       ctx.lineWidth = 2;
       ctx.strokeRect(q.x + 1, q.y + 1, q.w - 2, q.h - 2);
     }
@@ -88,23 +96,22 @@ export function drawSelect(ctx, env, menu) {
       : n < menu.unlocked
         ? env.t('CLEARED', '已通关')
         : env.t('NEXT', '下一关');
-    const tone = locked ? '#5d6f86' : '#f0f6e5';
+    const tone = locked ? '#7a5a62' : '#fff6e0';
     text(ctx, String(n), q.x + q.w / 2, q.y + 4, tone, 14, 'center');
-    text(ctx, label, q.x + q.w / 2, q.y + 23, locked ? '#5d6f86' : '#9fe8ea', 9, 'center');
+    text(ctx, label, q.x + q.w / 2, q.y + 23, locked ? '#7a5a62' : '#ffcf8a', 9, 'center');
   }
-  const route = LEVELS[menu.cursor - 1],
-    rows = Math.ceil(LEVEL_COUNT / MENU_COLUMNS),
+  const rows = Math.ceil(LEVEL_COUNT / MENU_COLUMNS),
     top = menuCell(rows * MENU_COLUMNS).y + CELL.h + 12;
-  text(ctx, `${menu.cursor}. ${route.name[lang]}`, 240, top, '#aee1e5', 13, 'center');
+  text(ctx, `${menu.cursor}. ${route.name[lang]}`, 240, top, '#ffd89a', 13, 'center');
   wrapText(route.lesson[lang], TIP_SIZE).forEach((line, i) =>
-    text(ctx, line, 240, top + 18 + i * 13, '#c9d8e6', TIP_SIZE, 'center'),
+    text(ctx, line, 240, top + 18 + i * 13, '#f6e2c2', TIP_SIZE, 'center'),
   );
   text(
     ctx,
     env.t('ARROWS MOVE · SPACE / TAP STARTS', '方向键移动 · 空格 / 点击开始'),
     240,
     304,
-    '#e7dcb6',
+    '#ffb86a',
     10,
     'center',
   );
