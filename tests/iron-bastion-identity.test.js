@@ -4,6 +4,7 @@ import { createGame, meta } from '../src/games/iron-bastion.js';
 import {
   BASE,
   FIELD_COUNT,
+  LANES,
   MAX_SALVAGE,
   START_SALVAGE,
   THEMES,
@@ -841,4 +842,214 @@ test('identity: blind play that mashes B while driving and firing still loses it
   assert.equal(runs, 18);
   assert.ok(laid >= runs, 'the mashing really lays bricks');
   assert.ok(wins / runs <= 0.25, `${wins}/${runs}`);
+});
+
+const GRID = { pitch: 12, x0: 20, y0: 56, cols: 37, rows: 21 };
+const BLIND_MAX_WIN_RATE = 0.25;
+const IDLE_LIMIT = 10;
+const gridX = (n) => GRID.x0 + (n % GRID.cols) * GRID.pitch;
+const gridY = (n) => GRID.y0 + Math.floor(n / GRID.cols) * GRID.pitch;
+const reaches = (x, y, r, t) => {
+  const px = Math.max(t.x, Math.min(x, t.x + t.w)),
+    py = Math.max(t.y, Math.min(y, t.y + t.h));
+  return (x - px) ** 2 + (y - py) ** 2 <= r * r;
+};
+const roadNodes = (tiles) =>
+  Array.from({ length: GRID.cols * GRID.rows }, (_, n) =>
+    [BASE, ...tiles].every((t) => !reaches(gridX(n), gridY(n), 12, t)),
+  );
+function nodeNear(free, x, y) {
+  let best = -1,
+    d = Infinity;
+  for (let n = 0; n < free.length; n++) {
+    const v = (gridX(n) - x) ** 2 + (gridY(n) - y) ** 2;
+    if (free[n] && v < d) {
+      d = v;
+      best = n;
+    }
+  }
+  return best;
+}
+function spread(free, from) {
+  const steps = new Map([[from, 0]]),
+    queue = [from];
+  for (let k = 0; k < queue.length; k++) {
+    const n = queue[k],
+      x = n % GRID.cols,
+      y = Math.floor(n / GRID.cols);
+    for (const [ox, oy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const xx = x + ox,
+        yy = y + oy,
+        next = yy * GRID.cols + xx;
+      if (xx < 0 || xx >= GRID.cols || yy < 0 || yy >= GRID.rows) continue;
+      if (free[next] && !steps.has(next)) {
+        steps.set(next, steps.get(n) + 1);
+        queue.push(next);
+      }
+    }
+  }
+  return steps;
+}
+function closer(steps, n) {
+  const x = n % GRID.cols;
+  let next = n,
+    best = steps.get(n) ?? Infinity;
+  for (const m of [n - 1, n + 1, n - GRID.cols, n + GRID.cols])
+    if (Math.abs((m % GRID.cols) - x) <= 1 && (steps.get(m) ?? Infinity) < best) {
+      best = steps.get(m);
+      next = m;
+    }
+  return next;
+}
+function cellToSeal(s) {
+  const free = roadNodes(s.tiles),
+    goal = nodeNear(free, 240, 238),
+    steps = spread(free, goal),
+    threat = s.enemies.toSorted((a, b) => b.y - a.y)[0] ?? s.pendingSpawn ?? { x: LANES[2], y: 60 },
+    from = nodeNear(free, threat.x, threat.y);
+  if (!steps.has(from)) return null;
+  const cells = new Map();
+  for (let node = from, hop = 0; hop < 200 && node !== goal; hop++) {
+    const col = Math.floor((gridX(node) - 12) / 24),
+      row = Math.floor((gridY(node) - 100) / 24);
+    cells.set(`${col},${row}`, { col, row, x: 12 + 24 * col, y: 100 + 24 * row, w: 22, h: 22 });
+    node = closer(steps, node);
+  }
+  let best = null,
+    bestScore = -Infinity;
+  for (const cell of cells.values()) {
+    if (siteProblem(s, cell) || reaches(s.player.x, s.player.y, 14, cell)) continue;
+    if (Math.hypot(cell.x + 11 - threat.x, cell.y + 11 - threat.y) < 40) continue;
+    const walled = roadNodes([...s.tiles, cell]),
+      after = spread(walled, nodeNear(walled, 240, 238)).get(nodeNear(walled, threat.x, threat.y)),
+      detour = after === undefined ? 1000 : after - steps.get(from),
+      score = detour * 10 - Math.hypot(cell.x + 11 - s.player.x, cell.y + 11 - s.player.y) / 10;
+    if (score > bestScore) {
+      bestScore = score;
+      best = cell;
+    }
+  }
+  return best;
+}
+const SIDES = [
+  [0, 25, 'ArrowUp', -Math.PI / 2],
+  [0, -25, 'ArrowDown', Math.PI / 2],
+  [-25, 0, 'ArrowRight', 0],
+  [25, 0, 'ArrowLeft', Math.PI],
+];
+function standBeside(cell, free, reach) {
+  let best = null;
+  for (const [ox, oy, key, angle] of SIDES) {
+    const x = cell.x + 11 + ox,
+      y = cell.y + 11 + oy,
+      node = nodeNear(free, x, y);
+    if (node < 0 || !reach.has(node) || Math.hypot(gridX(node) - x, gridY(node) - y) > 9) continue;
+    if (!best || reach.get(node) < best.cost) best = { node, key, angle, cost: reach.get(node) };
+  }
+  return best;
+}
+function steer(p, x, y) {
+  const held = [];
+  if (x - p.x > 3) held.push('ArrowRight');
+  else if (x - p.x < -3) held.push('ArrowLeft');
+  if (y - p.y > 3) held.push('ArrowDown');
+  else if (y - p.y < -3) held.push('ArrowUp');
+  return held;
+}
+function sealerPlan(s) {
+  const free = roadNodes(s.tiles),
+    reach = spread(free, nodeNear(free, s.player.x, s.player.y));
+  if (s.salvage > 0) {
+    const cell = cellToSeal(s),
+      stand = cell && standBeside(cell, free, reach);
+    if (stand) return { lay: true, ...stand, free, back: spread(free, stand.node) };
+  }
+  if (s.salvage >= MAX_SALVAGE) return null;
+  const pile = s.rubble
+    .map((r) => ({ x: r.x + 11, y: r.y + 11, node: nodeNear(free, r.x + 11, r.y + 11) }))
+    .filter((c) => reach.has(c.node))
+    .sort((a, b) => reach.get(a.node) - reach.get(b.node))[0];
+  return pile ? { lay: false, ...pile, free, back: spread(free, pile.node) } : null;
+}
+function sealerRun(field, seed) {
+  const { g, h } = open(field, { seed }),
+    seen = new Map();
+  let plan = null,
+    idle = 0,
+    breached = false,
+    state = g.getState();
+  for (let n = 0; n < 100 * HZ; n++) {
+    state = g.getState();
+    if (state.phase !== 'playing' || state.field !== field) break;
+    for (const e of state.enemies) {
+      const mark = seen.get(e.id) ?? { x: e.x, y: e.y, rounds: e.rounds, at: state.time };
+      if (Math.hypot(e.x - mark.x, e.y - mark.y) > 3 || e.rounds !== mark.rounds)
+        Object.assign(mark, { x: e.x, y: e.y, rounds: e.rounds, at: state.time });
+      seen.set(e.id, mark);
+      idle = Math.max(idle, state.time - mark.at);
+      breached ||= Boolean(e.breach);
+    }
+    const p = state.player,
+      held = [],
+      pressed = [];
+    if (n % 30 === 0 && state.transition === 0) plan = sealerPlan(state);
+    if (plan) {
+      const here = nodeNear(plan.free, p.x, p.y),
+        next = here === plan.node ? here : closer(plan.back, here),
+        arrived = Math.hypot(gridX(plan.node) - p.x, gridY(plan.node) - p.y) <= 4;
+      if (!plan.lay)
+        held.push(...(arrived ? steer(p, plan.x, plan.y) : steer(p, gridX(next), gridY(next))));
+      else if (!arrived) held.push(...steer(p, gridX(next), gridY(next)));
+      else if (Math.abs(wrap(p.angle - plan.angle)) > 0.12) {
+        if (n % 12 === 0) held.push(plan.key);
+      } else if (Math.hypot(p.vx, p.vy) < 2 && !siteProblem(state, buildSite(state))) {
+        pressed.push('KeyB');
+        plan = null;
+      }
+    }
+    if (n % 240 === 120 && !pressed.length) held.push('Space');
+    g.update(1 / HZ, input(held, pressed));
+  }
+  state = g.getState();
+  return {
+    won: state.phase === 'won' || state.field > field,
+    idle,
+    breached,
+    laid: state.bricksLaid,
+    ends: h.ends.length,
+  };
+}
+test('identity: a greedy lane sealer on fields 1-34 never leaves a tank idle and never wins by walling', () => {
+  const seeds = [1, 2];
+  let laid = 0,
+    breached = 0,
+    wins = 0;
+  for (let field = 1; field <= FIELD_COUNT; field++) {
+    let fieldWins = 0;
+    for (const seed of seeds) {
+      const r = sealerRun(field, seed);
+      assert.ok(
+        r.idle < IDLE_LIMIT,
+        `field ${field} seed ${seed}: a tank stood ${r.idle.toFixed(1)} s without moving or firing`,
+      );
+      assert.ok(r.laid >= 1, `field ${field} seed ${seed}: the sealer laid ${r.laid} bricks`);
+      assert.ok(r.ends <= 1);
+      laid += r.laid;
+      breached += r.breached ? 1 : 0;
+      fieldWins += r.won ? 1 : 0;
+    }
+    assert.ok(
+      fieldWins / seeds.length <= BLIND_MAX_WIN_RATE,
+      `the sealer won ${fieldWins}/${seeds.length} of field ${field}`,
+    );
+    wins += fieldWins;
+  }
+  assert.ok(laid >= FIELD_COUNT * seeds.length * 2, `bricks laid: ${laid}`);
+  assert.ok(breached >= 3, `runs in which a sealed tank chose a brick to breach: ${breached}`);
+  assert.equal(wins, 0, 'walls buy time; they do not clear a field');
 });

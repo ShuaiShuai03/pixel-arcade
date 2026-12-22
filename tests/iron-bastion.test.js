@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBastionState, createGame, meta, stepBastion } from '../src/games/iron-bastion.js';
-import { nav } from '../src/games/iron-bastion-ai.js';
+import { nav, route } from '../src/games/iron-bastion-ai.js';
 import {
+  BASE,
   FIELD_COUNT,
   LANES,
   MAGAZINE,
@@ -655,7 +656,6 @@ test('Bastion an old save on field 24 opens the select there and its clear unloc
   assert.equal(g.getState().field, 24);
 });
 
-// Field engineering: every reason the tile ahead can be taken, and what a laid brick does to paths.
 test('Bastion engineers refuse a tile held by a tank, an arrival, a kit or returning cover, at no cost', () => {
   const blockers = [
     [(s) => (s.enemies = [enemy('blocker', 95, 159)]), /a tank is on the tile ahead/],
@@ -713,4 +713,136 @@ test('Bastion path finding sees a brick laid after another brick fell', () => {
   );
   assert.equal(s.tiles.length, 1, 'the same number of tiles as before, in another place');
   assert.ok(Math.sin(nav(s, scout, goal)) < 0.5, 'the scout steers round the new brick');
+});
+
+const ROW_Y = 148;
+const IDLE_LIMIT = 10;
+const laid = (n, col, y = ROW_Y) => ({
+  id: `1:built:${n}`,
+  x: 12 + 24 * col,
+  y,
+  w: 22,
+  h: 22,
+  hp: 2,
+  steel: false,
+  built: true,
+});
+function sealedYard(role, x, player) {
+  const s = empty();
+  s.tiles = [9, 10].map((col, n) => laid(n, col));
+  for (let col = 0; col < 19; col++)
+    if (col !== 9 && col !== 10)
+      s.tiles.push({
+        id: `steel:${col}`,
+        x: 12 + 24 * col,
+        y: ROW_Y,
+        w: 22,
+        h: 22,
+        hp: null,
+        steel: true,
+      });
+  s.bricksLaid = 2;
+  s.salvage = 0;
+  s.spawned = s.toSpawn;
+  s.player.x = player.x;
+  s.player.y = player.y;
+  s.enemies = [{ ...enemy('enemy:1:0', x, 90, 1), role, cooldown: 0, think: 0, jinkTime: 0 }];
+  return s;
+}
+function longestIdle(s, env, seconds) {
+  const seen = new Map();
+  let longest = 0;
+  for (let n = 0; n < seconds * 60 && s.phase === 'playing'; n++) {
+    stepBastion(s, 1 / 60, input(['KeyX']), env);
+    for (const e of s.enemies) {
+      const mark = seen.get(e.id) ?? { x: e.x, y: e.y, rounds: e.rounds, at: s.time };
+      if (Math.hypot(e.x - mark.x, e.y - mark.y) > 3 || e.rounds !== mark.rounds)
+        Object.assign(mark, { x: e.x, y: e.y, rounds: e.rounds, at: s.time });
+      seen.set(e.id, mark);
+      longest = Math.max(longest, s.time - mark.at);
+    }
+  }
+  return longest;
+}
+test('Bastion a tank sealed out by laid bricks shoots through them and resumes the assault', () => {
+  for (const [role, x, player] of [
+    ['gunner', 100, { x: 420, y: 290 }],
+    ['heavy', 380, { x: 30, y: 290 }],
+    ['scout', 60, { x: 30, y: 290 }],
+    ['raider', 240, { x: 120, y: 230 }],
+  ]) {
+    const s = sealedYard(role, x, player),
+      h = harness({ seed: 4 });
+    stepBastion(s, 1 / 60, input(['KeyX']), h.env);
+    const target = s.enemies[0].breach;
+    assert.ok(target, `${role}: the sealed tank picks a brick to breach`);
+    assert.ok(target.x >= 228 && target.x <= 298 && target.y >= ROW_Y && target.y <= ROW_Y + 22);
+    const idle = longestIdle(s, h.env, 30);
+    assert.ok(idle < IDLE_LIMIT, `${role} stood ${idle.toFixed(1)} s without moving or firing`);
+    assert.ok(
+      s.tiles.filter((t) => t.built).length < 2,
+      `${role}: a laid brick is shot out within 30 s`,
+    );
+    assert.equal(s.tiles.filter((t) => t.steel).length, 17, 'steel is untouched');
+    longestIdle(s, h.env, 30);
+    const tank = s.enemies[0];
+    assert.ok(tank.rounds < 120, `${role} fired`);
+    assert.ok(
+      s.baseHealth < 5 || s.lives < 4 || tank.y > ROW_Y,
+      `${role}: the assault is back on within a minute`,
+    );
+    assert.ok(
+      !tank.breach || s.tiles.some((t) => t.built),
+      `${role}: nothing is breached once both bricks are gone`,
+    );
+  }
+});
+test('Bastion a breach goes for the fewest bricks, and laid bricks never send a tank across the grid edge', () => {
+  const s = sealedYard('gunner', 100, { x: 420, y: 290 }),
+    far = { x: 60, y: 90, angle: Math.PI / 2 },
+    goal = { x: 240, y: 238 };
+  s.tiles.push({ id: 'authored', x: 60, y: 124, w: 22, h: 22, hp: 2, steel: false });
+  const plan = route(s, far, goal);
+  assert.ok(plan.breach.x >= 228 && plan.breach.y >= ROW_Y, 'it heads for the laid gap');
+  assert.ok(Math.cos(plan.heading) > 0, 'driving round the authored brick, not through it');
+  s.tiles = s.tiles.filter((t) => !t.built);
+  assert.equal(route(s, far, goal).breach, null, 'an open gap needs no breach');
+  const t = empty();
+  t.tiles = [100, 124, 148, 172, 196, 220].map((y, n) => ({
+    id: `post:${n}`,
+    x: 36,
+    y,
+    w: 22,
+    h: 22,
+    hp: null,
+    steel: true,
+  }));
+  t.tiles.push({ id: 'sill', x: 12, y: 244, w: 22, h: 22, hp: null, steel: true });
+  t.tiles.push(laid(0, 14, 196));
+  t.bricksLaid = 1;
+  const cornered = { x: 20, y: 128, angle: Math.PI / 2 },
+    heading = nav(t, cornered, goal);
+  assert.ok(Math.sin(heading) < -0.9, `out of the corridor the way it came in: ${heading}`);
+});
+test('Bastion every field: a wall of laid bricks across the yard never freezes a tank or stops the assault', () => {
+  for (let n = 1; n <= FIELD_COUNT; n++) {
+    const s = createBastionState(n),
+      h = harness({ seed: n });
+    for (let col = 0; col < 19; col++) {
+      const brick = { ...laid(s.bricksLaid, col), id: `${n}:built:${s.bricksLaid}` },
+        clear = (t) =>
+          brick.x + brick.w <= t.x ||
+          t.x + t.w <= brick.x ||
+          brick.y + brick.h <= t.y ||
+          t.y + t.h <= brick.y;
+      if (![BASE, ...s.tiles].every(clear)) continue;
+      s.tiles.push(brick);
+      s.bricksLaid++;
+    }
+    assert.ok(s.bricksLaid >= 8, `field ${n} is walled with ${s.bricksLaid} bricks`);
+    const idle = longestIdle(s, h.env, 150);
+    assert.ok(idle < IDLE_LIMIT, `field ${n}: a tank stood ${idle.toFixed(1)} s idle`);
+    assert.equal(s.phase, 'lost', `field ${n}: the assault got through at ${s.time.toFixed(0)} s`);
+    assert.equal(h.ends.length, 1);
+  }
 });
