@@ -2,6 +2,7 @@
 import { clueCells, revealCells, certifiedField } from './minefield-field.js';
 import { deduceVisible, cellName } from './minefield-solver.js';
 import { LEVEL_COUNT, levelOf, planOf, tipOf } from './minefield-levels.js';
+import { CORE_BONUS, coreAction, coreSummary } from './minefield-core.js';
 
 const NAV_FIRST = 0.28;
 const NAV_REPEAT = 0.09;
@@ -32,6 +33,10 @@ export function createFieldState(level, score = 0) {
       layout: plan.layout,
       flagLimit: plan.flagLimit,
       probes: plan.probes,
+      cores: plan.cores,
+      coreMax: plan.cores,
+      coreBonus: 0,
+      samples: Array(cells).fill(null),
       field: null,
       revealed: Array(cells).fill(false),
       flags: Array(cells).fill(false),
@@ -74,12 +79,19 @@ function finish(s, env, won) {
 
 function boardClear(s, env) {
   if (s.revealed.filter(Boolean).length !== s.mask.filter(Boolean).length - s.mineCount) return;
-  s.score += CLEAR_BONUS;
+  s.coreBonus = s.cores * CORE_BONUS;
+  s.score += CLEAR_BONUS + s.coreBonus;
   s.hint = null;
   s.inspect = -1;
   if (s.level === LEVEL_COUNT) return finish(s, env, true);
   s.betweenStages = true;
-  notice(s, 'Field clear. Enter travels to the next one.', '本处已探明，回车前往下一处。');
+  if (s.coreBonus)
+    notice(
+      s,
+      `Field clear. ${s.cores} unspent core ${s.cores === 1 ? 'sample' : 'samples'}: +${s.coreBonus}. Enter travels to the next one.`,
+      `本处已探明，剩余取样${s.cores}次：+${s.coreBonus}分。回车前往下一处。`,
+    );
+  else notice(s, 'Field clear. Enter travels to the next one.', '本处已探明，回车前往下一处。');
   env.sound('win');
 }
 
@@ -116,6 +128,7 @@ export function revealAction(s, index, env, chordOnly = false) {
         `Chord needs ${s.field.numbers[index]} flags here; currently ${flagged}.`,
         `此处展开需要${s.field.numbers[index]}面旗，当前${flagged}面。`,
       );
+      if (chordOnly) env.sound('thunk');
       return;
     }
     targets = near.filter((i) => !s.revealed[i] && !s.flags[i]);
@@ -125,6 +138,7 @@ export function revealAction(s, index, env, chordOnly = false) {
       'Chord a revealed number, not a covered tile.',
       '请对已揭开的数字展开，而非未揭开格。',
     );
+    env.sound('thunk');
     return;
   }
   const hit = targets.filter((i) => s.field.mines[i]).toSorted((a, b) => a - b);
@@ -156,6 +170,7 @@ export function flagAction(s, index, env) {
       'Probe-confirmed mine: its safety flag stays locked.',
       '探针已确认地雷，安全旗保持锁定。',
     );
+    env.sound('thunk');
     return;
   }
   if (s.flags[index]) {
@@ -168,15 +183,17 @@ export function flagAction(s, index, env) {
       `Flag ration spent: at most ${s.flagLimit}. Clear one first.`,
       `旗帜已用完，最多${s.flagLimit}面，请先清除一面。`,
     );
+    env.sound('thunk');
     return;
   } else s.flags[index] = true;
   s.hint = null;
   env.sound('move');
 }
 
-export function inspectAction(s) {
+export function inspectAction(s, env) {
   s.inspect = s.cursor;
   s.hint = null;
+  env.sound('scan');
   if (!s.field) {
     notice(s, 'Choose any active tile: the first opening is safe.', '任选有效格，第一次揭开安全。');
     return;
@@ -200,15 +217,23 @@ export function inspectAction(s) {
   const near = clueCells(s.cursor, s.width, s.height, s.cross).filter((i) => s.mask[i]),
     flags = near.filter((i) => s.flags[i]).length,
     hidden = near.filter((i) => !s.revealed[i] && !s.flags[i]).length,
-    clue = s.field.numbers[s.cursor];
+    clue = s.field.numbers[s.cursor],
+    core = coreSummary(s, s.cursor);
   notice(
     s,
-    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? ' cross' : ''}: clue ${clue}, ${flags} flagged, ${hidden} unmarked. ${flags > clue ? 'Too many flags.' : flags === clue ? (s.cross[s.cursor] ? 'C can open the rest of its cross.' : 'C can open the unmarked neighbors.') : 'Compare nearby clues.'}`,
-    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? '十字' : ''}：线索${clue}，${flags}面旗，${hidden}未标记。${flags > clue ? '旗帜过多。' : flags === clue ? (s.cross[s.cursor] ? 'C可展开十字范围内其余格。' : 'C可展开未标记邻格。') : '请比较附近线索。'}`,
+    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? ' cross' : ''}: clue ${clue}, ${flags} flagged, ${hidden} unmarked. ${flags > clue ? 'Too many flags.' : flags === clue ? (s.cross[s.cursor] ? 'C can open the rest of its cross.' : 'C can open the unmarked neighbors.') : 'Compare nearby clues.'}${core.en}`,
+    `${cellName(s.cursor, s.width)}${s.cross[s.cursor] ? '十字' : ''}：线索${clue}，${flags}面旗，${hidden}未标记。${flags > clue ? '旗帜过多。' : flags === clue ? (s.cross[s.cursor] ? 'C可展开十字范围内其余格。' : 'C可展开未标记邻格。') : '请比较附近线索。'}${core.zh}`,
   );
 }
 
-export function hintAction(s) {
+function provenSafe(s) {
+  const sampled = deduceVisible(s.field, s.revealed, s.verified, s.samples);
+  return sampled.safe.length || !s.samples.some(Boolean)
+    ? sampled
+    : deduceVisible(s.field, s.revealed, s.verified);
+}
+
+export function hintAction(s, env) {
   if (!s.field) {
     notice(
       s,
@@ -218,7 +243,7 @@ export function hintAction(s) {
     return;
   }
   // A certified field always has a safe tile to prove; a mistaken flag on one is offered first.
-  const result = deduceVisible(s.field, s.revealed, s.verified),
+  const result = provenSafe(s),
     target = result.safe.find((i) => s.flags[i]) ?? result.safe[0];
   if (target === undefined) {
     notice(
@@ -231,6 +256,7 @@ export function hintAction(s) {
   s.hint = result.proofs.get(target);
   s.cursor = target;
   s.inspect = -1;
+  env.sound('proof');
   const p = s.hint,
     n = cellName(target, s.width),
     mistaken = s.flags[target];
@@ -249,10 +275,12 @@ export function probeAction(s, env) {
       'The first opening is already safe; reveal before probing.',
       '首次揭开已经安全，请先揭开再使用探针。',
     );
+    env.sound('thunk');
     return;
   }
   if (s.revealed[i] || s.verified[i]) {
     notice(s, 'This tile is already known; probe saved.', '该格已知，保留探针。');
+    env.sound('thunk');
     return;
   }
   if (s.probes === 0) {
@@ -261,6 +289,7 @@ export function probeAction(s, env) {
       'No probes left. H still explains visible deductions for free.',
       '探针已耗尽，H仍可免费解释可见推理。',
     );
+    env.sound('thunk');
     return;
   }
   s.probes--;
@@ -272,7 +301,7 @@ export function probeAction(s, env) {
     s.flags[i] = true;
     s.verified[i] = true;
     notice(s, 'Probe confirmed a mine; its flag is secured.', '探针确认有雷，已锁定安全旗。');
-    env.sound('move');
+    env.sound('probe');
     return;
   }
   notice(s, 'Probe confirmed safe ground; revealing it.', '探针确认安全，正在揭开。');
@@ -347,8 +376,9 @@ function pointerTarget(s, p) {
 
 const KEY_COMMANDS = [
   ['KeyX', (s, env) => probeAction(s, env)],
-  ['KeyH', (s) => hintAction(s)],
-  ['KeyI', (s) => inspectAction(s)],
+  ['KeyB', (s, env) => coreAction(s, env)],
+  ['KeyH', (s, env) => hintAction(s, env)],
+  ['KeyI', (s, env) => inspectAction(s, env)],
   ['KeyF', (s, env) => flagAction(s, s.cursor, env)],
   ['KeyC', (s, env) => revealAction(s, s.cursor, env, true)],
   ['Space', (s, env) => revealAction(s, s.cursor, env)],
@@ -362,6 +392,7 @@ export function updateField(s, dt, input, env) {
   if (s.betweenStages) {
     if (!input.pressed('Enter')) return;
     Object.assign(s, createFieldState(s.level + 1, s.score), { tapMode: s.tapMode });
+    env.sound('travel');
     return;
   }
   navigate(s, input, dt);
@@ -385,5 +416,5 @@ export function updateField(s, dt, input, env) {
   if (tapped < 0) return;
   if (s.tapMode === 0) revealAction(s, tapped, env);
   else if (s.tapMode === 1) flagAction(s, tapped, env);
-  else inspectAction(s);
+  else inspectAction(s, env);
 }

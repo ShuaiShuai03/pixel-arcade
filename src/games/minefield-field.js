@@ -45,6 +45,20 @@ export function crossCells(index, w, h) {
 export const clueCells = (index, w, h, cross) =>
   cross?.[index] ? crossCells(index, w, h) : neighbors(index, w, h);
 
+export function splitCells(index, w, h, cross) {
+  const x = index % w,
+    y = Math.floor(index / w),
+    first = [],
+    second = [];
+  for (const n of clueCells(index, w, h, cross)) {
+    const sameRow = Math.floor(n / w) === y,
+      sameColumn = n % w === x;
+    if (cross?.[index] ? sameRow : sameRow || sameColumn) first.push(n);
+    else second.push(n);
+  }
+  return [first, second];
+}
+
 function fieldFrom(plan, mines, opening) {
   const { w, h, mask } = plan,
     cross = plan.cross ?? Array(w * h).fill(false),

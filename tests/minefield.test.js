@@ -45,7 +45,7 @@ function scene(level, seed = 1) {
 test('meta describes a 30-field game and every touch control maps to a handled key', () => {
   assert.equal(meta.id, 'minefield');
   assert.match(meta.description.en, /30 fields/);
-  const handled = ['KeyV', 'KeyI', 'KeyH', 'Space', 'KeyF', 'KeyC', 'KeyX', 'Enter'];
+  const handled = ['KeyV', 'KeyI', 'KeyH', 'Space', 'KeyF', 'KeyC', 'KeyX', 'KeyB', 'Enter'];
   assert.deepEqual(meta.touchControls.map((c) => c.code).sort(), handled.sort());
 });
 

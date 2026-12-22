@@ -5,6 +5,7 @@ const CELL_MIN = 22;
 const BOARD_MAX = { w: 336, h: 224 };
 const BOARD_CENTER_X = 226;
 const BOARD_TOP = 58;
+export const CORE_CHARGES = 3;
 
 // A terrain returns true where a tile is inactive rubble.
 const TERRAINS = Object.freeze({
@@ -29,6 +30,7 @@ const def = (name, zh, w, h, mines, terrain, rules, teach) =>
     hints: rules.hints ?? 0,
     flagLimit: rules.flagLimit ?? 0,
     probes: rules.probes ?? 0,
+    cores: rules.cores ?? CORE_CHARGES,
     cross: rules.cross ?? 0,
     teach: Object.freeze({ en: teach[0], zh: teach[1] }),
   });
@@ -246,6 +248,7 @@ export function planOf(n) {
     hints: level.hints,
     flagLimit: level.flagLimit,
     probes: level.probes,
+    cores: level.cores,
     layout: {
       x: Math.round(BOARD_CENTER_X - (w * cell) / 2),
       y: BOARD_TOP + Math.floor((BOARD_MAX.h - h * cell) / 2),
