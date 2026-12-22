@@ -718,8 +718,8 @@ test('every field draws its bricks, upgrades and catch ring without error', () =
   g.draw(ctx);
   assert.ok(g.getState().catchReady > 0);
   const s = g.getState();
-  assert.equal(s.status.en, `Field 2/${LEVEL_COUNT} · 3 balls`);
-  assert.equal(s.status.zh, `区域 2/${LEVEL_COUNT} · 3 个球`);
+  assert.equal(s.status.en, `Field 2/${LEVEL_COUNT} · 3 balls · Chart 0/4`);
+  assert.equal(s.status.zh, `区域 2/${LEVEL_COUNT} · 3 个球 · 星图 0/4`);
 });
 test('text wrapping breaks at spaces, by glyph for Chinese, and splits unbroken words', () => {
   assert.deepEqual(wrapText('aaa bbb ccc', 10, 40), ['aaa', 'bbb', 'ccc']);

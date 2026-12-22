@@ -5,6 +5,7 @@
 //   #  steel (never breaks and need not be cleared)       [  ]  drifting steel, sliding left / right
 // A drifting row holds only drifting bricks that share one direction, so rows never collide.
 import { clamp } from '../shared/utils.js';
+import { starOrder } from './starbreaker-stars.js';
 
 const CELLS = Object.freeze({
   a: Object.freeze({ hp: 1, kind: 'normal', drift: 0 }),
@@ -264,7 +265,8 @@ export const clampLevel = (level) => clamp(Math.floor(Number(level)) || 1, 1, LE
 
 /** Build the bricks of one field (1-based). Always a fresh, mutable list. */
 export function makeBricks(level) {
-  const spec = LEVELS[clampLevel(level) - 1],
+  const index = clampLevel(level) - 1,
+    spec = LEVELS[index],
     bricks = [];
   spec.rows.forEach((row, r) =>
     [...row].forEach((ch, col) => {
@@ -282,6 +284,7 @@ export function makeBricks(level) {
         color: r % 4,
         kind: cell.kind,
         drift: cell.drift,
+        star: starOrder(index, r, col),
       });
     }),
   );

@@ -8,6 +8,13 @@ import {
   DRIFT_RATE,
   isSteel,
 } from './starbreaker-levels.js';
+import {
+  CHART_BONUS,
+  CHART_GLOW,
+  STAR_SHOT_BRICKS,
+  createChart,
+  dueStar,
+} from './starbreaker-stars.js';
 
 const STEP = 1 / 240;
 const MAX_FRAME = 0.1;
@@ -30,6 +37,19 @@ const NET_Y = 312;
 const NET_SAVES = 2;
 const MAX_POPUPS = 8;
 const MAX_SHARDS = 48;
+const STAR_SPARK = 4;
+const STAR_RAYS = Object.freeze([
+  [1, 0],
+  [0.7, 0.7],
+  [0, 1],
+  [-0.7, 0.7],
+  [-1, 0],
+  [-0.7, -0.7],
+  [0, -1],
+  [0.7, -0.7],
+]);
+const PROBE_STEPS = 720;
+const LOCK_MARGIN = 2;
 /** Seconds without damaging a brick before a spare emergency catch is handed back. */
 export const DROUGHT_SECONDS = 15;
 
@@ -51,6 +71,50 @@ function shatter(s, brick, random, count = 5) {
   if (s.shards.length > MAX_SHARDS) s.shards.splice(0, s.shards.length - MAX_SHARDS);
 }
 const shake = (s, amount) => (s.shake = Math.min(1, Math.max(s.shake, amount)));
+function starBurst(s, x, y) {
+  for (const [dx, dy] of STAR_RAYS)
+    s.shards.push({ x, y, vx: dx * 120, vy: dy * 120 - 50, color: STAR_SPARK, life: 0.6 });
+  if (s.shards.length > MAX_SHARDS) s.shards.splice(0, s.shards.length - MAX_SHARDS);
+}
+function dimChart(s, brick) {
+  s.chart.state = 'dim';
+  s.dimmed++;
+  popup(s, brick.x + brick.w / 2, brick.y - 12, { en: 'CHART DIMMED', zh: '星图暗了' }, '#9a92c4');
+}
+function chartStrike(s, brick) {
+  const chart = s.chart;
+  if (!(brick.star > 0) || chart.state !== 'open') return;
+  if (brick.star !== chart.lit + 1) return dimChart(s, brick);
+  const x = brick.x + brick.w / 2,
+    y = brick.y + brick.h / 2;
+  chart.lit++;
+  chart.points.push({ x, y });
+  starBurst(s, x, y);
+  if (chart.lit < chart.total) {
+    popup(s, x, brick.y - 12, `★ ${chart.lit}/${chart.total}`, '#ffe08a');
+    return;
+  }
+  chart.state = 'done';
+  chart.glow = CHART_GLOW;
+  s.charted++;
+  s.score += CHART_BONUS;
+  s.starShot = STAR_SHOT_BRICKS;
+  s.flash = Math.max(s.flash, 0.3);
+  popup(
+    s,
+    240,
+    168,
+    {
+      en: `CONSTELLATION +${CHART_BONUS} · STAR SHOT ×${STAR_SHOT_BRICKS}`,
+      zh: `星座连成 +${CHART_BONUS} · 星弹 ×${STAR_SHOT_BRICKS}`,
+    },
+    '#ffe08a',
+  );
+}
+function chartBlast(s, blasted) {
+  const star = s.chart.state === 'open' && blasted.find((brick) => brick.star > 0);
+  if (star) dimChart(s, star);
+}
 
 export function circleRect(ball, r) {
   const x = clamp(ball.x, r.x, r.x + r.w),
@@ -139,6 +203,8 @@ function startField(s, level) {
   s.banner = 2;
   s.intro = true;
   s.net = level === 1 ? NET_SAVES : 0;
+  s.chart = createChart(s.bricks);
+  s.starShot = 0;
 }
 export function createBreakerState(level = 1) {
   const s = {
@@ -164,6 +230,9 @@ export function createBreakerState(level = 1) {
     clangs: 0,
     bestCombo: 0,
     drought: 0,
+    charted: 0,
+    dimmed: 0,
+    bounces: { paddle: 0, wall: 0 },
   };
   startField(s, clampLevel(level));
   return s;
@@ -183,7 +252,8 @@ function pointerTarget(pointer) {
   return pointer?.down && Number.isFinite(x) && x >= 0 ? clamp(x, 0, 480) : null;
 }
 function detonate(s, origin, random) {
-  const queue = [origin];
+  const queue = [origin],
+    broken = [];
   let chained = 0;
   shake(s, 0.6);
   s.flash = Math.max(s.flash, 0.25);
@@ -202,6 +272,7 @@ function detonate(s, origin, random) {
       s.score += 75;
       s.destroyed++;
       chained++;
+      broken.push(neighbor);
       s.particles.push({ x: neighbor.x + 18, y: neighbor.y + 7, life: 0.5 });
       shatter(s, neighbor, random, 3);
       if (neighbor.kind === 'reactor') {
@@ -213,6 +284,7 @@ function detonate(s, origin, random) {
   s.blasts = s.blasts.slice(-6);
   s.bricks = s.bricks.filter((b) => b.hp > 0);
   if (chained > 0) popup(s, origin.x + origin.w / 2, origin.y, `+${chained * 75}`, '#ffea9c');
+  return broken;
 }
 function hitBrick(s, index, random) {
   const brick = s.bricks[index];
@@ -243,7 +315,7 @@ function hitBrick(s, index, random) {
     s.combo >= 3 ? `x${s.combo} +${points + 50}` : `+${points + 50}`,
     s.combo >= 3 ? '#ffdc83' : '#fff1cf',
   );
-  if (brick.kind === 'reactor') detonate(s, brick, random);
+  const blasted = brick.kind === 'reactor' ? detonate(s, brick, random) : [];
   s.score += 50;
   if (s.destroyed % 6 === 0)
     s.powerups.push({
@@ -251,23 +323,30 @@ function hitBrick(s, index, random) {
       y: brick.y,
       type: ['wide', 'slow', 'life'][Math.floor(random() * 3)],
     });
+  chartStrike(s, brick);
+  chartBlast(s, blasted);
 }
 function bounceWalls(ball) {
+  let bounced = false;
   if (ball.x < WALL_LEFT) {
+    bounced = true;
     ball.x = WALL_LEFT;
     ball.vx = Math.abs(ball.vx);
     turnVertical(ball, MIN_VERTICAL_SPEED);
   }
   if (ball.x > WALL_RIGHT) {
+    bounced = true;
     ball.x = WALL_RIGHT;
     ball.vx = -Math.abs(ball.vx);
     turnVertical(ball, MIN_VERTICAL_SPEED);
   }
   if (ball.y < CEILING) {
+    bounced = true;
     ball.y = CEILING;
     ball.vy = Math.abs(ball.vy);
     turnLateral(ball, MIN_LATERAL_SPEED);
   }
+  return bounced;
 }
 // Returns true when the ball was grabbed by an emergency catch.
 function bouncePaddle(s) {
@@ -279,6 +358,7 @@ function bouncePaddle(s) {
   const approach = (s.ball.vx - bodyVx) * contact.x + s.ball.vy * contact.y;
   if (approach >= 0) return false;
   s.combo = 0;
+  s.bounces.paddle++;
   if (s.catchReady > 0 && contact.y < 0) {
     s.ball.x += contact.x * contact.depth;
     s.ball.y += contact.y * contact.depth;
@@ -302,14 +382,21 @@ function bounceBricks(s, random) {
     const contact = contactNormal(s.ball, brick);
     const approach = (s.ball.vx - (brick.vx || 0)) * contact.x + s.ball.vy * contact.y;
     if (approach >= 0) continue;
+    if (s.starShot > 0 && !isSteel(brick)) {
+      s.starShot--;
+      brick.hp = 1;
+      hitBrick(s, b, random);
+      return brick;
+    }
     resolveContact(s.ball, contact, brick.vx || 0, 1);
     // Steel is never removed, so make sure the ball cannot ping-pong flat between steel faces.
     if (isSteel(brick)) turnVertical(s.ball, MIN_VERTICAL_SPEED);
     // Moving bricks can lend the ball a little speed; the launcher limit still holds.
     if (brick.vx) capSpeed(s.ball);
     hitBrick(s, b, random);
-    return;
+    return isSteel(brick) ? null : brick;
   }
+  return null;
 }
 function loseBall(s) {
   s.lives--;
@@ -329,6 +416,7 @@ function loseBall(s) {
 function saveWithNet(s, before) {
   if (s.net <= 0 || s.ball.vy <= 0 || before > NET_Y || s.ball.y <= NET_Y) return;
   s.net--;
+  s.bounces.wall++;
   s.combo = 0;
   s.ball.y = NET_Y;
   s.ball.vy = -s.ball.vy;
@@ -336,19 +424,22 @@ function saveWithNet(s, before) {
 function moveBall(s, dt, random) {
   const steps = Math.max(1, Math.ceil(dt * Math.max(180, Math.hypot(s.ball.vx, s.ball.vy) / 2))),
     sub = dt / steps;
+  let struck = null;
   for (let i = 0; i < steps && !s.docked; i++) {
     const before = s.ball.y;
     s.ball.x += s.ball.vx * sub;
     s.ball.y += s.ball.vy * sub;
-    bounceWalls(s.ball);
-    if (bouncePaddle(s)) return;
-    bounceBricks(s, random);
+    if (bounceWalls(s.ball)) s.bounces.wall++;
+    if (bouncePaddle(s)) return struck;
+    const hit = bounceBricks(s, random);
+    struck ??= hit;
     saveWithNet(s, before);
     if (s.ball.y > FLOOR) {
       loseBall(s);
-      return;
+      return struck;
     }
   }
+  return struck;
 }
 function movePaddle(s, input, dt) {
   const previousWidth = s.paddle.w;
@@ -400,6 +491,7 @@ function simulateBreaker(s, dt, input, random) {
   s.banner = Math.max(0, s.banner - dt);
   s.shake = Math.max(0, s.shake - dt * 2.5);
   s.flash = Math.max(0, s.flash - dt);
+  s.chart.glow = Math.max(0, s.chart.glow - dt);
   for (const p of s.popups) {
     p.life -= dt;
     p.y -= 30 * dt;
@@ -436,7 +528,7 @@ function simulateBreaker(s, dt, input, random) {
       s.ball.vy = -195;
     }
   }
-  moveBall(s, dt, random);
+  const struck = moveBall(s, dt, random);
   collectUpgrades(s, dt);
   if (!s.docked) s.trail.push({ x: s.ball.x, y: s.ball.y });
   s.trail = s.trail.slice(-9);
@@ -451,4 +543,60 @@ function simulateBreaker(s, dt, input, random) {
     }
   }
   if (s.phase === 'playing' && !s.bricks.some((b) => !isSteel(b))) clearField(s);
+  return struck;
+}
+
+const STILL = Object.freeze({ held: () => false, pressed: () => false, pointer: null });
+const LAUNCH = Object.freeze({
+  held: () => false,
+  pressed: (...codes) => codes.includes('Space'),
+  pointer: null,
+});
+const steady = () => 0.5;
+function firstStrike(s, shift) {
+  const probe = {
+    ...s,
+    paddle: { ...s.paddle },
+    ball: { ...s.ball },
+    bricks: s.bricks.map((brick) => ({ ...brick })),
+    chart: { ...s.chart, points: [] },
+    bounces: { ...s.bounces },
+    dockOffset: s.dockOffset + shift,
+    catchReady: 0,
+    powerups: [],
+    particles: [],
+    popups: [],
+    shards: [],
+    blasts: [],
+    trail: [],
+  };
+  let struck = simulateBreaker(probe, STEP, LAUNCH, steady);
+  for (let i = 1; i < PROBE_STEPS && !struck; i++) {
+    if (probe.docked || probe.phase !== 'playing' || (probe.ball.vy > 0 && probe.ball.y > 240))
+      return 0;
+    struck = simulateBreaker(probe, STEP, STILL, steady);
+  }
+  return struck?.star || 0;
+}
+const lockCache = new WeakMap();
+export function chartLock(s) {
+  if (!s.docked || s.phase !== 'playing' || s.paddle.vx !== 0) return false;
+  const due = dueStar(s);
+  if (!due) return false;
+  const drifting = s.bricks.some((brick) => brick.drift),
+    key = [
+      s.level,
+      s.paddle.x,
+      s.paddle.w,
+      s.dockOffset,
+      s.dockY,
+      s.bricks.length,
+      s.bricks.reduce((sum, brick) => sum + brick.hp, 0),
+      drifting ? s.time : 0,
+    ].join('|'),
+    cached = lockCache.get(s);
+  if (cached?.key === key) return cached.lock;
+  const lock = [0, -LOCK_MARGIN, LOCK_MARGIN].every((shift) => firstStrike(s, shift) === due.star);
+  lockCache.set(s, { key, lock });
+  return lock;
 }
