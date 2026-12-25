@@ -1,4 +1,16 @@
-export const catalog = [
+const smooth = [
+  ['last-daylight', 'Last Daylight', '追日小行星', 'action', '1', '#4a3f8f'],
+  ['murmuration', 'Murmuration', '椋鸟之舞', 'arcade', '1', '#e9a86b'],
+  ['foldway', 'Foldway', '折纸小径', 'puzzle', '1', '#e8cfa6'],
+  ['molten', 'Molten', '熔光', 'arcade', '1', '#d9682c'],
+  ['beacon-bay', 'Beacon Bay', '灯塔湾', 'arcade', '1', '#3f77a5'],
+  ['tautline', 'Tautline', '绷弦对决', 'sports', '1-2', '#e2b23a'],
+  ['shadow-stage', 'Shadow Stage', '影子戏台', 'puzzle', '1', '#de8c40'],
+  ['kaleido-heart', 'Kaleido Heart', '万花之心', 'action', '1', '#b563c9'],
+  ['isobar-post', 'Isobar Post', '等压线邮局', 'puzzle', '1', '#9cc4cc'],
+  ['carrier-wave', 'Carrier Wave', '载波穿行', 'arcade', '1', '#43b899'],
+];
+const pixel = [
   ['snowball-siege', 'Snowball Siege', '雪球攻城', 'action', '1-2', '#76c5c9'],
   ['ember-knights', 'Ember Knights', '余烬骑士', 'action', '1-2', '#dc8b58'],
   ['bomb-garden', 'Bomb Garden', '炸弹花园', 'action', '1-2', '#8bb57f'],
@@ -48,7 +60,18 @@ export const catalog = [
   ['tide-lock', 'Tide Lock', '潮汐船闸', 'puzzle', '1', '#3a7ca5'],
   ['weightworks', 'Weightworks', '天平工坊', 'puzzle', '1', '#a8763e'],
   ['phase-tiles', 'Phase Tiles', '相位方格', 'puzzle', '1', '#6fb8c9'],
-].map(([id, en, zh, genre, players, color]) => ({ id, name: { en, zh }, genre, players, color }));
+];
+const entry = ([id, en, zh, genre, players, color]) => ({
+  id,
+  name: { en, zh },
+  genre,
+  players,
+  color,
+});
+export const catalog = [
+  ...smooth.map((row) => ({ ...entry(row), art: 'smooth' })),
+  ...pixel.map(entry),
+];
 export const loadGame = (id) => import(`./games/${id}.js`);
 
 // Games hosted on their own page (not a JS module). They are listed before the catalog.

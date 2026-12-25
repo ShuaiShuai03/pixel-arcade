@@ -20,9 +20,9 @@ test('Pixel Parkour is listed first as a featured game with its own page and car
       assert.ok(existsSync(new URL(`../${path.slice(2)}`, import.meta.url)), `${path} exists`);
   }
 });
-test('release contains forty-nine unique loadable games with bilingual instructions', async () => {
-  assert.equal(catalog.length, 49);
-  assert.equal(new Set(catalog.map((g) => g.id)).size, 49);
+test('release contains fifty-nine unique loadable games with bilingual instructions', async () => {
+  assert.equal(catalog.length, 59);
+  assert.equal(new Set(catalog.map((g) => g.id)).size, 59);
   for (const entry of catalog) {
     const { meta, createGame } = await loadGame(entry.id);
     assert.equal(meta.id, entry.id);
@@ -49,6 +49,13 @@ test('release contains forty-nine unique loadable games with bilingual instructi
       assert.ok(!['KeyR', 'KeyP', 'Escape'].includes(control.code));
       assert.ok(control.label.en && control.label.zh);
     }
+  }
+});
+test('exactly ten games use smooth art, and the shelf flag agrees with each module', async () => {
+  assert.equal(catalog.filter((entry) => entry.art === 'smooth').length, 10);
+  for (const entry of catalog) {
+    const { meta } = await loadGame(entry.id);
+    assert.equal(entry.art, meta.art, entry.id);
   }
 });
 test('declared voices and signature mechanics are well formed and unique across the shelf', async () => {
