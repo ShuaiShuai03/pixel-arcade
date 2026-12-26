@@ -41,7 +41,16 @@ const audio = new ArcadeAudio(preferences.sound),
   pendingModules = new Map(),
   previews = new Map(),
   canvas = $('game-canvas'),
-  ctx = canvas.getContext('2d');
+  ctx = canvas.getContext('2d'),
+  SMOOTH_SCALE = 3;
+const isSmooth = (meta) => meta.art === 'smooth';
+function applyArt(meta) {
+  const scale = isSmooth(meta) ? SMOOTH_SCALE : 1;
+  canvas.classList.toggle('smooth', scale > 1);
+  if (canvas.width === 480 * scale) return;
+  canvas.width = 480 * scale;
+  canvas.height = 320 * scale;
+}
 const previewObserver =
   typeof IntersectionObserver === 'function'
     ? new IntersectionObserver(
@@ -181,7 +190,8 @@ function renderShelf() {
     link.append(picture, heading, bottom);
     grid.append(link);
     const context = preview.getContext('2d');
-    context.imageSmoothingEnabled = false;
+    preview.classList.toggle('smooth', isSmooth(game));
+    context.imageSmoothingEnabled = isSmooth(game);
     context.fillStyle = game.color;
     context.fillRect(0, 0, 480, 320);
     context.fillStyle = '#142b2b';
@@ -220,11 +230,13 @@ async function drawPreview(preview) {
       const module = await loadModule(id);
       if (preview.isConnected === false) return;
       thumbnail = make('canvas');
-      thumbnail.width = 240;
-      thumbnail.height = 160;
+      const smooth = isSmooth(module.meta),
+        scale = smooth ? 2 : 0.5;
+      thumbnail.width = 480 * scale;
+      thumbnail.height = 320 * scale;
       const context = thumbnail.getContext('2d');
-      context.imageSmoothingEnabled = false;
-      context.scale(0.5, 0.5);
+      context.imageSmoothingEnabled = smooth;
+      context.scale(scale, scale);
       module
         .createGame({
           width: 480,
@@ -240,7 +252,11 @@ async function drawPreview(preview) {
       previews.set(key, thumbnail);
       if (previews.size > 64) previews.delete(previews.keys().next().value);
     }
-    preview.getContext('2d').drawImage(thumbnail, 0, 0, 480, 320);
+    if (thumbnail.width > preview.width) {
+      preview.width = thumbnail.width;
+      preview.height = thumbnail.height;
+    }
+    preview.getContext('2d').drawImage(thumbnail, 0, 0, preview.width, preview.height);
   } catch {
     // The labeled fallback stays usable; opening the game retries its load.
   }
@@ -420,6 +436,7 @@ async function route() {
     if (version !== routeVersion) return;
     modules.set(id, module);
     current = newInstance(module);
+    applyArt(module.meta);
     setPhase('ready');
     renderDetails();
     showOverlay();
@@ -484,9 +501,11 @@ function restartRun() {
 }
 function drawGame() {
   if (!current) return;
+  const smooth = isSmooth(current.meta),
+    scale = smooth ? SMOOTH_SCALE : 1;
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.imageSmoothingEnabled = smooth;
   ctx.clearRect(0, 0, 480, 320);
   try {
     current.game.draw(ctx);

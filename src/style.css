@@ -644,6 +644,10 @@ h3 {
   display: block;
   touch-action: none;
 }
+.screen canvas.smooth,
+.card-picture canvas.smooth {
+  image-rendering: auto;
+}
 .game-overlay {
   position: absolute;
   inset: 0;

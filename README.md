@@ -1,6 +1,6 @@
 # Pixel Arcade
 
-A pixel-art island with **49 original browser games**, plus **Pixel Parkour**. Play free on a keyboard or touch screen, in English or Simplified Chinese.
+An arcade island with **59 original browser games**, plus **Pixel Parkour**. Forty-nine are pixel art; the ten newest are drawn in smooth, high-resolution styles, from low-poly 3D to paper theatre. Play free on a keyboard or touch screen, in English or Simplified Chinese.
 
 **[Play Pixel Arcade](https://shuaishuai03.github.io/pixel-arcade/)**
 
@@ -35,6 +35,25 @@ No account, downloads, ads, analytics, or CDN dependencies. Personal bests and l
 The collection uses original code and artwork inspired by classic game mechanics. It does not include the assets or characters of commercial arcade games.
 
 The collection is being expanded and refined in batches of at most three games. All fifty games have passed initial acceptance; batch 18 added [Weightworks](docs/quality/batch-18/weightworks/ACCEPTANCE.md) and [Phase Tiles](docs/quality/batch-18/phase-tiles/ACCEPTANCE.md), after batch 17 added [Mirror Lab](docs/quality/batch-17/mirror-lab/ACCEPTANCE.md), [Circuit Weaver](docs/quality/batch-17/circuit-weaver/ACCEPTANCE.md) and [Tide Lock](docs/quality/batch-17/tide-lock/ACCEPTANCE.md). Level-based games have at least 20 levels. The [quality schedule](docs/quality/BATCHES.md) tracks the 50-game target and the required second independent review after development is complete.
+
+### Smooth-art games
+
+None of these ten uses pixel art. Each has its own look, twenty levels and one mechanic found nowhere else on the shelf.
+
+| Game          | What you play                                                             | Look                    | Players |
+| ------------- | ------------------------------------------------------------------------- | ----------------------- | ------- |
+| Last Daylight | Carry sun-drops around a tiny globe and light its lamps ahead of the cold | Low-poly 3D planet      | 1       |
+| Murmuration   | Steer a starling flock, spread to feed, tighten to dazzle hawks           | Dusk silhouettes        | 1       |
+| Foldway       | Fold a printed sheet so its back becomes a path for a ladybird            | Origami paper           | 1       |
+| Molten        | Heat, blow, pinch and chill glass to match a drawn outline                | Glowing blown glass     | 1       |
+| Beacon Bay    | Keep reefs glowing with a lighthouse beam so ships can steer clear        | Night-sea poster        | 1       |
+| Tautline      | Whip waves along a shared string to surf a bead past your rival           | Bauhaus geometry        | 1 or 2  |
+| Shadow Stage  | Move a lamp so puppet shadows become ground for a shadow walker           | Lantern-lit paper stage | 1       |
+| Kaleido Heart | Gather light with every reflection of yourself, or fold them away         | Kaleidoscope glass      | 1       |
+| Isobar Post   | Place high and low pressure to blow a mail balloon home                   | Printed weather map     | 1       |
+| Carrier Wave  | Tune a live wave so its forecast threads every gate                       | Glowing oscilloscope    | 1       |
+
+See [the acceptance notes](docs/quality/smooth-ten/ACCEPTANCE.md).
 
 ## Controls
 
@@ -75,7 +94,7 @@ npm run build
 pixel-arcade/
   index.html              Arcade hub and shared game screen
   src/app.js              Navigation, input, audio, scores, language
-  src/games/              Forty-nine independent game modules
+  src/games/              Fifty-nine independent game modules
   src/shared/             Small shared utilities
   src/world.js            Original pixel island illustration
   public/parkour/         Runnable Pixel Parkour WebAssembly port

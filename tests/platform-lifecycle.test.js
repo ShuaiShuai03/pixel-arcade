@@ -87,6 +87,7 @@ async function fixture({
   touchControls = [],
   multiplayerTouchControls = [],
   players = '1',
+  smooth = [],
 } = {}) {
   const elements = new Map(),
     window = new Element(),
@@ -139,6 +140,7 @@ async function fixture({
     genre: 'arcade',
     players,
     color: '#000',
+    ...(smooth.includes(id) && { art: 'smooth' }),
   }));
   const modules = Object.fromEntries(
     catalog.map((meta) => [
@@ -286,6 +288,20 @@ test('finished result follows language changes without losing score', async () =
   assert.equal(f.element('overlay-message').textContent, '中文结果');
   assert.equal(f.element('score-value').textContent, '42');
   assert.equal(f.element('game-canvas').dataset.phase, 'lost');
+});
+test('smooth games get a high-resolution canvas and pixel games keep the original one', async () => {
+  const f = await fixture({ smooth: ['alpha'] }),
+    canvas = f.element('game-canvas');
+  canvas.width = 480;
+  canvas.height = 320;
+  await f.go('alpha');
+  assert.deepEqual([canvas.width, canvas.height], [1440, 960]);
+  assert.equal(canvas.classList.contains('smooth'), true);
+  await f.go('beta');
+  assert.deepEqual([canvas.width, canvas.height], [480, 320]);
+  assert.equal(canvas.classList.contains('smooth'), false);
+  const css = await readFile(new URL('../src/style.css', import.meta.url), 'utf8');
+  assert.match(css, /canvas\.smooth[^{]*\{\s*image-rendering: auto/);
 });
 test('pause updates HUD immediately and resume preserves the run', async () => {
   const f = await fixture();
